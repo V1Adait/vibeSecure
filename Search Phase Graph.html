@@ -1,0 +1,677 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Search Phase Graph</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: header strip, then graph canvas beside an inspector panel; stacks to one column on phones. */
+:root {
+  --bg: #eef2f1;
+  --surface: #f8faf9;
+  --ink: #142023;
+  --muted: #5b6b6e;
+  --line: #c9d4d2;
+  --stage: #ffffff;
+  --oss: #2f7d74;
+  --oss-tint: #dcefeb;
+  --build: #b5651d;
+  --build-tint: #f6e6d5;
+  --model: #6b4fb3;
+  --model-tint: #e8e1f6;
+  --out: #2557a7;
+  --out-tint: #dce6f6;
+  --feed: #c2410c;
+  --layer: rgba(20, 32, 35, 0.035);
+  --layer-line: #b6c3c1;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1516; --surface: #141d1f; --ink: #e3ecea; --muted: #8fa1a3; --line: #2a3739;
+    --stage: #1a2527; --oss: #5fc2b4; --oss-tint: #15302c; --build: #e49a55; --build-tint: #33241a;
+    --model: #a68ef0; --model-tint: #241d38; --out: #7aa7f0; --out-tint: #17233a; --feed: #f07a45;
+    --layer: rgba(227, 236, 234, 0.03); --layer-line: #33423f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1516; --surface: #141d1f; --ink: #e3ecea; --muted: #8fa1a3; --line: #2a3739;
+  --stage: #1a2527; --oss: #5fc2b4; --oss-tint: #15302c; --build: #e49a55; --build-tint: #33241a;
+  --model: #a68ef0; --model-tint: #241d38; --out: #7aa7f0; --out-tint: #17233a; --feed: #f07a45;
+  --layer: rgba(227, 236, 234, 0.03); --layer-line: #33423f; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 28px;
+}
+header { display: grid; gap: 10px; max-width: 1400px; margin: 0 auto 16px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 4vw, 38px); line-height: 1.1; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 70ch; margin: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.dot { width: 10px; height: 10px; border-radius: 3px; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+button, label.tog {
+  font: 500 13px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 5px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+button:hover, label.tog:hover { border-color: var(--muted); }
+button:focus-visible, label.tog:focus-within { outline: 2px solid var(--out); outline-offset: 2px; }
+label.tog input { margin: 0; accent-color: var(--out); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; max-width: 1400px; margin: 0 auto; }
+#cy { height: min(78vh, 820px); min-height: 460px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+aside { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 18px; min-width: 0; max-height: min(78vh, 820px); overflow: auto; }
+aside h2 { font-family: var(--display); font-weight: 700; font-size: 22px; margin: 4px 0 6px; line-height: 1.2; }
+aside h3 { font-size: 12px; font-family: var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; font-weight: 500; }
+aside p { margin: 0 0 8px; }
+.tag { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
+.lic { font-family: var(--mono); font-size: 13px; }
+.warn { border-left: 3px solid var(--feed); padding: 6px 10px; background: var(--bg); border-radius: 0 6px 6px 0; font-size: 14px; }
+ul.rel { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+ul.rel button { width: 100%; justify-content: flex-start; text-align: left; font-weight: 400; }
+table.map { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.map td { border-top: 1px solid var(--line); padding: 5px 4px; vertical-align: top; }
+table.map td:first-child { font-family: var(--mono); white-space: nowrap; padding-right: 10px; }
+.hint { font-size: 13px; color: var(--muted); }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  #cy { height: 62vh; }
+  aside { max-height: none; }
+  .controls { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header>
+  <div class="eyebrow">Agentic security OS · Phase 1: Search</div>
+  <h1>L0 scan → L1 repo map → L2 graph analysis</h1>
+  <p class="lede">How the scan is started, what each layer does, which open-source projects we import, what we build ourselves, where models are used, and how Search hands off to Secure, Attack and Improve. Click any node or connection for details.</p>
+  <div class="bar">
+    <div class="legend">
+      <span class="chip"><span class="dot" style="background:var(--stage);border:1px solid var(--muted)"></span>Component / stage</span>
+      <span class="chip"><span class="dot" style="background:var(--oss)"></span>Open source (import)</span>
+      <span class="chip"><span class="dot" style="background:var(--build)"></span>In-house (build)</span>
+      <span class="chip"><span class="dot" style="background:var(--model)"></span>Model</span>
+      <span class="chip"><span class="dot" style="background:var(--out)"></span>Output</span>
+      <span class="chip"><span class="dot" style="background:var(--feed)"></span>Layer-to-layer feed</span>
+      <span class="chip"><span class="dot" style="background:transparent;border:1.5px dashed var(--muted)"></span>Later phase / later build</span>
+    </div>
+    <div class="controls">
+      <label class="tog"><input type="checkbox" id="t-oss" checked>Open source</label>
+      <label class="tog"><input type="checkbox" id="t-build" checked>In-house</label>
+      <label class="tog"><input type="checkbox" id="t-labels">All edge labels</label>
+      <button id="b-fit" type="button">Fit view</button>
+      <button id="b-copy" type="button">Copy graph data</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="cy" role="img" aria-label="Graph of the L0 deterministic scan and L1 repo map layers"></div>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+<script>
+const NODES = [
+  // Layers
+  { id: "L0", label: "L0 · Deterministic code scan", kind: "layer",
+    info: "Imported scanners that look at one file or one function at a time. No LLM, no API key, runs offline. This is the free first run.",
+    why: "Commodity problems with mature tools. We orchestrate and normalise them; we don't rebuild them.",
+    notes: "Out of scope here: AuthZ, IDOR, rate limits, cross-file injection. Those need the L1 map and are checked in L2." },
+  { id: "L1", label: "L1 · Repo map", kind: "layer",
+    info: "Builds one graph of the whole repo: application code, the AI components it runs, and the infrastructure and dev-harness config around it. It records what exists and how things connect; it doesn't judge.",
+    why: "Every later check (L2, Secure, Attack, Improve) is a query against this graph. It is the main thing we build." },
+
+  // L0 components
+  { id: "c-sast", parent: "L0", label: "SAST / taint", kind: "component", x: 80, y: 90,
+    info: "Pattern matching and intraprocedural taint: SQL and command injection, XSS, SSRF, path traversal, unsafe deserialisation, weak crypto, all within one function.",
+    notes: "Cross-file flows (input in a route, query in a helper) are invisible here. L2 picks them up from the graph." },
+  { id: "c-sec", parent: "L0", label: "Secrets & config", kind: "component", x: 80, y: 200,
+    info: "Hardcoded keys, committed .env files, secrets in git history, keys exposed to the browser (NEXT_PUBLIC_*), debug flags left on, permissive CORS in config." },
+  { id: "c-dep", parent: "L0", label: "Dependencies & supply chain", kind: "component", x: 80, y: 305,
+    info: "Known CVEs, malicious packages, hallucinated or typosquatted package names, missing or stale lockfiles, risky install scripts.",
+    notes: "The 'does this package actually exist?' check is a small in-house registry lookup per ecosystem. CVE databases don't cover names that were never published." },
+  { id: "c-iac", parent: "L0", label: "Containers & IaC", kind: "component", x: 80, y: 435,
+    info: "Dockerfiles, compose files, Kubernetes and Terraform: root users, unpinned base images, exposed ports, secrets baked into images, open security groups." },
+  { id: "c-ci", parent: "L0", label: "CI/CD workflows", kind: "component", x: 80, y: 560,
+    info: "GitHub Actions: script injection through untrusted contexts (issue titles, PR branches), unpinned third-party actions, over-broad GITHUB_TOKEN permissions, pull_request_target misuse." },
+
+  // L0 tools
+  { id: "t-opengrep", parent: "L0", label: "Opengrep", kind: "oss", x: 310, y: 65, license: "LGPL-2.1",
+    info: "Community fork of Semgrep Community Edition, maintained by a consortium of appsec companies. Same YAML rule format, JSON and SARIF output.",
+    why: "Semgrep's registry rules can't ship in a commercial product without a licence. Opengrep as the engine plus our own rules keeps every option open.",
+    notes: "Run it as a separate binary. Any change we make to the engine itself must be open-sourced." },
+  { id: "b-rules", parent: "L0", label: "Own rule pack", kind: "inhouse", x: 310, y: 115,
+    info: "Rules written from scratch for the first stack: Next.js route handlers, Express, Supabase client calls, AI SDK sinks. Also the NEXT_PUBLIC_ secret-exposure rule.",
+    notes: "Must not be derived from Semgrep's registry rules. Licensed under our own terms." },
+  { id: "t-gitleaks", parent: "L0", label: "Gitleaks", kind: "oss", x: 310, y: 200, license: "MIT",
+    info: "Regex and entropy matching over the working tree and the full git history.",
+    why: "Permissive licence and fast. TruffleHog is stronger on live key verification but is AGPL-3.0, which is risky to embed." },
+  { id: "t-osv", parent: "L0", label: "OSV-Scanner", kind: "oss", x: 310, y: 280, license: "Apache-2.0",
+    info: "Scans lockfiles against the OSV database. Distinguishes vulnerable (CVE/GHSA) from malicious (MAL-) packages. Can run offline against a local copy of the database." },
+  { id: "t-grype", parent: "L0", label: "Grype", kind: "oss", x: 310, y: 330, license: "Apache-2.0",
+    info: "Second opinion on known vulnerabilities, and it also scans built container images.",
+    notes: "Overlaps with OSV-Scanner. The normaliser dedups by package, version and advisory ID." },
+  { id: "t-trivy", parent: "L0", label: "Trivy", kind: "oss", x: 310, y: 395, license: "Apache-2.0",
+    info: "Container images, filesystems and IaC misconfiguration in one binary." },
+  { id: "t-checkov", parent: "L0", label: "Checkov", kind: "oss", x: 310, y: 440, license: "Apache-2.0",
+    info: "Policy checks for Terraform, Kubernetes, Dockerfiles and other IaC formats." },
+  { id: "t-hadolint", parent: "L0", label: "Hadolint", kind: "oss", x: 310, y: 485, license: "GPL-3.0",
+    info: "Dockerfile linter covering best-practice and security rules.",
+    notes: "GPL-3.0: invoke it as a separate binary only. Don't vendor or link its code. Drop it if Trivy and Checkov cover enough." },
+  { id: "t-zizmor", parent: "L0", label: "zizmor", kind: "oss", x: 310, y: 545, license: "MIT",
+    info: "Security-focused static analysis for GitHub Actions workflows: template injection, unpinned actions, excessive permissions." },
+  { id: "t-actionlint", parent: "L0", label: "actionlint", kind: "oss", x: 310, y: 590, license: "MIT",
+    info: "Workflow correctness linter with some injection checks. Catches broken workflows zizmor doesn't target." },
+
+  // L0 glue
+  { id: "b-norm", parent: "L0", label: "Findings normaliser", kind: "inhouse", x: 540, y: 300,
+    info: "Converts every tool's output into one SARIF-compatible finding schema: rule, severity, file, line, evidence snippet, source tool, confidence. Deduplicates across tools and reconciles severities.",
+    why: "Five tools disagreeing is the main source of noise. This is unglamorous and it is where L0 quality comes from." },
+  { id: "b-cov", parent: "L0", label: "Coverage reporter", kind: "inhouse", x: 540, y: 470,
+    info: "Lists every file in the repo with the tools that scanned it, or the reason it was skipped (unsupported language, generated, binary, vendored).",
+    why: "A silent gap reads as 'no findings'. The report must state what L0 did not look at." },
+  { id: "o-findings", parent: "L0", label: "Unified findings", kind: "output", x: 540, y: 600,
+    info: "One deduplicated finding set from all L0 tools. It does not stay a flat list: each finding is attached to a node in the L1 graph.",
+    mapping: [
+      ["Opengrep", "Sink and finding attributes on the Function or Endpoint node at that file:line"],
+      ["Gitleaks", "Credential node (type, location, still in git history?)"],
+      ["OSV / Grype", "Package node with its advisories; linked to every file that imports it"],
+      ["Trivy / Checkov / Hadolint", "Container and IaC nodes, with exposed ports as edges"],
+      ["zizmor / actionlint", "CIWorkflow node, linked to the secrets and deploy targets it touches"]
+    ] },
+
+  // L1 stages
+  { id: "s-finger", parent: "L1", label: "1 · Fingerprint", kind: "stage", x: 820, y: 40,
+    info: "Detects languages, frameworks, package managers, deploy targets and AI SDKs from manifests and lockfiles.",
+    notes: "Runs first, before L0 as well: its result picks which rule packs and scanners L0 runs, so a Python repo never pays for TypeScript rules." },
+  { id: "s-parse", parent: "L1", label: "2 · Parse", kind: "stage", x: 820, y: 135,
+    info: "Turns every source file into a syntax tree." },
+  { id: "s-resolve", parent: "L1", label: "3 · Resolve symbols", kind: "stage", x: 820, y: 232,
+    info: "Follows imports and symbols across files, so a handler called from a route points at its real definition in another file.",
+    why: "tree-sitter parses one file at a time and can't do this. Without it, route → middleware → handler → query chains break and authorization checks become invisible to L2." },
+  { id: "s-extract", parent: "L1", label: "4 · Extract", kind: "stage", x: 820, y: 332,
+    info: "Framework-specific extractors produce typed nodes and edges: routes, middleware chains, handlers, DB queries, LLM calls, prompts, tools, vector store calls, outbound fetches, MCP server definitions.",
+    notes: "This is where most engineering time goes. One extractor per framework, added one at a time." },
+  { id: "s-config", parent: "L1", label: "5 · Ingest config", kind: "stage", x: 820, y: 442,
+    info: "Reads everything that shapes behaviour without being code: env files, Docker and compose, vercel.json, Actions workflows, Supabase SQL migrations (for RLS policies), OpenAPI specs, MCP configs, and committed agent-harness config (CLAUDE.md, AGENTS.md, .cursor/rules, .mcp.json, hook settings).",
+    notes: "The harness config isn't part of the running app, but it is executable trust in the repo: it affects every developer and agent that opens the project." },
+  { id: "s-residue", parent: "L1", label: "6 · Resolve residue", kind: "stage", x: 820, y: 552,
+    info: "Only what stages 3–5 couldn't link: dynamically registered tools, prompts assembled at runtime, wrappers around SDKs, and semantic labels such as 'is this action destructive?' or 'is this endpoint public?'.",
+    why: "One of two LLM steps in L1 (the other is the generic extractor fallback). The model sees the relevant code slice, never whole files." },
+  { id: "s-link", parent: "L1", label: "7 · Link & store", kind: "stage", x: 820, y: 652,
+    info: "Merges everything into one graph, attaches L0 findings to the nodes they belong to, and records evidence (file, line, method) and confidence on every node and edge.",
+    why: "Evidence and confidence let Attack prioritise and keep false positives down later." },
+
+  // L1 tools
+  { id: "b-manifest", parent: "L1", label: "Manifest detectors", kind: "inhouse", x: 1070, y: 40,
+    info: "Plain parsing of package.json, lockfiles, pyproject.toml, requirements, Dockerfiles and deploy configs to produce a stack fingerprint." },
+  { id: "t-treesitter", parent: "L1", label: "tree-sitter", kind: "oss", x: 1070, y: 135, license: "MIT",
+    info: "Fast incremental parser with grammars for most languages. Embeddable from Node, Python, Rust." },
+  { id: "t-tsmorph", parent: "L1", label: "ts-morph", kind: "oss", x: 1070, y: 210, license: "MIT",
+    info: "Wrapper over the TypeScript compiler API. Gives type-checked symbol and import resolution, including path aliases and re-exports." },
+  { id: "t-pyright", parent: "L1", label: "pyright", kind: "oss", x: 1070, y: 255, license: "MIT",
+    info: "Python type checker, usable for symbol and import resolution when we add Python frameworks (FastAPI, LangChain)." },
+  { id: "t-astgrep", parent: "L1", label: "ast-grep", kind: "oss", x: 1070, y: 310, license: "MIT",
+    info: "Structural code search on tree-sitter, with rules in YAML. The quickest way to declare extractor patterns without writing traversal code." },
+  { id: "b-extractors", parent: "L1", label: "Framework extractors", kind: "inhouse", x: 1070, y: 355,
+    info: "One module per framework, emitting typed nodes and edges. First wave: Next.js (route handlers, middleware.ts), Supabase client, Vercel AI SDK (generateText, tool()), MCP server SDKs. Later: Express, FastAPI, LangChain/LangGraph, OpenAI Agents SDK." },
+  { id: "t-cfg", parent: "L1", label: "YAML / JSON / TOML parsers", kind: "oss", x: 1070, y: 420, license: "MIT (various)",
+    info: "Standard parsing libraries for config files. Nothing custom needed." },
+  { id: "t-pg", parent: "L1", label: "libpg_query", kind: "oss", x: 1070, y: 465, license: "BSD-3-Clause",
+    info: "Postgres's own SQL parser as a library. Reads CREATE TABLE, CREATE POLICY and ENABLE ROW LEVEL SECURITY from Supabase migrations so L2 can check RLS." },
+  { id: "m-deepseek", parent: "L1", label: "DeepSeek V4 Flash", kind: "model", x: 1070, y: 530, license: "Open weights / API",
+    info: "Cheap model for residue only, called through a model adapter so it can be swapped. Strict JSON schema output.",
+    notes: "Its input cache only matches an exact prefix, so every call uses a byte-identical system prompt, schema and rule text, with only the code slice varying. Benchmark against V4.1 Flash, which doesn't enforce strict schemas." },
+  { id: "t-schema", parent: "L1", label: "zod / Pydantic", kind: "oss", x: 1070, y: 575, license: "MIT",
+    info: "Validates every model response against the node/edge schema. Invalid output is retried once, then the node is marked 'unresolved' rather than guessed.",
+    notes: "Unresolved nodes are reported: code we can't map is code we can't audit." },
+  { id: "t-sqlite", parent: "L1", label: "SQLite", kind: "oss", x: 1070, y: 640, license: "Public domain",
+    info: "Embedded graph store: node and edge tables, recursive queries for path traversal. Works under npx with no server.",
+    notes: "Replaces the earlier Kùzu suggestion: Kùzu's repository was archived in October 2025. Keep storage behind an interface so it can be swapped." },
+  { id: "b-cache", parent: "L1", label: "Content-hash cache", kind: "inhouse", x: 1070, y: 685,
+    info: "Stores extraction results per file hash. A re-scan rebuilds only changed files and the edges touching them, which keeps the scan → fix → re-scan loop fast and nearly free." },
+
+  // Outputs
+  { id: "o-graph", parent: "L1", label: "Repo graph", kind: "output", x: 820, y: 770,
+    info: "One graph covering three surfaces: the application, the AI components it runs, and infrastructure plus dev-harness config.",
+    mapping: [
+      ["App nodes", "Endpoint, Middleware, Handler, Function, Datastore, Table, Policy, ExternalAPI"],
+      ["AI nodes", "Agent, LLMCall, Prompt, Tool, MCPServer, Plugin/Skill, VectorStore, ContextAssembly, Memory, ControlLoop, Critic, FeedbackSink, ModelConfig, ApprovalGate, Sandbox, LogSink"],
+      ["Infra nodes", "Package, Credential, Container, CIWorkflow, DeployTarget, HarnessConfig"],
+      ["Edges", "invokes, guarded_by, reads_from, writes_to, passes_untrusted_to, authenticates_with, retrieves_from, ingests_into, delegates_to, egresses_to, imports, persists_to, summarizes, critiques, approves, spawns, falls_back_to, logs_to"],
+      ["Per node/edge", "trust_level, permission_scope, confirmation_required, evidence, confidence, resolved_by, findings[]"]
+    ] },
+
+  // L1 coverage additions
+  { id: "b-generic", parent: "L1", label: "Generic extractor fallback", kind: "inhouse", x: 1330, y: 332,
+    info: "For files no framework extractor recognises (custom routers, unfamiliar SDKs, unsupported languages) that still show risk signals: HTTP handlers, SQL, fetch calls, LLM SDK imports, shell calls. The model maps them into the same node and edge schema.",
+    why: "Without it, anything outside our supported frameworks produces no nodes at all and silently drops out of every L2 check.",
+    notes: "Nodes from this path are marked lower confidence. Only files with risk signals are sent, which keeps cost bounded." },
+  { id: "s-live", parent: "L1", label: "5b · Live introspection (optional)", kind: "stage", x: 1330, y: 452,
+    info: "Read-only checks of the deployed environment, when the user connects it: RLS policies and table settings as they are in the database, env vars set in the hosting panel, and the actual tool list each remote MCP server returns today.",
+    why: "The repo is not the deployed system. RLS changed in the Supabase dashboard but never written to a migration is invisible to any amount of code reading.",
+    notes: "Without it, the report says 'covered as written'. With it, 'covered as deployed'. Never write anything during introspection." },
+  { id: "b-platform", parent: "L1", label: "Platform API readers", kind: "inhouse", x: 1330, y: 530,
+    info: "Read-only adapters over Supabase and Vercel (more platforms later), using their official SDKs and a user-supplied read-only token." },
+  { id: "t-mcpclient", parent: "L1", label: "MCP client SDK", kind: "oss", x: 1330, y: 575, license: "MIT",
+    info: "Connects to each configured MCP server and lists its tools and descriptions. The result is hashed and compared with the last scan to catch rug pulls." },
+  { id: "b-mapcov", parent: "L1", label: "Mapping coverage metric", kind: "inhouse", x: 1330, y: 652,
+    info: "Reports the share of files and symbols mapped deterministically, mapped by the model, or not mapped at all, plus whether live introspection ran.",
+    why: "Tells the user how much of the project the later checks can actually see." },
+
+  // L1 agent anatomy extractors
+  { id: "x-context", parent: "L1", label: "Context assembly extractor", kind: "inhouse", x: 1590, y: 60,
+    info: "Maps how each agent's context window is built: every source (system prompt, history, tool outputs, retrieved docs, memory, web content), its trust level, its order, its size limit, and the truncation or compaction policy. Records where the system prompt sits and whether it is restated.",
+    why: "This is the static half of condition-aware testing. It predicts where context-fill and injection-position attacks are most likely to work.",
+    notes: "Produces ContextAssembly nodes and summarizes edges." },
+  { id: "x-memory", parent: "L1", label: "Memory extractor", kind: "inhouse", x: 1590, y: 140,
+    info: "Finds long-term memory stores (vector memory, key-value stores, LangGraph checkpointers, libraries like Mem0, hand-rolled tables) and records their scope (per user, per tenant, global), what writes to them, what reads from them, and expiry.",
+    why: "An injection that reaches a memory write survives the conversation and can fire in later sessions, possibly for other users.",
+    notes: "Produces Memory nodes and persists_to edges. Memory logic is often hand-rolled, so expect more generic-fallback use here." },
+  { id: "x-loop", parent: "L1", label: "Control loop extractor", kind: "inhouse", x: 1590, y: 220,
+    info: "Reads the agent loop configuration: maximum steps (for example maxSteps in the Vercel AI SDK, recursion limits in LangGraph), budget or token caps, stop conditions, error and retry behaviour, and whether the agent can spawn subagents.",
+    notes: "Produces ControlLoop nodes and spawns edges." },
+  { id: "x-feedback", parent: "L1", label: "Critic & feedback extractor", kind: "inhouse", x: 1590, y: 300,
+    info: "Finds self-critique and evaluator steps, what they gate, and which model and context they use. Also finds feedback paths: thumbs up/down, user corrections, 'remember this' features and automatic prompt optimisation, and where their output is written.",
+    notes: "Produces Critic and FeedbackSink nodes with critiques and approves edges." },
+  { id: "x-model", parent: "L1", label: "Model config extractor", kind: "inhouse", x: 1590, y: 380,
+    info: "Records provider, model ID and whether it is pinned to a version, fallback models, temperature, disabled safety settings, and the source of any self-hosted weights or adapters.",
+    notes: "Produces ModelConfig nodes and falls_back_to edges." },
+  { id: "x-control", parent: "L1", label: "Approval, sandbox & log extractor", kind: "inhouse", x: 1590, y: 460,
+    info: "Finds human approval gates and what text the user is shown (written by code, or generated by the model), sandboxes around code-execution tools and their network and filesystem limits, and where prompts, tool arguments and outputs are logged or traced.",
+    notes: "Produces ApprovalGate, Sandbox and LogSink nodes with logs_to edges." },
+  { id: "x-multi", parent: "L1", label: "Multi-agent & RAG extractor", kind: "inhouse", x: 1590, y: 540,
+    info: "Maps delegation between agents (who can call whom, with what privileges, and whether messages carry provenance) and the RAG paths: who can ingest documents, which store they land in, and what filters retrieval applies (tenant, ACL, metadata).",
+    notes: "Adds delegates_to, ingests_into and retrieves_from edges with filter attributes." },
+
+  // L2 agent check families
+  { id: "k-context", parent: "L2", label: "Context safety", kind: "component", x: 20, y: 950,
+    info: "Raw tool output with no size cap; unbounded history; system prompt only at the start; compaction that can drop security instructions; untrusted segments with no labelling or delimiting.",
+    notes: "Whether the model actually fails under these conditions is marked needs_verification for Attack." },
+  { id: "k-memory", parent: "L2", label: "Memory poisoning paths", kind: "component", x: 20, y: 1000,
+    info: "Any path from an untrusted source (web, documents, email, tool output, user input) to a memory write; memory shared across users or tenants; memories read back with no provenance; no expiry or review." },
+  { id: "k-loop", parent: "L2", label: "Loop & budget limits", kind: "component", x: 20, y: 1050,
+    info: "No maximum steps, no budget cap, no stop condition; retry-forever error handling; subagents that can spawn further subagents. Leads to denial of wallet and to agents persistently retrying an injected goal." },
+  { id: "k-feedback", parent: "L2", label: "Feedback-loop integrity", kind: "component", x: 20, y: 1100,
+    info: "A critic using the same model and context acting as an approval gate (a prompt-only control in disguise); user feedback written into prompts or memory; prompts optimised automatically from logged data an attacker can influence." },
+  { id: "k-compose", parent: "L2", label: "Tool composition", kind: "component", x: 20, y: 1150,
+    info: "Tools that are safe alone but dangerous together on one agent (read private data + send to an external URL); non-idempotent tools under retry; tools running with a service account instead of the user's own token." },
+  { id: "k-toolout", parent: "L2", label: "Tool output trust", kind: "component", x: 20, y: 1200,
+    info: "Tool results from external content (fetched pages, emails, search results, MCP responses) entering the context as if trusted, with no delimiting or provenance." },
+  { id: "k-model", parent: "L2", label: "Model config", kind: "component", x: 20, y: 1250,
+    info: "Unpinned model versions (behaviour can change under you); silent fallback to a weaker model with no extra guardrails; safety settings disabled; weights or adapters loaded from untrusted sources." },
+  { id: "k-rag", parent: "L2", label: "RAG access control", kind: "component", x: 20, y: 1300,
+    info: "Retrieval with no tenant or ACL filter (the RAG version of IDOR); anyone able to ingest documents into a shared store; PII in chunks or metadata." },
+  { id: "k-approval", parent: "L2", label: "Approval integrity", kind: "component", x: 20, y: 1350,
+    info: "Irreversible actions with no approval gate, or a gate whose description is generated by the model, which can misdescribe what is about to happen. Approvals that apply to a whole session instead of one action." },
+  { id: "k-multi", parent: "L2", label: "Multi-agent trust", kind: "component", x: 20, y: 1400,
+    info: "Agents treating each other's messages as trusted instructions; privilege gained through delegation (a low-privilege agent asking a high-privilege one to act); no provenance on delegated messages." },
+  { id: "k-obs", parent: "L2", label: "Observability", kind: "component", x: 20, y: 1450,
+    info: "No audit trail of agent actions; prompts, tool arguments, secrets or PII sent to logs or third-party tracing tools." },
+  { id: "b-owasp", parent: "L2", label: "OWASP coverage map", kind: "inhouse", x: 1330, y: 990,
+    info: "Maps every check in the catalogue to the OWASP Top 10 for LLM Applications and the OWASP Top 10 for Agentic Applications. Any category with no check shows up as a visible gap.",
+    why: "Turns 'we cover agent security' into a checkable claim, and gives the README a concrete coverage table." },
+  { id: "b-refine", parent: "L2", label: "Refine loop (false positives)", kind: "inhouse", x: 1330, y: 1300,
+    info: "When a user marks a finding as a false positive, it is suppressed for that repo with a reason, added (anonymised, with consent) to the benchmark, and the check's query or judge prompt is fixed against it.",
+    why: "Precision improves over time without spending more tokens per scan." },
+  { id: "b-bench", parent: "L2", label: "Benchmark suite", kind: "inhouse", x: 1330, y: 1400,
+    info: "Seeded vulnerable apps and agents, known-CVE repos and collected false-positive cases. Measures precision, recall and cost per true finding for every check and every model tier.",
+    notes: "Also decides which model fills Tier 2, and when a cheaper model is good enough." },
+
+  // Run surfaces
+  { id: "RS", label: "Run surfaces · one engine, several front doors", kind: "layer",
+    info: "Every way of starting a scan wraps the same CLI engine, so there is one codebase and one set of results.",
+    notes: "In local modes the user's code stays on their machine. Only code slices go to a model, and only when an LLM step runs." },
+  { id: "r-mcp", parent: "RS", label: "MCP server + rules file", kind: "component", x: 380, y: -215,
+    info: "For coding agents (Cursor, Claude Code, Codex and similar). The agent calls scan, get_findings and fix_prompt itself, inside an IDE or a cloud agent session, as long as it has a shell or MCP access. The rules file tells it to scan before saying 'done'." },
+  { id: "r-action", parent: "RS", label: "GitHub Action", kind: "component", x: 600, y: -215,
+    info: "Runs on each pull request, posts findings as PR comments and uploads SARIF to the GitHub Security tab." },
+  { id: "r-hosted", parent: "RS", label: "Hosted service (build last)", kind: "future", x: 830, y: -215,
+    info: "For chat-only builders with no shell (Lovable, Bolt and similar). A GitHub App clones the repo and runs the same engine on our servers.",
+    notes: "Costs us compute and asks users to trust us with their code, so it comes after the local modes." },
+  { id: "r-cli", parent: "RS", label: "Core CLI engine (npx)", kind: "inhouse", x: 600, y: -100,
+    info: "The engine itself. Runs with no install, no account, no config and no key for the free deterministic scan." },
+
+  // L2
+  { id: "L2", label: "L2 · Graph analysis", kind: "layer",
+    info: "Checks written as path queries over the L1 graph, in two lanes: app logic and AI surface. L2 reads only the graph (with L0 findings already attached), never raw files, except to pull a code slice for a model to judge.",
+    why: "The checks no OSS scanner covers (AuthZ, IDOR, rate limits, trifecta, prompt-only constraints) are all cross-file paths, which is what the graph makes queryable." },
+  { id: "c-applane", parent: "L2", label: "App-logic lane", kind: "component", x: 500, y: 1010,
+    info: "Missing authentication, missing authorization, IDOR/BOLA, mass assignment, missing or weak rate limits, missing or permissive RLS, cross-file injection (input in a route, sink in a helper), verbose errors, per-route input validation." },
+  { id: "c-ailane", parent: "L2", label: "AI-surface lane", kind: "component", x: 500, y: 1130,
+    info: "Over-permissioned tools, unvalidated tool arguments (shell, SQL, path), SSRF in fetch tools, destructive actions without confirmation, confused deputy, MCP poisoning, rug pulls, shadowing and over-scoped tokens, harness config, the lethal trifecta (private data + untrusted input + egress). Plus eleven agent check families covering context, memory, the control loop, feedback loops, tool composition and output trust, model config, RAG access, approvals, multi-agent trust and observability.",
+    notes: "Checks that depend on how the model actually behaves (does it ignore the injection? does compaction drop the rule?) are emitted with needs_verification for Attack." },
+  { id: "c-rules", parent: "L2", label: "Prompt rule extraction", kind: "component", x: 500, y: 1260,
+    info: "A model reads each system prompt and agent config once and turns stated rules ('never write to production', 'ask before deleting') into structured constraints. A deterministic check then looks for enforcement in the graph: a read-only credential, a pre-tool-call hook, a typed tool, an approval gate. A rule with none becomes an 'unenforced constraint' finding.",
+    why: "Detection here is cheap (one extraction call per prompt). Proving the rule can be broken is expensive and happens in Attack.",
+    notes: "Across phases: Search detects, Secure generates the enforcement, Attack proves the rule breaks before the fix and holds after it, Improve tracks enforced versus prompt-only rules." },
+  { id: "t-spectral", parent: "L2", label: "Spectral", kind: "oss", x: 260, y: 1010, license: "Apache-2.0",
+    info: "OpenAPI and AsyncAPI linting with custom rulesets. Used only when the repo has a spec; otherwise routes come from the extractors." },
+  { id: "t-ciscomcp", parent: "L2", label: "Cisco mcp-scanner", kind: "oss", x: 260, y: 1110, license: "Apache-2.0",
+    info: "YARA-based detection of poisoning, credential harvesting and code-execution patterns in MCP tool descriptions." },
+  { id: "t-mcpaudit", parent: "L2", label: "mcp-audit", kind: "oss", x: 260, y: 1155, license: "Apache-2.0",
+    info: "MCP config scanning plus a Semgrep-format rule pack for MCP server source, and cross-server attack-path analysis. The closest prior art to our graph approach." },
+  { id: "s-cand", parent: "L2", label: "1 · Candidate generation", kind: "stage", x: 820, y: 1000,
+    info: "Deterministic path queries, for example: endpoints reachable without passing an auth node; handlers that take an ID from the request and query without an owner or tenant predicate; state-changing or LLM-calling routes with no limiter; agents with private data, untrusted input and an egress route." },
+  { id: "s-prune", parent: "L2", label: "2 · Prune & rank", kind: "stage", x: 820, y: 1100,
+    info: "Drops candidates already explained by enforcement elsewhere in the path, merges duplicates, and ranks by severity and reachability from untrusted input.",
+    why: "Each candidate removed here is a model call saved and a false positive avoided." },
+  { id: "s-judge", parent: "L2", label: "3 · Judge (shortlist only)", kind: "stage", x: 820, y: 1200,
+    info: "A subagent answers one narrow question per candidate (for example 'is this ownership check adequate?'), given the path and the code slices along it.",
+    notes: "Candidates are batched by check, so every judgment for one check shares a byte-identical prompt prefix and hits the cache." },
+  { id: "s-emit", parent: "L2", label: "4 · Emit finding", kind: "stage", x: 820, y: 1300,
+    info: "Writes the finding back to the graph with the full path as evidence, a confidence score, the check that produced it, and a needs_verification flag that tells Attack what to prove." },
+  { id: "b-catalog", parent: "L2", label: "Check catalogue (YAML)", kind: "inhouse", x: 1080, y: 990,
+    info: "One file per check: the path query, the judge question, severity, and the fix template Secure will use. New checks are new files, not new code." },
+  { id: "t-graphology", parent: "L2", label: "graphology", kind: "oss", x: 1080, y: 1040, license: "MIT",
+    info: "In-memory graph library for JavaScript. Used for traversals that are awkward in SQL (reachability, shortest path to an untrusted source)." },
+  { id: "b-judge", parent: "L2", label: "Judge subagent loop", kind: "inhouse", x: 1080, y: 1170,
+    info: "A thin loop with strict output schemas. Each judge gets one candidate, one question, and the slices it needs." },
+  { id: "m-tier1", parent: "L2", label: "Tier 1 · DeepSeek V4 Flash", kind: "model", x: 1080, y: 1215, license: "Open weights / API",
+    info: "Handles most judgments and the prompt rule extraction. Same model adapter as L1." },
+  { id: "m-tier2", parent: "L2", label: "Tier 2 · stronger model", kind: "model", x: 1080, y: 1260, license: "Chosen by benchmark",
+    info: "Confirms high-severity findings only. Picked by measured precision and cost on our benchmark, not up front, and swappable through the adapter." },
+  { id: "o-l2", parent: "L2", label: "L2 findings", kind: "output", x: 820, y: 1410,
+    info: "Findings written onto the graph, each with its path, evidence, confidence and verification flag.",
+    mapping: [
+      ["path", "The chain of nodes and edges that makes the issue exploitable"],
+      ["evidence", "file:line for every hop, and how each was resolved (static, model, live)"],
+      ["confidence", "From the check, the judge and the confidence of the nodes on the path"],
+      ["needs_verification", "True when only a running app can confirm it (business logic, injection resistance)"],
+      ["fix_template", "Points Secure at the generated fix for this check"]
+    ] },
+
+  // Next phases
+  { id: "NEXT", label: "After Search", kind: "phase",
+    info: "The phases that consume L2 findings. Not designed in detail yet." },
+  { id: "p-secure", parent: "NEXT", label: "Secure", kind: "future", x: 420, y: 1590,
+    info: "Generates fixes from each finding's template: auth checks, RLS policies, rate limiters, scoped DB roles, pre-tool-call hooks, typed tool wrappers, approval gates. Paste-ready prompts where a fix isn't mechanical. Re-scans to confirm." },
+  { id: "p-attack", parent: "NEXT", label: "Attack", kind: "future", x: 820, y: 1590,
+    info: "Proves findings marked needs_verification against a running app. Unlike black-box tools, the graph already knows endpoints, request schemas, prompts and tools, so the target config is generated and the user only confirms it.",
+    notes: "Never targets production by default. The target must be confirmed, credentials are test-only, and destructive tools are mocked where possible." },
+  { id: "p-improve", parent: "NEXT", label: "Improve", kind: "future", x: 1220, y: 1590,
+    info: "Posture score and a ranked roadmap, including the share of agent rules that are enforced in code versus stated only in prompts." },
+  { id: "a-url", parent: "NEXT", label: "URL mode", kind: "future", x: 620, y: 1700,
+    info: "Attack a local dev server or staging URL with test credentials, similar to Promptfoo's HTTP target." },
+  { id: "a-auto", parent: "NEXT", label: "Auto-start mode", kind: "future", x: 820, y: 1700,
+    info: "We start the app ourselves (npm run dev or docker compose up) and attack localhost." },
+  { id: "a-harness", parent: "NEXT", label: "In-process harness", kind: "future", x: 1020, y: 1700,
+    info: "Import the agent function directly, like a unit test. The only mode with precise control over context fill (for condition-aware testing) and mocked destructive tools." }
+];
+
+const EDGES = [
+  // L0 uses
+  ["c-sast", "t-opengrep", "uses"], ["c-sast", "b-rules", "uses"], ["c-sec", "t-gitleaks", "uses"], ["c-sec", "b-rules", "uses", "secret-exposure rules"],
+  ["c-dep", "t-osv", "uses"], ["c-dep", "t-grype", "uses"],
+  ["c-iac", "t-trivy", "uses"], ["c-iac", "t-checkov", "uses"], ["c-iac", "t-hadolint", "uses"],
+  ["c-ci", "t-zizmor", "uses"], ["c-ci", "t-actionlint", "uses"],
+  ["t-opengrep", "b-norm", "flow", "SARIF"], ["t-gitleaks", "b-norm", "flow", "JSON"], ["t-osv", "b-norm", "flow", "JSON"], ["t-grype", "b-norm", "flow", "JSON"],
+  ["t-trivy", "b-norm", "flow", "JSON"], ["t-checkov", "b-norm", "flow", "SARIF"], ["t-hadolint", "b-norm", "flow", "JSON"],
+  ["t-zizmor", "b-norm", "flow", "SARIF"], ["t-actionlint", "b-norm", "flow", "JSON"],
+  ["b-norm", "o-findings", "flow", "dedup + severity"], ["b-norm", "b-cov", "flow", "file inventory"],
+  // L1 pipeline
+  ["s-finger", "s-parse", "flow"], ["s-parse", "s-resolve", "flow"], ["s-resolve", "s-extract", "flow"], ["s-extract", "s-config", "flow"],
+  ["s-config", "s-residue", "flow", "unresolved only"], ["s-residue", "s-link", "flow"], ["s-link", "o-graph", "flow"],
+  ["s-finger", "b-manifest", "uses"], ["s-parse", "t-treesitter", "uses"], ["s-resolve", "t-tsmorph", "uses"], ["s-resolve", "t-pyright", "uses"],
+  ["s-extract", "t-astgrep", "uses"], ["s-extract", "b-extractors", "uses"], ["s-config", "t-cfg", "uses"], ["s-config", "t-pg", "uses"],
+  ["s-residue", "m-deepseek", "uses"], ["s-residue", "t-schema", "uses"], ["s-link", "t-sqlite", "uses"], ["s-link", "b-cache", "uses"],
+  // Run surfaces
+  ["r-mcp", "r-cli", "flow", "wraps"], ["r-action", "r-cli", "flow", "wraps"], ["r-hosted", "r-cli", "future", "wraps"],
+  ["r-cli", "s-finger", "feed", "starts every scan"],
+  // L1 coverage additions
+  ["s-extract", "b-generic", "flow", "no extractor + risk signals"], ["b-generic", "m-deepseek", "uses"], ["b-generic", "s-link", "flow", "lower-confidence nodes"],
+  ["s-live", "b-platform", "uses"], ["s-live", "t-mcpclient", "uses"], ["s-live", "s-link", "flow", "deployed facts"],
+  ["s-link", "b-mapcov", "flow"],
+  // L2
+  ["o-graph", "s-cand", "feed", "path queries"],
+  ["c-applane", "s-cand", "flow", "checks"], ["c-ailane", "s-cand", "flow", "checks"], ["c-rules", "s-cand", "flow", "structured rules"],
+  ["c-applane", "t-spectral", "uses"], ["c-ailane", "t-ciscomcp", "uses"], ["c-ailane", "t-mcpaudit", "uses"], ["c-rules", "m-tier1", "uses", "one call per prompt"],
+  ["s-cand", "b-catalog", "uses"], ["s-cand", "t-graphology", "uses"], ["s-cand", "t-sqlite", "uses", "same store"],
+  ["s-cand", "s-prune", "flow"], ["s-prune", "s-judge", "flow", "ambiguous only"], ["s-judge", "s-emit", "flow"], ["s-emit", "o-l2", "flow"],
+  ["s-prune", "s-emit", "flow", "clear-cut"],
+  ["s-judge", "b-judge", "uses"], ["s-judge", "m-tier1", "uses"], ["s-judge", "m-tier2", "uses", "high severity"], ["s-judge", "t-schema", "uses", "strict schemas"],
+  ["s-judge", "o-graph", "control", "fetches code slices"],
+  // Hand-offs
+  ["o-l2", "p-secure", "handoff", "fix templates"], ["o-l2", "p-attack", "handoff", "needs_verification"], ["o-l2", "p-improve", "handoff", "posture"],
+  ["p-secure", "p-attack", "handoff", "re-test after fix"],
+  // Agent anatomy
+  ["s-extract", "x-context", "uses"], ["s-extract", "x-memory", "uses"], ["s-extract", "x-loop", "uses"], ["s-extract", "x-feedback", "uses"],
+  ["s-extract", "x-model", "uses"], ["s-extract", "x-control", "uses"], ["s-extract", "x-multi", "uses"],
+  ["x-memory", "b-generic", "flow", "hand-rolled memory & loops"],
+  ["k-context", "c-ailane", "uses"], ["k-memory", "c-ailane", "uses"], ["k-loop", "c-ailane", "uses"], ["k-feedback", "c-ailane", "uses"],
+  ["k-compose", "c-ailane", "uses"], ["k-toolout", "c-ailane", "uses"], ["k-model", "c-ailane", "uses"], ["k-rag", "c-ailane", "uses"],
+  ["k-approval", "c-ailane", "uses"], ["k-multi", "c-ailane", "uses"], ["k-obs", "c-ailane", "uses"],
+  ["b-catalog", "b-owasp", "flow", "every check mapped"],
+  ["o-l2", "b-refine", "flow", "marked false positive"], ["b-refine", "b-bench", "flow", "new test case"], ["b-bench", "b-catalog", "flow", "fix checks"],
+  ["b-bench", "m-tier2", "control", "selects model"],
+  ["p-attack", "a-url", "uses"], ["p-attack", "a-auto", "uses"], ["p-attack", "a-harness", "uses"],
+  // L0 ↔ L1
+  ["o-findings", "s-link", "feed", "attach to nodes by file:line"],
+  ["b-cov", "s-link", "feed", "mark unscanned files"],
+  ["s-finger", "L0", "control", "selects rule packs & scanners"]
+];
+
+const EDGE_INFO = {
+  "o-findings->s-link": { title: "Findings attach to graph nodes",
+    text: "This is the main L0 → L1 link. Each normalised finding carries a file and line. During Link & store, it is attached to the node that owns that location (a Function, Endpoint, Package, Credential, Container or CIWorkflow node), so findings stop being a flat list and become properties of the map.",
+    why: "Attached findings are what L2 builds on: an Opengrep sink inside a handler reachable from an unauthenticated endpoint is a much stronger finding than either fact alone." },
+  "b-cov->s-link": { title: "Coverage gaps become graph facts",
+    text: "Files L0 couldn't scan are marked on their nodes as unscanned, with the reason. L2 and the final report can then say which parts of the attack surface were not examined.",
+    why: "Stops a clean L0 result from reading as 'this app is secure'." },
+  "s-finger->L0": { title: "Fingerprint runs before L0",
+    text: "Stage 1 of L1 actually runs first. Its stack detection decides which rule packs and scanners L0 runs (no Terraform scanner without Terraform files, no TypeScript rules for a Python repo).",
+    why: "Fewer tools run means a faster free scan and less noise for the normaliser." },
+  "r-cli->s-finger": { title: "Every front door runs the same engine",
+    text: "Whether a scan starts from a terminal, a coding agent over MCP, a pull request or the hosted service, it enters the same pipeline at the fingerprint step.",
+    why: "One codebase to maintain, and results are identical whichever way the user runs it." },
+  "o-graph->s-cand": { title: "L2 queries the L1 graph",
+    text: "This is the main L1 → L2 link. L2 checks are path queries over the repo graph, which already carries the L0 findings. L0 reaches L2 only through the graph: an Opengrep sink becomes useful in L2 once it sits on a path from an unauthenticated endpoint.",
+    why: "Keeps L2 cheap: it reasons over structure that was computed once, instead of re-reading files." },
+  "s-judge->o-graph": { title: "Judges pull code slices through the graph",
+    text: "A judge never gets whole files. It receives the candidate path and the code slices at each hop, located using the evidence (file:line) stored on the nodes.",
+    why: "Small, relevant inputs are what make the cheap model accurate enough, and they keep token cost low." },
+  "b-generic->s-link": { title: "Fallback mapping fills the gaps",
+    text: "Files that no framework extractor understands but that show risk signals are mapped by the model into the same schema and merged at Link & store, marked lower confidence.",
+    why: "One LLM step in L1 was not enough to guarantee coverage. This closes the gap for unsupported frameworks and languages." },
+  "s-live->s-link": { title: "Deployed facts join the graph",
+    text: "Optional read-only introspection adds what the repo can't show: live RLS policies, hosting env vars, and the current tool lists of remote MCP servers. These facts are marked source=live.",
+    why: "Turns 'covered as written' into 'covered as deployed'." },
+  "o-l2->p-secure": { title: "Findings carry their fix",
+    text: "Each finding points at its check's fix template, so Secure can generate the patch, policy, hook or prompt without re-analysing.",
+    why: "For an unenforced prompt rule, this is where the enforcement (scoped credential, hook, typed tool, approval gate) is generated." },
+  "o-l2->p-attack": { title: "Attack proves what Search can't",
+    text: "Findings flagged needs_verification are handed to Attack with their path, so attacks target known weak points instead of spraying probes.",
+    why: "For an unenforced prompt rule, Attack tries to make the agent break it under different context conditions." },
+  "p-secure->p-attack": { title: "Re-test after the fix",
+    text: "After Secure applies a fix, Attack re-runs the same test to prove the fix holds. For a prompt rule, that means it breaks before enforcement is added and holds after.",
+    why: "A verified before-and-after is what makes the readiness score trustworthy." }
+};
+
+const byId = Object.fromEntries(NODES.map(n => [n.id, n]));
+const KIND_LABEL = { layer: "Layer", phase: "Later phases", component: "L0 component", stage: "L1 stage", oss: "Open source · import", inhouse: "In-house · build", model: "Model", output: "Output", future: "Next layer" };
+
+function tok(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function styleSheet() {
+  const ink = tok("--ink"), muted = tok("--muted"), line = tok("--line");
+  return [
+    { selector: "node", style: {
+      "label": "data(label)", "font-family": "IBM Plex Sans, system-ui, sans-serif", "font-size": 12, "color": ink,
+      "text-valign": "center", "text-halign": "center", "text-wrap": "wrap", "text-max-width": 150,
+      "shape": "round-rectangle", "width": 168, "height": 38, "border-width": 1, "border-color": line, "background-color": tok("--stage") } },
+    { selector: "node[kind='component'], node[kind='stage']", style: { "font-weight": 600, "border-color": muted, "border-width": 1.2 } },
+    { selector: "node[kind='oss']", style: { "background-color": tok("--oss-tint"), "border-color": tok("--oss"), "width": 150, "height": 32, "font-size": 11.5 } },
+    { selector: "node[kind='inhouse']", style: { "background-color": tok("--build-tint"), "border-color": tok("--build"), "border-style": "dashed", "border-width": 1.5, "width": 150, "height": 32, "font-size": 11.5 } },
+    { selector: "node[kind='model']", style: { "background-color": tok("--model-tint"), "border-color": tok("--model"), "border-width": 1.5, "width": 150, "height": 32, "font-size": 11.5 } },
+    { selector: "node[kind='output']", style: { "background-color": tok("--out-tint"), "border-color": tok("--out"), "border-width": 2, "font-weight": 600, "height": 42 } },
+    { selector: "node[kind='future']", style: { "background-color": tok("--surface"), "border-color": muted, "border-style": "dashed", "color": muted, "width": 190 } },
+    { selector: "node[kind='layer']", style: {
+      "background-color": tok("--layer"), "background-opacity": 1, "border-color": tok("--layer-line"), "border-width": 1, "border-style": "solid",
+      "shape": "round-rectangle", "padding": 26, "text-valign": "top", "text-halign": "center", "text-margin-y": -8,
+      "font-family": "Bricolage Grotesque, system-ui, sans-serif", "font-size": 18, "font-weight": 700, "color": ink } },
+    { selector: "node[kind='phase']", style: {
+      "background-color": tok("--layer"), "background-opacity": 1, "border-color": muted, "border-width": 1.2, "border-style": "dashed",
+      "shape": "round-rectangle", "padding": 26, "text-valign": "top", "text-halign": "center", "text-margin-y": -8,
+      "font-family": "Bricolage Grotesque, system-ui, sans-serif", "font-size": 18, "font-weight": 700, "color": muted } },
+    { selector: "edge", style: {
+      "width": 1.2, "line-color": line, "target-arrow-color": line, "target-arrow-shape": "triangle", "arrow-scale": 0.8,
+      "curve-style": "bezier", "font-family": "IBM Plex Mono, monospace", "font-size": 10, "color": muted,
+      "text-background-color": tok("--surface"), "text-background-opacity": 1, "text-background-padding": 2 } },
+    { selector: "edge[kind='uses']", style: { "target-arrow-shape": "none", "line-style": "dotted" } },
+    { selector: "edge[kind='flow']", style: { "line-color": muted, "target-arrow-color": muted, "width": 1.4 } },
+    { selector: "edge[kind='feed']", style: { "line-color": tok("--feed"), "target-arrow-color": tok("--feed"), "width": 3, "label": "data(label)", "color": tok("--feed"), "font-size": 11, "font-weight": 500, "curve-style": "unbundled-bezier", "control-point-distances": [-40], "control-point-weights": [0.5] } },
+    { selector: "edge[kind='control']", style: { "line-color": tok("--feed"), "target-arrow-color": tok("--feed"), "line-style": "dashed", "width": 2, "label": "data(label)", "color": tok("--feed"), "font-size": 11 } },
+    { selector: "edge[kind='handoff']", style: { "line-color": tok("--out"), "target-arrow-color": tok("--out"), "width": 2.4, "label": "data(label)", "color": tok("--out"), "font-size": 11 } },
+    { selector: "edge[kind='future']", style: { "line-style": "dashed", "line-color": muted, "target-arrow-color": muted } },
+    { selector: ".showlabels edge[label]", style: { "label": "data(label)" } },
+    { selector: "edge.lbl", style: { "label": "data(label)" } },
+    { selector: ".faded", style: { "opacity": 0.18 } },
+    { selector: "node:selected", style: { "border-width": 3, "border-color": tok("--out") } },
+    { selector: "edge:selected", style: { "width": 3.5 } },
+    { selector: ".hidden", style: { "display": "none" } }
+  ];
+}
+
+const elements = [
+  ...NODES.map(n => ({ data: { id: n.id, label: n.label, kind: n.kind, parent: n.parent }, position: n.x != null ? { x: n.x, y: n.y } : undefined })),
+  ...EDGES.map(([s, t, kind, label]) => ({ data: { id: s + "->" + t, source: s, target: t, kind, label: label || "" } }))
+];
+
+let cy;
+const panel = document.getElementById("panel");
+
+function overview() {
+  const oss = NODES.filter(n => n.kind === "oss").length, build = NODES.filter(n => n.kind === "inhouse").length, models = 2;
+  panel.innerHTML = `
+    <div class="eyebrow">Overview</div>
+    <h2>Three layers, one graph</h2>
+    <p>L0 runs imported scanners file by file and normalises their output. L1 maps the whole repo (and, optionally, the deployed environment) into one graph and attaches every L0 finding to its node. L2 runs path queries over that graph and hands findings to Secure, Attack and Improve.</p>
+    <h3>In this graph</h3>
+    <p><span class="lic">${oss}</span> open-source projects imported, <span class="lic">${build}</span> components built in-house, <span class="lic">${models}</span> model tiers.</p>
+    <h3>Where models are used</h3>
+    <ul class="rel">
+      <li><button type="button" data-node="s-residue">L1 · residue resolution</button></li>
+      <li><button type="button" data-node="b-generic">L1 · generic extractor fallback</button></li>
+      <li><button type="button" data-node="c-rules">L2 · prompt rule extraction</button></li>
+      <li><button type="button" data-node="s-judge">L2 · judging the shortlist (two tiers)</button></li>
+    </ul>
+    <h3>Key hand-offs</h3>
+    <ul class="rel">
+      <li><button type="button" data-edge="s-finger->L0">Fingerprint picks what L0 runs</button></li>
+      <li><button type="button" data-edge="o-findings->s-link">L0 findings attach to graph nodes</button></li>
+      <li><button type="button" data-edge="b-cov->s-link">Coverage gaps become graph facts</button></li>
+      <li><button type="button" data-edge="o-graph->s-cand">L2 queries the L1 graph</button></li>
+      <li><button type="button" data-edge="o-l2->p-attack">Attack proves what Search can't</button></li>
+    </ul>
+    <h3>Agent anatomy</h3>
+    <ul class="rel">
+      <li><button type="button" data-node="x-memory">L1 · memory extractor</button></li>
+      <li><button type="button" data-node="x-context">L1 · context assembly extractor</button></li>
+      <li><button type="button" data-node="k-memory">L2 · memory poisoning paths</button></li>
+      <li><button type="button" data-node="b-owasp">L2 · OWASP coverage map</button></li>
+      <li><button type="button" data-node="b-refine">L2 · refine loop for false positives</button></li>
+    </ul>
+    <h3>Run order</h3>
+    <p>Front door → fingerprint → L0 scanners and L1 stages 2–5 in parallel → Link &amp; store → repo graph → L2 candidates → prune → judge → findings → Secure / Attack / Improve.</p>
+    <p class="hint">Click any node or connection. Drag to pan, scroll or pinch to zoom.</p>`;
+  wirePanel();
+}
+
+function relList(id) {
+  const out = [];
+  EDGES.forEach(([s, t, kind, label]) => {
+    if (s === id && byId[t]) out.push({ id: t, text: `→ ${byId[t].label}${label ? " · " + label : ""}` });
+    if (t === id && byId[s]) out.push({ id: s, text: `← ${byId[s].label}${label ? " · " + label : ""}` });
+  });
+  return out;
+}
+
+function showNode(id) {
+  const n = byId[id]; if (!n) return;
+  const color = { oss: "--oss", inhouse: "--build", model: "--model", output: "--out", feed: "--feed" }[n.kind] || "--muted";
+  const rel = relList(id);
+  panel.innerHTML = `
+    <div class="eyebrow">${esc(n.parent ? byId[n.parent].label.split(" · ")[0] : "Search")}</div>
+    <h2>${esc(n.label)}</h2>
+    <p><span class="tag" style="color:var(${color});border:1px solid var(${color})">${esc(KIND_LABEL[n.kind])}</span>${n.license ? `<span class="lic">${esc(n.license)}</span>` : ""}</p>
+    <p>${esc(n.info || "")}</p>
+    ${n.why ? `<h3>Why</h3><p>${esc(n.why)}</p>` : ""}
+    ${n.notes ? `<h3>Watch out</h3><p class="warn">${esc(n.notes)}</p>` : ""}
+    ${n.mapping ? `<h3>${n.id === "o-graph" ? "Schema" : "Becomes in the graph"}</h3><table class="map">${n.mapping.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("")}</table>` : ""}
+    ${rel.length ? `<h3>Connected to</h3><ul class="rel">${rel.map(r => `<li><button type="button" data-node="${r.id}">${esc(r.text)}</button></li>`).join("")}</ul>` : ""}
+    <h3></h3><button type="button" id="b-back">Back to overview</button>`;
+  wirePanel();
+}
+
+function showEdge(eid) {
+  const [s, t] = eid.split("->"); const e = EDGES.find(x => x[0] === s && x[1] === t); if (!e) return;
+  const info = EDGE_INFO[eid];
+  panel.innerHTML = `
+    <div class="eyebrow">Connection · ${esc(e[2])}</div>
+    <h2>${esc(info ? info.title : `${byId[s].label} → ${byId[t].label}`)}</h2>
+    ${e[3] ? `<p><span class="lic">${esc(e[3])}</span></p>` : ""}
+    ${info ? `<p>${esc(info.text)}</p><h3>Why it matters</h3><p>${esc(info.why)}</p>` : `<p>${esc(byId[s].label)} ${e[2] === "uses" ? "uses" : "passes its output to"} ${esc(byId[t].label)}.</p>`}
+    <h3>Ends</h3>
+    <ul class="rel"><li><button type="button" data-node="${s}">From: ${esc(byId[s].label)}</button></li><li><button type="button" data-node="${t}">To: ${esc(byId[t].label)}</button></li></ul>
+    <h3></h3><button type="button" id="b-back">Back to overview</button>`;
+  wirePanel();
+}
+
+function focus(sel) {
+  cy.elements().removeClass("faded lbl");
+  if (!sel) return;
+  const hood = sel.isNode() ? sel.closedNeighborhood().union(sel.ancestors()).union(sel.descendants()) : sel.union(sel.connectedNodes()).union(sel.connectedNodes().ancestors());
+  cy.elements().not(hood).not(cy.nodes("[kind='layer']")).addClass("faded");
+  hood.edges().addClass("lbl");
+}
+
+function wirePanel() {
+  panel.querySelectorAll("[data-node]").forEach(b => b.onclick = () => { const el = cy.getElementById(b.dataset.node); cy.elements().unselect(); el.select(); focus(el); showNode(b.dataset.node); });
+  panel.querySelectorAll("[data-edge]").forEach(b => b.onclick = () => { const el = cy.getElementById(b.dataset.edge); cy.elements().unselect(); el.select(); focus(el); showEdge(b.dataset.edge); });
+  const back = document.getElementById("b-back"); if (back) back.onclick = () => { cy.elements().unselect(); focus(null); overview(); };
+}
+
+function init() {
+  cy = cytoscape({
+    container: document.getElementById("cy"), elements, style: styleSheet(),
+    layout: { name: "preset", padding: 30 }, minZoom: 0.25, maxZoom: 2.5, wheelSensitivity: 0.25, autoungrabify: false
+  });
+  cy.on("tap", "node", e => { focus(e.target); showNode(e.target.id()); });
+  cy.on("tap", "edge", e => { focus(e.target); showEdge(e.target.id()); });
+  cy.on("tap", e => { if (e.target === cy) { focus(null); overview(); } });
+  cy.fit(undefined, 30);
+  overview();
+
+  const refresh = () => cy.style(styleSheet());
+  try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refresh); } catch (_) {}
+  new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refresh);
+
+  const toggleKind = (kind, on) => cy.nodes(`[kind='${kind}']`).toggleClass("hidden", !on);
+  document.getElementById("t-oss").onchange = e => toggleKind("oss", e.target.checked);
+  document.getElementById("t-build").onchange = e => toggleKind("inhouse", e.target.checked);
+  document.getElementById("t-labels").onchange = e => cy.edges("[label != '']").toggleClass("lbl", e.target.checked);
+  document.getElementById("b-fit").onclick = () => cy.animate({ fit: { padding: 30 } }, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300 });
+  document.getElementById("b-copy").onclick = async (ev) => {
+    const text = JSON.stringify({ nodes: NODES, edges: EDGES.map(([source, target, kind, label]) => ({ source, target, kind, label })) }, null, 2);
+    const btn = ev.currentTarget;
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+    catch (_) { btn.textContent = "Copy blocked"; }
+    setTimeout(() => btn.textContent = "Copy graph data", 1600);
+  };
+}
+
+if (window.cytoscape) init();
+else panel.innerHTML = "<h2>Graph library didn't load</h2><p>Reload the page. The graph needs Cytoscape from cdnjs.</p>";
+</script>
+
+</body></html>
