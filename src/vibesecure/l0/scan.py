@@ -1,0 +1,135 @@
+"""Run the whole L0 layer: every tool on every repo, whatever its language or framework."""
+
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from vibesecure.l0.binaries import (
+    BinaryError,
+    ChecksumMismatch,
+    DownloadFailed,
+    Fetcher,
+    UnsupportedPlatform,
+    download,
+    ensure_binary,
+    load_pins,
+)
+from vibesecure.l0.actionlint import run_actionlint
+from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files
+from vibesecure.l0.gitleaks import run_gitleaks
+from vibesecure.l0.grype import run_grype
+from vibesecure.l0.normaliser import normalise
+from vibesecure.l0.opengrep import run_opengrep
+from vibesecure.l0.osv_scanner import run_osv_scanner
+from vibesecure.l0.trivy import run_trivy
+from vibesecure.l0.zizmor import run_zizmor
+from vibesecure.l0.types import RAN, ToolRun, ToolStatus
+from vibesecure.schema.evidence import Frozen
+from vibesecure.schema.finding import Finding
+
+TOOLS = ("opengrep", "gitleaks", "osv-scanner", "grype", "trivy", "zizmor", "actionlint")
+
+
+class L0Result(Frozen):
+    findings: list[Finding]
+    runs: list[ToolRun]
+    coverage: CoverageReport
+
+    @property
+    def complete(self) -> bool:
+        return all(r.status in RAN for r in self.runs)
+
+    @property
+    def project_findings(self) -> list[Finding]:
+        return [f for f in self.findings if not f.attrs.get("vendored")]
+
+    @property
+    def vendored_findings(self) -> list[Finding]:
+        return [f for f in self.findings if f.attrs.get("vendored")]
+
+    def verdict(self) -> str:
+        """One line. It never says "clean": absence of findings is not proof of absence of bugs."""
+        failed = [r.tool for r in self.runs if r.status not in RAN]
+        if failed:
+            return f"INCOMPLETE: {', '.join(failed)} did not run, so results are partial"
+        if self.project_findings:
+            extra = f" (+{len(self.vendored_findings)} in vendored dirs)" if self.vendored_findings else ""
+            return f"ISSUES FOUND: {len(self.project_findings)}{extra}"
+        extra = f" (+{len(self.vendored_findings)} in vendored dirs)" if self.vendored_findings else ""
+        gaps = len(self.coverage.gap_files)
+        if gaps:
+            return f"NO FINDINGS in what was analysed{extra}; {gaps} file(s) were not analysed"
+        return f"NO FINDINGS{extra}"
+
+
+def default_rules_dir() -> Path:
+    # Development layout (repo-root rules/). Shipping rules inside the wheel is still undecided.
+    return Path(__file__).resolve().parents[3] / "rules"
+
+
+def _status_for(exc: BinaryError) -> ToolStatus:
+    if isinstance(exc, ChecksumMismatch):
+        return ToolStatus.CHECKSUM_MISMATCH
+    if isinstance(exc, UnsupportedPlatform):
+        return ToolStatus.UNSUPPORTED
+    if isinstance(exc, DownloadFailed):
+        return ToolStatus.DOWNLOAD_FAILED
+    return ToolStatus.FAILED
+
+
+def _mark_vendored(finding: Finding) -> Finding:
+    """Findings inside node_modules, .venv, dist and similar are kept but flagged, not dropped."""
+    if classify(finding.evidence.file)[0] != "vendored":
+        return finding
+    return finding.model_copy(update={"attrs": {**finding.attrs, "vendored": True}})
+
+
+def run_l0(
+    target: Path,
+    work_dir: Path,
+    cache_dir: Path,
+    rules_dir: Path | None = None,
+    fetch: Fetcher = download,
+    timeout: float = 900.0,
+) -> L0Result:
+    target = target.resolve()
+    rules_dir = rules_dir or default_rules_dir()
+    pins = load_pins()
+    files = list_files(target)
+    ci_files = [f for f in files if classify(f)[0] == "ci"]
+    workflows = [f for f in ci_files if f.startswith(".github/workflows/")]
+    runners: dict[str, Callable[[Path, str], tuple[ToolRun, list[Finding]]]] = {
+        "opengrep": lambda b, v: run_opengrep(b, v, target, rules_dir, work_dir, timeout),
+        "gitleaks": lambda b, v: run_gitleaks(b, v, target, work_dir, timeout),
+        "osv-scanner": lambda b, v: run_osv_scanner(b, v, target, work_dir, timeout),
+        "grype": lambda b, v: run_grype(b, v, target, work_dir, cache_dir, timeout),
+        "trivy": lambda b, v: run_trivy(b, v, target, work_dir, cache_dir, timeout),
+        "zizmor": lambda b, v: run_zizmor(b, v, target, ci_files, work_dir, timeout),
+        "actionlint": lambda b, v: run_actionlint(b, v, target, workflows, work_dir, timeout),
+    }
+    def one(tool: str) -> tuple[ToolRun, list[Finding]]:
+        started = time.monotonic()
+        try:
+            binary = ensure_binary(tool, cache_dir, fetch=fetch, pins=pins)
+            run, found = runners[tool](binary, pins[tool].version)
+        except BinaryError as exc:
+            run, found = ToolRun(tool=tool, status=_status_for(exc), detail=str(exc)), []
+        except Exception as exc:  # noqa: BLE001 - one broken tool must never hide the others' results
+            run, found = ToolRun(tool=tool, status=ToolStatus.FAILED, detail=repr(exc)), []
+        if run.duration_s == 0.0:
+            run = run.model_copy(update={"duration_s": time.monotonic() - started})
+        return run, found
+
+    # The tools are independent and write distinct files in work_dir, so they run side by side.
+    # Results are collected in TOOLS order so output stays deterministic.
+    with ThreadPoolExecutor(max_workers=len(TOOLS)) as pool:
+        outcomes = list(pool.map(one, TOOLS))
+    runs = [run for run, _ in outcomes]
+    raw = [f for _, found in outcomes for f in found]
+
+    return L0Result(
+        findings=[_mark_vendored(f) for f in normalise(raw)],
+        runs=runs,
+        coverage=build_coverage(files, runs),
+    )

@@ -1,0 +1,4081 @@
+{
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "GHSA-hmr4-m2h5-33qx",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2020-7471",
+      "cwe": "CWE-89",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.10"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.10",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 60.82081250000001
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-7471",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2020-7471",
+       "cwe": "CWE-89",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-hmr4-m2h5-33qx",
+      "versionConstraint": ">=2.0,<2.2.10 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.10"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-vfq6-hq5r-27r6",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2019-19844",
+      "cwe": "CWE-640",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.9"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.9",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 49.67782750000001
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-19844",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2019-19844",
+       "cwe": "CWE-640",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-vfq6-hq5r-27r6",
+      "versionConstraint": ">=2.0,<2.2.9 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.9"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-6c3j-c64m-qhgq",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2019-11358",
+      "cwe": "CWE-1321",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.2"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.2",
+       "date": "2023-09-06",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 48.18509999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-11358",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2019-11358",
+       "cwe": "CWE-1321",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-6c3j-c64m-qhgq",
+      "versionConstraint": ">=2.2a1,<2.2.2 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.2"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-6r97-cj55-9hrq",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2019-14234",
+      "cwe": "CWE-89",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.4"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.4",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 44.23618499999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-14234",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2019-14234",
+       "cwe": "CWE-89",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-6r97-cj55-9hrq",
+      "versionConstraint": ">=2.2a1,<2.2.4 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.4"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-6cw3-g6wv-c2xv",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2022-23833",
+      "cwe": "CWE-835",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.27"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.27",
+       "date": "2022-02-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 38.63106
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2022-23833",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2022-23833",
+       "cwe": "CWE-835",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-6cw3-g6wv-c2xv",
+      "versionConstraint": ">=2.2,<2.2.27 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.27"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-6w2r-r2m5-xq5w",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2025-57833",
+      "cwe": "CWE-89",
+      "source": "cve@mitre.org",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "4.2.24"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "4.2.24",
+       "date": "2025-09-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 19.057380000000002
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2025-57833",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2025-57833",
+       "cwe": "CWE-89",
+       "source": "cve@mitre.org",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-6w2r-r2m5-xq5w",
+      "versionConstraint": "<4.2.24 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "4.2.24"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-3gh2-xw74-jmcw",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2020-9402",
+      "cwe": "CWE-89",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.11"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.11",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 18.2918125
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-9402",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2020-9402",
+       "cwe": "CWE-89",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-3gh2-xw74-jmcw",
+      "versionConstraint": ">=2.2,<2.2.11 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.11"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-frmv-pr5f-9mcr",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2025-64459",
+      "cwe": "CWE-89",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "4.2.26"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "4.2.26",
+       "date": "2025-11-06",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 17.427585
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2025-64459",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2025-64459",
+       "cwe": "CWE-89",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-frmv-pr5f-9mcr",
+      "versionConstraint": "<4.2.26 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "4.2.26"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-2gwj-7jmv-h26r",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2022-28346",
+      "cwe": "CWE-89",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.28"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.28",
+       "date": "2022-04-27",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 17.3080775
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2022-28346",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2022-28346",
+       "cwe": "CWE-89",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-2gwj-7jmv-h26r",
+      "versionConstraint": ">=2.2,<2.2.28 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.28"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-x84v-xcm2-53pg",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2018-18074",
+      "cwe": "CWE-522",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.20.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.20.0",
+       "date": "2021-03-30",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 5.58225
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2018-18074",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2018-18074",
+       "cwe": "CWE-522",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "requests",
+       "version": "2.19.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-x84v-xcm2-53pg",
+      "versionConstraint": "<=2.19.1 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.20.0"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "93a0daacc39c1a57",
+    "name": "requests",
+    "version": "2.19.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/requests@2.19.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-wpjr-j57x-wxfw",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2020-13254",
+      "cwe": "CWE-295",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.13"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.13",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 4.430475
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-13254",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2020-13254",
+       "cwe": "CWE-295",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-wpjr-j57x-wxfw",
+      "versionConstraint": ">=2.2,<2.2.13 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.13"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-fvgf-6h6h-3322",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-3281",
+      "cwe": "CWE-22",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.18"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.18",
+       "date": "2021-03-19",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 4.220775000000001
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-3281",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2021-3281",
+       "cwe": "CWE-22",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-fvgf-6h6h-3322",
+      "versionConstraint": ">=2.2,<2.2.18 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.18"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-rxjp-mfm9-w4wr",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2021-31542",
+      "cwe": "CWE-22",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.21"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.21",
+       "date": "2021-06-05",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 4.16052
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-31542",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2021-31542",
+       "cwe": "CWE-22",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-rxjp-mfm9-w4wr",
+      "versionConstraint": ">=2.2,<2.2.21 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.21"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-p99v-5w3c-jqq9",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2021-33571",
+      "cwe": "CWE-918",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.24"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.24",
+       "date": "2021-06-11",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 4.1028
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-33571",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2021-33571",
+       "cwe": "CWE-918",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-p99v-5w3c-jqq9",
+      "versionConstraint": ">=2.2a1,<2.2.24 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.24"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-m6gj-h9gm-gw44",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2020-24583",
+      "cwe": "CWE-276",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.16",
+       "date": "2021-03-19",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 3.0958200000000007
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-24583",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2020-24583",
+       "cwe": "CWE-276",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-m6gj-h9gm-gw44",
+      "versionConstraint": ">=2.2a1,<2.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-c4qh-4vgv-qc6g",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2019-14232",
+      "cwe": "CWE-400",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     },
+     {
+      "cve": "CVE-2019-14232",
+      "cwe": "CWE-400",
+      "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.4"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.4",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.7541800000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-14232",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2019-14232",
+       "cwe": "CWE-400",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      },
+      {
+       "cve": "CVE-2019-14232",
+       "cwe": "CWE-400",
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-c4qh-4vgv-qc6g",
+      "versionConstraint": ">=2.2a1,<2.2.4 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.4"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-w24h-v9qh-8gxj",
+    "namespace": "github:language:python",
+    "severity": "Critical",
+    "cwes": [
+     {
+      "cve": "CVE-2022-28347",
+      "cwe": "CWE-89",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.28"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.28",
+       "date": "2022-04-27",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.7296325
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2022-28347",
+     "namespace": "nvd:cpe",
+     "severity": "Critical",
+     "cwes": [
+      {
+       "cve": "CVE-2022-28347",
+       "cwe": "CWE-89",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-w24h-v9qh-8gxj",
+      "versionConstraint": ">=2.2,<2.2.28 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.28"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-h5jv-4p7w-64jg",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2019-14233",
+      "cwe": "CWE-400",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.4"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.4",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.47416
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-14233",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2019-14233",
+       "cwe": "CWE-400",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-h5jv-4p7w-64jg",
+      "versionConstraint": ">=2.2a1,<2.2.4 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.4"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-v9qg-3j8p-r63v",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2019-14235",
+      "cwe": "CWE-674",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.4"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.4",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.3969400000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-14235",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2019-14235",
+       "cwe": "CWE-674",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-v9qg-3j8p-r63v",
+      "versionConstraint": ">=2.2a1,<2.2.4 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.4"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-xgxc-v2qg-chmh",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-28658",
+      "cwe": "CWE-22",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.20"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.20",
+       "date": "2021-04-09",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.1450749999999994
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-28658",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2021-28658",
+       "cwe": "CWE-22",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-xgxc-v2qg-chmh",
+      "versionConstraint": ">=2.2a1,<2.2.20 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.20"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-fr28-569j-53c4",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2020-24584",
+      "cwe": "CWE-276",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.16",
+       "date": "2021-03-19",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 2.01117
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-24584",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2020-24584",
+       "cwe": "CWE-276",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-fr28-569j-53c4",
+      "versionConstraint": ">=2.2,<2.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-53qw-q765-4fww",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2021-45115",
+      "cwe": "NVD-CWE-Other",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.26"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.26",
+       "date": "2022-01-13",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.8852600000000002
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-45115",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2021-45115",
+       "cwe": "NVD-CWE-Other",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-53qw-q765-4fww",
+      "versionConstraint": ">=2.2a1,<2.2.26 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.26"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-95rw-fx8r-36v6",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2022-22818",
+      "cwe": "CWE-79",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.27"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.27",
+       "date": "2022-02-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.7954599999999998
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2022-22818",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2022-22818",
+       "cwe": "CWE-79",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-95rw-fx8r-36v6",
+      "versionConstraint": ">=2.2,<2.2.27 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.27"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-qm57-vhq3-3fwf",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-32052",
+      "cwe": "CWE-79",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.22"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.22",
+       "date": "2021-06-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.6970199999999998
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-32052",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2021-32052",
+       "cwe": "CWE-79",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-qm57-vhq3-3fwf",
+      "versionConstraint": ">=2.2,<2.2.22 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.22"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-j8r2-6x86-q33q",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2023-32681",
+      "cwe": "CWE-200",
+      "source": "security-advisories@github.com",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.31.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.31.0",
+       "date": "2023-05-23",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.6505699999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2023-32681",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2023-32681",
+       "cwe": "CWE-200",
+       "source": "security-advisories@github.com",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "requests",
+       "version": "2.19.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-j8r2-6x86-q33q",
+      "versionConstraint": ">=2.3.0,<2.31.0 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.31.0"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "93a0daacc39c1a57",
+    "name": "requests",
+    "version": "2.19.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/requests@2.19.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-2m34-jcjv-45xf",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2020-13596",
+      "cwe": "CWE-79",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.13"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.13",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.5498949999999998
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2020-13596",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2020-13596",
+       "cwe": "CWE-79",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-2m34-jcjv-45xf",
+      "versionConstraint": ">=2.2a1,<2.2.13 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.13"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-v6rh-hp5x-86rv",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-44420",
+      "cwe": "NVD-CWE-Other",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.25"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.25",
+       "date": "2021-12-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.50524
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-44420",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2021-44420",
+       "cwe": "NVD-CWE-Other",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-v6rh-hp5x-86rv",
+      "versionConstraint": ">=2.2a1,<2.2.25 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.25"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-68w8-qjq3-2gfm",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-33203",
+      "cwe": "CWE-22",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.24"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.24",
+       "date": "2021-06-11",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.491665
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-33203",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2021-33203",
+       "cwe": "CWE-22",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-68w8-qjq3-2gfm",
+      "versionConstraint": "<2.2.24 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.24"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-8c5j-9r9f-c6w8",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2021-45116",
+      "cwe": "CWE-20",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     },
+     {
+      "cve": "CVE-2021-45116",
+      "cwe": "CWE-20",
+      "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.26"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.26",
+       "date": "2022-01-13",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.4344200000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-45116",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2021-45116",
+       "cwe": "CWE-20",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      },
+      {
+       "cve": "CVE-2021-45116",
+       "cwe": "CWE-20",
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-8c5j-9r9f-c6w8",
+      "versionConstraint": ">=2.2,<2.2.26 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.26"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-qw25-v68c-qjf3",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2025-64458",
+      "cwe": "CWE-407",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "4.2.26"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "4.2.26",
+       "date": "2025-11-06",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.43175
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2025-64458",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2025-64458",
+       "cwe": "CWE-407",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-qw25-v68c-qjf3",
+      "versionConstraint": "<4.2.26 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "4.2.26"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-jrh2-hc4r-7jwx",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2021-45452",
+      "cwe": "CWE-22",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.26"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.26",
+       "date": "2022-01-13",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.3364399999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2021-45452",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2021-45452",
+       "cwe": "CWE-22",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-jrh2-hc4r-7jwx",
+      "versionConstraint": ">=2.2,<2.2.26 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.26"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-7rp2-fm2h-wchj",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2019-12308",
+      "cwe": "CWE-79",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.2"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.2",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.2850699999999997
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-12308",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2019-12308",
+       "cwe": "CWE-79",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-7rp2-fm2h-wchj",
+      "versionConstraint": ">=2.2a1,<2.2.2 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.2"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-hvmf-r92r-27hr",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2019-19118",
+      "cwe": "CWE-276",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.8"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.8",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 1.19405
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-19118",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2019-19118",
+       "cwe": "CWE-276",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-hvmf-r92r-27hr",
+      "versionConstraint": ">=2.2,<2.2.8 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.8"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-6c7v-2f49-8h26",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2019-12781",
+      "cwe": "CWE-319",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.2.3"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.2.3",
+       "date": "2020-07-28",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.9496049999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2019-12781",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2019-12781",
+       "cwe": "CWE-319",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-6c7v-2f49-8h26",
+      "versionConstraint": ">=2.2,<2.2.3 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.2.3"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-wvqv-fj8w-qmhm",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2026-15307",
+      "cwe": "CWE-73",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     },
+     {
+      "cve": "CVE-2026-15307",
+      "cwe": "CWE-918",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.17"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.17",
+       "date": "2026-10-01",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.9213749999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-15307",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2026-15307",
+       "cwe": "CWE-73",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      },
+      {
+       "cve": "CVE-2026-15307",
+       "cwe": "CWE-918",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-wvqv-fj8w-qmhm",
+      "versionConstraint": "<5.2.17 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.17"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-8x94-hmjh-97hq",
+    "namespace": "github:language:python",
+    "severity": "High",
+    "cwes": [
+     {
+      "cve": "CVE-2022-36359",
+      "cwe": "CWE-494",
+      "source": "nvd@nist.gov",
+      "type": "Primary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "3.2.15"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "3.2.15",
+       "date": "2022-08-12",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.7620250000000001
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2022-36359",
+     "namespace": "nvd:cpe",
+     "severity": "High",
+     "cwes": [
+      {
+       "cve": "CVE-2022-36359",
+       "cwe": "CWE-494",
+       "source": "nvd@nist.gov",
+       "type": "Primary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-8x94-hmjh-97hq",
+      "versionConstraint": "<3.2.15 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "3.2.15"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-q238-5cxm-5c9h",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2026-15830",
+      "cwe": "CWE-674",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.17"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.17",
+       "date": "2026-10-01",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.6177149999999999
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-15830",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-15830",
+       "cwe": "CWE-674",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-q238-5cxm-5c9h",
+      "versionConstraint": "<5.2.17 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.17"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-9hjg-9r4m-mvj7",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2024-47081",
+      "cwe": "CWE-522",
+      "source": "security-advisories@github.com",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.32.4"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.32.4",
+       "date": "2025-06-10",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.5047
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2024-47081",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2024-47081",
+       "cwe": "CWE-522",
+       "source": "security-advisories@github.com",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "requests",
+       "version": "2.19.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-9hjg-9r4m-mvj7",
+      "versionConstraint": "<2.32.4 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.32.4"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "93a0daacc39c1a57",
+    "name": "requests",
+    "version": "2.19.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/requests@2.19.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-rrqc-c2jx-6jgv",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2024-45231",
+      "cwe": "CWE-203",
+      "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "4.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "4.2.16",
+       "date": "2024-10-09",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.394
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2024-45231",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2024-45231",
+       "cwe": "CWE-203",
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-rrqc-c2jx-6jgv",
+      "versionConstraint": "<4.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "4.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-7xr5-9hcq-chf9",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2025-48432",
+      "cwe": "CWE-117",
+      "source": "cve@mitre.org",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "4.2.22"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "4.2.22",
+       "date": "2025-06-07",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.33795000000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2025-48432",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2025-48432",
+       "cwe": "CWE-117",
+       "source": "cve@mitre.org",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-7xr5-9hcq-chf9",
+      "versionConstraint": "<4.2.22 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "4.2.22"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-crhf-3pfg-w68w",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2026-53877",
+      "cwe": "CWE-805",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.16",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.2779925
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-53877",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-53877",
+       "cwe": "CWE-805",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-crhf-3pfg-w68w",
+      "versionConstraint": "<5.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-9wx4-h78v-vm56",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2024-35195",
+      "cwe": "CWE-670",
+      "source": "security-advisories@github.com",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.32.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.32.0",
+       "date": "2024-05-21",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.1802
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2024-35195",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2024-35195",
+       "cwe": "CWE-670",
+       "source": "security-advisories@github.com",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "requests",
+       "version": "2.19.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-9wx4-h78v-vm56",
+      "versionConstraint": "<2.32.0 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.32.0"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "93a0daacc39c1a57",
+    "name": "requests",
+    "version": "2.19.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/requests@2.19.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-8qcx-xf44-272x",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2026-53878",
+      "cwe": "CWE-144",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.16",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.17494499999999996
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-53878",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-53878",
+       "cwe": "CWE-144",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-8qcx-xf44-272x",
+      "versionConstraint": "<5.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-3h9f-r86x-qvjx",
+    "namespace": "github:language:python",
+    "severity": "Low",
+    "cwes": [
+     {
+      "cve": "CVE-2026-48588",
+      "cwe": "CWE-524",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.16"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.16",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.12226500000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-48588",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-48588",
+       "cwe": "CWE-524",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-3h9f-r86x-qvjx",
+      "versionConstraint": "<5.2.16 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.16"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-923m-gv2p-w5qp",
+    "namespace": "github:language:python",
+    "severity": "Low",
+    "cwes": [
+     {
+      "cve": "CVE-2026-48587",
+      "cwe": "CWE-1023",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.15"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.15",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.12226500000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-48587",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-48587",
+       "cwe": "CWE-1023",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-923m-gv2p-w5qp",
+      "versionConstraint": "<5.2.15 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.15"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-8cjm-8mp7-r2xf",
+    "namespace": "github:language:python",
+    "severity": "Low",
+    "cwes": [
+     {
+      "cve": "CVE-2026-8404",
+      "cwe": "CWE-178",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.15"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.15",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.12226500000000003
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-8404",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-8404",
+       "cwe": "CWE-178",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-8cjm-8mp7-r2xf",
+      "versionConstraint": "<5.2.15 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.15"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-gc5v-m9x4-r6x2",
+    "namespace": "github:language:python",
+    "severity": "Medium",
+    "cwes": [
+     {
+      "cve": "CVE-2026-25645",
+      "cwe": "CWE-377",
+      "source": "security-advisories@github.com",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "2.33.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "2.33.0",
+       "date": "2026-03-26",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.08695
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-25645",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-25645",
+       "cwe": "CWE-377",
+       "source": "security-advisories@github.com",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "requests",
+       "version": "2.19.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-gc5v-m9x4-r6x2",
+      "versionConstraint": "<2.33.0 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "2.33.0"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "93a0daacc39c1a57",
+    "name": "requests",
+    "version": "2.19.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/requests@2.19.0",
+    "upstreams": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-h7pc-vwp9-298g",
+    "namespace": "github:language:python",
+    "severity": "Low",
+    "cwes": [
+     {
+      "cve": "CVE-2026-6873",
+      "cwe": "CWE-347",
+      "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+      "type": "Secondary"
+     }
+    ],
+    "fix": {
+     "versions": [
+      "5.2.15"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "5.2.15",
+       "date": "2026-08-08",
+       "kind": "first-observed"
+      }
+     ]
+    },
+    "risk": 0.080085
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2026-6873",
+     "namespace": "nvd:cpe",
+     "severity": "Medium",
+     "cwes": [
+      {
+       "cve": "CVE-2026-6873",
+       "cwe": "CWE-347",
+       "source": "6a34fbeb-21d4-45e7-8e0a-62b95bc12c92",
+       "type": "Secondary"
+      }
+     ]
+    }
+   ],
+   "matchDetails": [
+    {
+     "type": "exact-direct-match",
+     "matcher": "python-matcher",
+     "searchedBy": {
+      "language": "python",
+      "namespace": "github:language:python",
+      "package": {
+       "name": "django",
+       "version": "2.2.0"
+      }
+     },
+     "found": {
+      "vulnerabilityID": "GHSA-h7pc-vwp9-298g",
+      "versionConstraint": "<5.2.15 (python)"
+     },
+     "fix": {
+      "suggestedVersion": "5.2.15"
+     }
+    }
+   ],
+   "artifact": {
+    "id": "d209b6d6ccd960c9",
+    "name": "django",
+    "version": "2.2.0",
+    "type": "python",
+    "locations": [
+     {
+      "path": "/requirements.txt",
+      "accessPath": "/requirements.txt",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "python",
+    "licenses": [],
+    "purl": "pkg:pypi/django@2.2.0",
+    "upstreams": []
+   }
+  }
+ ],
+ "source": {
+  "type": "directory",
+  "target": "C:/Users/ecrir/AppData/Local/Temp/claude/c--Users-ecrir-vibeSecure/c24dba42-de33-404d-b95f-131b8c76a74e/scratchpad/target2"
+ },
+ "distro": {
+  "name": "",
+  "version": "",
+  "idLike": null
+ }
+}
