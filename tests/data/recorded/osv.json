@@ -1,0 +1,3416 @@
+{
+ "results": [
+  {
+   "source": {
+    "path": "C:/Users/ecrir/AppData/Local/Temp/claude/c--Users-ecrir-vibeSecure/c24dba42-de33-404d-b95f-131b8c76a74e/scratchpad/target/requirements.txt",
+    "type": "lockfile"
+   },
+   "packages": [
+    {
+     "package": {
+      "name": "django",
+      "version": "2.2.0",
+      "ecosystem": "PyPI",
+      "purl": "pkg:pypi/django@2.2.0"
+     },
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2019-10",
+        "GHSA-6c7v-2f49-8h26"
+       ],
+       "aliases": [
+        "CVE-2019-12781",
+        "GHSA-6c7v-2f49-8h26",
+        "PYSEC-2019-10"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-11",
+        "GHSA-c4qh-4vgv-qc6g"
+       ],
+       "aliases": [
+        "CVE-2019-14232",
+        "GHSA-c4qh-4vgv-qc6g",
+        "PYSEC-2019-11"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-12",
+        "GHSA-h5jv-4p7w-64jg"
+       ],
+       "aliases": [
+        "CVE-2019-14233",
+        "GHSA-h5jv-4p7w-64jg",
+        "PYSEC-2019-12"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-13",
+        "GHSA-6r97-cj55-9hrq"
+       ],
+       "aliases": [
+        "CVE-2019-14234",
+        "GHSA-6r97-cj55-9hrq",
+        "PYSEC-2019-13"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-14",
+        "GHSA-v9qg-3j8p-r63v"
+       ],
+       "aliases": [
+        "CVE-2019-14235",
+        "GHSA-v9qg-3j8p-r63v",
+        "PYSEC-2019-14"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-15",
+        "GHSA-hvmf-r92r-27hr"
+       ],
+       "aliases": [
+        "CVE-2019-19118",
+        "GHSA-hvmf-r92r-27hr",
+        "PYSEC-2019-15"
+       ],
+       "max_severity": "7.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-16",
+        "GHSA-vfq6-hq5r-27r6"
+       ],
+       "aliases": [
+        "CVE-2019-19844",
+        "GHSA-vfq6-hq5r-27r6",
+        "PYSEC-2019-16"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-79",
+        "GHSA-7rp2-fm2h-wchj"
+       ],
+       "aliases": [
+        "CVE-2019-12308",
+        "GHSA-7rp2-fm2h-wchj",
+        "PYSEC-2019-79"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-31",
+        "GHSA-wpjr-j57x-wxfw"
+       ],
+       "aliases": [
+        "BIT-django-2020-13254",
+        "CVE-2020-13254",
+        "GHSA-wpjr-j57x-wxfw",
+        "PYSEC-2020-31"
+       ],
+       "max_severity": "8.2"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-32",
+        "GHSA-2m34-jcjv-45xf"
+       ],
+       "aliases": [
+        "BIT-django-2020-13596",
+        "CVE-2020-13596",
+        "GHSA-2m34-jcjv-45xf",
+        "PYSEC-2020-32"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-33",
+        "GHSA-m6gj-h9gm-gw44"
+       ],
+       "aliases": [
+        "BIT-django-2020-24583",
+        "CVE-2020-24583",
+        "GHSA-m6gj-h9gm-gw44",
+        "PYSEC-2020-33"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-34",
+        "GHSA-fr28-569j-53c4"
+       ],
+       "aliases": [
+        "BIT-django-2020-24584",
+        "CVE-2020-24584",
+        "GHSA-fr28-569j-53c4",
+        "PYSEC-2020-34"
+       ],
+       "max_severity": "7.5"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-35",
+        "GHSA-hmr4-m2h5-33qx"
+       ],
+       "aliases": [
+        "BIT-django-2020-7471",
+        "CVE-2020-7471",
+        "GHSA-hmr4-m2h5-33qx",
+        "PYSEC-2020-35"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-36",
+        "GHSA-3gh2-xw74-jmcw"
+       ],
+       "aliases": [
+        "BIT-django-2020-9402",
+        "CVE-2020-9402",
+        "GHSA-3gh2-xw74-jmcw",
+        "PYSEC-2020-36"
+       ],
+       "max_severity": "8.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-439",
+        "GHSA-v6rh-hp5x-86rv"
+       ],
+       "aliases": [
+        "BIT-django-2021-44420",
+        "CVE-2021-44420",
+        "GHSA-v6rh-hp5x-86rv",
+        "PYSEC-2021-439"
+       ],
+       "max_severity": "7.3"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-6",
+        "GHSA-xgxc-v2qg-chmh"
+       ],
+       "aliases": [
+        "BIT-django-2021-28658",
+        "CVE-2021-28658",
+        "GHSA-xgxc-v2qg-chmh",
+        "PYSEC-2021-6"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-7",
+        "GHSA-rxjp-mfm9-w4wr"
+       ],
+       "aliases": [
+        "BIT-django-2021-31542",
+        "CVE-2021-31542",
+        "GHSA-rxjp-mfm9-w4wr",
+        "PYSEC-2021-7"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-8",
+        "GHSA-qm57-vhq3-3fwf"
+       ],
+       "aliases": [
+        "BIT-django-2021-32052",
+        "CVE-2021-32052",
+        "GHSA-qm57-vhq3-3fwf",
+        "PYSEC-2021-8"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-9",
+        "GHSA-fvgf-6h6h-3322"
+       ],
+       "aliases": [
+        "BIT-django-2021-3281",
+        "CVE-2021-3281",
+        "GHSA-fvgf-6h6h-3322",
+        "PYSEC-2021-9"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-98",
+        "GHSA-68w8-qjq3-2gfm"
+       ],
+       "aliases": [
+        "BIT-django-2021-33203",
+        "CVE-2021-33203",
+        "GHSA-68w8-qjq3-2gfm",
+        "PYSEC-2021-98"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2021-99",
+        "GHSA-p99v-5w3c-jqq9"
+       ],
+       "aliases": [
+        "BIT-django-2021-33571",
+        "CVE-2021-33571",
+        "GHSA-p99v-5w3c-jqq9",
+        "PYSEC-2021-99"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-1",
+        "GHSA-53qw-q765-4fww"
+       ],
+       "aliases": [
+        "BIT-django-2021-45115",
+        "CVE-2021-45115",
+        "GHSA-53qw-q765-4fww",
+        "PYSEC-2022-1"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-19",
+        "GHSA-95rw-fx8r-36v6"
+       ],
+       "aliases": [
+        "BIT-django-2022-22818",
+        "CVE-2022-22818",
+        "GHSA-95rw-fx8r-36v6",
+        "PYSEC-2022-19"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-190",
+        "GHSA-2gwj-7jmv-h26r"
+       ],
+       "aliases": [
+        "BIT-django-2022-28346",
+        "CVE-2022-28346",
+        "GHSA-2gwj-7jmv-h26r",
+        "PYSEC-2022-190"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-191",
+        "GHSA-w24h-v9qh-8gxj"
+       ],
+       "aliases": [
+        "BIT-django-2022-28347",
+        "CVE-2022-28347",
+        "GHSA-w24h-v9qh-8gxj",
+        "PYSEC-2022-191"
+       ],
+       "max_severity": "9.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-2",
+        "GHSA-8c5j-9r9f-c6w8"
+       ],
+       "aliases": [
+        "BIT-django-2021-45116",
+        "CVE-2021-45116",
+        "GHSA-8c5j-9r9f-c6w8",
+        "PYSEC-2022-2"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-20",
+        "GHSA-6cw3-g6wv-c2xv"
+       ],
+       "aliases": [
+        "BIT-django-2022-23833",
+        "CVE-2022-23833",
+        "GHSA-6cw3-g6wv-c2xv",
+        "PYSEC-2022-20"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2022-3",
+        "GHSA-jrh2-hc4r-7jwx"
+       ],
+       "aliases": [
+        "BIT-django-2021-45452",
+        "CVE-2021-45452",
+        "GHSA-jrh2-hc4r-7jwx",
+        "PYSEC-2022-3"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1297",
+        "GHSA-rrqc-c2jx-6jgv"
+       ],
+       "aliases": [
+        "BIT-django-2024-45231",
+        "CVE-2024-45231",
+        "GHSA-rrqc-c2jx-6jgv",
+        "PYSEC-2026-1297"
+       ],
+       "max_severity": "6.3"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-3717",
+        "GHSA-q238-5cxm-5c9h"
+       ],
+       "aliases": [
+        "BIT-django-2026-15830",
+        "CVE-2026-15830",
+        "GHSA-q238-5cxm-5c9h",
+        "PYSEC-2026-3717"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-4035",
+        "GHSA-wvqv-fj8w-qmhm"
+       ],
+       "aliases": [
+        "BIT-django-2026-15307",
+        "CVE-2026-15307",
+        "GHSA-wvqv-fj8w-qmhm",
+        "PYSEC-2026-4035"
+       ],
+       "max_severity": "8.8"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-628",
+        "GHSA-6c3j-c64m-qhgq"
+       ],
+       "aliases": [
+        "CVE-2019-11358",
+        "DRUPAL-CORE-2019-006",
+        "GHSA-6c3j-c64m-qhgq",
+        "PYSEC-2026-628",
+        "SNYK-JS-JQUERY-174006"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "GHSA-3h9f-r86x-qvjx"
+       ],
+       "aliases": [
+        "BIT-django-2026-48588",
+        "CVE-2026-48588",
+        "GHSA-3h9f-r86x-qvjx",
+        "PYSEC-2026-2090"
+       ],
+       "max_severity": "3.1"
+      },
+      {
+       "ids": [
+        "GHSA-6w2r-r2m5-xq5w"
+       ],
+       "aliases": [
+        "BIT-django-2025-57833",
+        "CVE-2025-57833",
+        "GHSA-6w2r-r2m5-xq5w",
+        "PYSEC-2025-105"
+       ],
+       "max_severity": "7.1"
+      },
+      {
+       "ids": [
+        "GHSA-7xr5-9hcq-chf9"
+       ],
+       "aliases": [
+        "BIT-django-2025-48432",
+        "CVE-2025-48432",
+        "GHSA-7xr5-9hcq-chf9",
+        "PYSEC-2025-47"
+       ],
+       "max_severity": "4.0"
+      },
+      {
+       "ids": [
+        "GHSA-8cjm-8mp7-r2xf"
+       ],
+       "aliases": [
+        "BIT-django-2026-8404",
+        "CVE-2026-8404",
+        "GHSA-8cjm-8mp7-r2xf",
+        "PYSEC-2026-201"
+       ],
+       "max_severity": "3.1"
+      },
+      {
+       "ids": [
+        "GHSA-8qcx-xf44-272x"
+       ],
+       "aliases": [
+        "BIT-django-2026-53878",
+        "CVE-2026-53878",
+        "GHSA-8qcx-xf44-272x",
+        "PYSEC-2026-2092"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "GHSA-8x94-hmjh-97hq"
+       ],
+       "aliases": [
+        "BIT-django-2022-36359",
+        "CVE-2022-36359",
+        "GHSA-8x94-hmjh-97hq",
+        "PYSEC-2022-245"
+       ],
+       "max_severity": "8.8"
+      },
+      {
+       "ids": [
+        "GHSA-923m-gv2p-w5qp"
+       ],
+       "aliases": [
+        "BIT-django-2026-48587",
+        "CVE-2026-48587",
+        "GHSA-923m-gv2p-w5qp",
+        "PYSEC-2026-198"
+       ],
+       "max_severity": "3.1"
+      },
+      {
+       "ids": [
+        "GHSA-crhf-3pfg-w68w"
+       ],
+       "aliases": [
+        "BIT-django-2026-53877",
+        "CVE-2026-53877",
+        "GHSA-crhf-3pfg-w68w",
+        "PYSEC-2026-2091"
+       ],
+       "max_severity": "6.3"
+      },
+      {
+       "ids": [
+        "GHSA-frmv-pr5f-9mcr"
+       ],
+       "aliases": [
+        "BIT-django-2025-64459",
+        "CVE-2025-64459",
+        "GHSA-frmv-pr5f-9mcr",
+        "PYSEC-2025-108"
+       ],
+       "max_severity": "9.1"
+      },
+      {
+       "ids": [
+        "GHSA-h7pc-vwp9-298g"
+       ],
+       "aliases": [
+        "BIT-django-2026-6873",
+        "CVE-2026-6873",
+        "GHSA-h7pc-vwp9-298g",
+        "PYSEC-2026-199"
+       ],
+       "max_severity": "3.1"
+      },
+      {
+       "ids": [
+        "GHSA-qw25-v68c-qjf3"
+       ],
+       "aliases": [
+        "BIT-django-2025-64458",
+        "CVE-2025-64458",
+        "GHSA-qw25-v68c-qjf3",
+        "PYSEC-2025-107"
+       ],
+       "max_severity": "7.5"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "aliases": [
+        "CVE-2019-12781",
+        "GHSA-6c7v-2f49-8h26"
+       ],
+       "id": "PYSEC-2019-10",
+       "modified": "2023-11-08T04:01:06.373410Z",
+       "published": "2019-07-01T14:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14232",
+        "GHSA-c4qh-4vgv-qc6g"
+       ],
+       "id": "PYSEC-2019-11",
+       "modified": "2023-11-08T04:01:09.281488Z",
+       "published": "2019-08-02T15:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14233",
+        "GHSA-h5jv-4p7w-64jg"
+       ],
+       "id": "PYSEC-2019-12",
+       "modified": "2023-11-08T04:01:09.343031Z",
+       "published": "2019-08-02T15:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14234",
+        "GHSA-6r97-cj55-9hrq"
+       ],
+       "id": "PYSEC-2019-13",
+       "modified": "2023-11-08T04:01:09.403667Z",
+       "published": "2019-08-09T13:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14235",
+        "GHSA-v9qg-3j8p-r63v"
+       ],
+       "id": "PYSEC-2019-14",
+       "modified": "2023-11-08T04:01:09.464696Z",
+       "published": "2019-08-02T15:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-19118",
+        "GHSA-hvmf-r92r-27hr"
+       ],
+       "id": "PYSEC-2019-15",
+       "modified": "2023-11-08T04:01:27.740072Z",
+       "published": "2019-12-02T14:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-19844",
+        "GHSA-vfq6-hq5r-27r6"
+       ],
+       "id": "PYSEC-2019-16",
+       "modified": "2023-11-08T04:01:29.652595Z",
+       "published": "2019-12-18T19:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-12308",
+        "GHSA-7rp2-fm2h-wchj"
+       ],
+       "id": "PYSEC-2019-79",
+       "modified": "2023-11-08T04:01:03.504446Z",
+       "published": "2019-06-03T17:29:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-13254",
+        "CVE-2020-13254",
+        "GHSA-wpjr-j57x-wxfw"
+       ],
+       "id": "PYSEC-2020-31",
+       "modified": "2023-12-06T01:00:04.827501Z",
+       "published": "2020-06-03T14:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-13596",
+        "CVE-2020-13596",
+        "GHSA-2m34-jcjv-45xf"
+       ],
+       "id": "PYSEC-2020-32",
+       "modified": "2023-12-06T01:00:11.037950Z",
+       "published": "2020-06-03T14:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-24583",
+        "CVE-2020-24583",
+        "GHSA-m6gj-h9gm-gw44"
+       ],
+       "id": "PYSEC-2020-33",
+       "modified": "2023-12-06T01:00:24.074093Z",
+       "published": "2020-09-01T13:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-24584",
+        "CVE-2020-24584",
+        "GHSA-fr28-569j-53c4"
+       ],
+       "id": "PYSEC-2020-34",
+       "modified": "2023-12-06T01:00:24.135957Z",
+       "published": "2020-09-01T13:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-7471",
+        "CVE-2020-7471",
+        "GHSA-hmr4-m2h5-33qx"
+       ],
+       "id": "PYSEC-2020-35",
+       "modified": "2023-12-06T01:00:38.606116Z",
+       "published": "2020-02-03T12:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-9402",
+        "CVE-2020-9402",
+        "GHSA-3gh2-xw74-jmcw"
+       ],
+       "id": "PYSEC-2020-36",
+       "modified": "2026-07-09T16:56:16.012032693Z",
+       "published": "2020-03-05T15:15:00Z",
+       "schema_version": "1.7.5"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-44420",
+        "CVE-2021-44420",
+        "GHSA-v6rh-hp5x-86rv"
+       ],
+       "id": "PYSEC-2021-439",
+       "modified": "2023-12-06T01:01:41.266810Z",
+       "published": "2021-12-08T00:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-28658",
+        "CVE-2021-28658",
+        "GHSA-xgxc-v2qg-chmh"
+       ],
+       "id": "PYSEC-2021-6",
+       "modified": "2023-12-06T01:01:01.677077Z",
+       "published": "2021-04-06T15:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-31542",
+        "CVE-2021-31542",
+        "GHSA-rxjp-mfm9-w4wr"
+       ],
+       "id": "PYSEC-2021-7",
+       "modified": "2023-12-06T01:01:11.745914Z",
+       "published": "2021-05-05T15:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-32052",
+        "CVE-2021-32052",
+        "GHSA-qm57-vhq3-3fwf"
+       ],
+       "id": "PYSEC-2021-8",
+       "modified": "2023-12-06T01:01:13.553156Z",
+       "published": "2021-05-06T16:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-3281",
+        "CVE-2021-3281",
+        "GHSA-fvgf-6h6h-3322"
+       ],
+       "id": "PYSEC-2021-9",
+       "modified": "2023-12-06T01:01:15.916389Z",
+       "published": "2021-02-02T07:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-33203",
+        "CVE-2021-33203",
+        "GHSA-68w8-qjq3-2gfm"
+       ],
+       "id": "PYSEC-2021-98",
+       "modified": "2023-12-06T01:01:16.755410Z",
+       "published": "2021-06-08T18:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-33571",
+        "CVE-2021-33571",
+        "GHSA-p99v-5w3c-jqq9"
+       ],
+       "id": "PYSEC-2021-99",
+       "modified": "2023-12-06T01:01:16.815257Z",
+       "published": "2021-06-08T18:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45115",
+        "CVE-2021-45115",
+        "GHSA-53qw-q765-4fww"
+       ],
+       "id": "PYSEC-2022-1",
+       "modified": "2023-12-06T01:01:43.028018Z",
+       "published": "2022-01-05T00:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-22818",
+        "CVE-2022-22818",
+        "GHSA-95rw-fx8r-36v6"
+       ],
+       "id": "PYSEC-2022-19",
+       "modified": "2023-12-06T01:01:58.226668Z",
+       "published": "2022-02-03T02:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-28346",
+        "CVE-2022-28346",
+        "GHSA-2gwj-7jmv-h26r"
+       ],
+       "id": "PYSEC-2022-190",
+       "modified": "2023-12-06T01:02:11.594317Z",
+       "published": "2022-04-12T05:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-28347",
+        "CVE-2022-28347",
+        "GHSA-w24h-v9qh-8gxj"
+       ],
+       "id": "PYSEC-2022-191",
+       "modified": "2023-12-06T01:02:11.666037Z",
+       "published": "2022-04-12T05:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45116",
+        "CVE-2021-45116",
+        "GHSA-8c5j-9r9f-c6w8"
+       ],
+       "id": "PYSEC-2022-2",
+       "modified": "2023-12-06T01:01:43.088680Z",
+       "published": "2022-01-05T00:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-23833",
+        "CVE-2022-23833",
+        "GHSA-6cw3-g6wv-c2xv"
+       ],
+       "id": "PYSEC-2022-20",
+       "modified": "2023-12-06T01:02:02.697371Z",
+       "published": "2022-02-03T02:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45452",
+        "CVE-2021-45452",
+        "GHSA-jrh2-hc4r-7jwx"
+       ],
+       "id": "PYSEC-2022-3",
+       "modified": "2023-12-06T01:01:43.819827Z",
+       "published": "2022-01-05T00:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "BIT-django-2024-45231",
+        "CVE-2024-45231",
+        "GHSA-rrqc-c2jx-6jgv"
+       ],
+       "id": "PYSEC-2026-1297",
+       "modified": "2026-07-07T17:57:34.018251439Z",
+       "published": "2026-07-07T14:34:42.697597Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django allows enumeration of user e-mail addresses"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-15830",
+        "CVE-2026-15830",
+        "GHSA-q238-5cxm-5c9h"
+       ],
+       "id": "PYSEC-2026-3717",
+       "modified": "2026-10-01T17:15:02.507678321Z",
+       "published": "2026-08-04T17:16:46.593Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:X/AU:X/R:X/V:X/RE:X/U:X",
+         "type": "CVSS_V4"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-15307",
+        "CVE-2026-15307",
+        "GHSA-wvqv-fj8w-qmhm"
+       ],
+       "id": "PYSEC-2026-4035",
+       "modified": "2026-10-01T17:56:17.845009416Z",
+       "published": "2026-10-01T16:38:29.178928Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django GeoDjango spatial lookups allow file writes and outbound requests through GDAL raster parsing"
+      },
+      {
+       "aliases": [
+        "CVE-2019-11358",
+        "DRUPAL-CORE-2019-006",
+        "GHSA-6c3j-c64m-qhgq"
+       ],
+       "id": "PYSEC-2026-628",
+       "modified": "2026-07-06T08:11:04.714032155Z",
+       "published": "2026-07-02T14:13:09.430399Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "XSS in jQuery as used in Drupal, Backdrop CMS, and other products"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-28346",
+        "CVE-2022-28346",
+        "PYSEC-2022-190"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-04-22T20:33:03Z",
+        "nvd_published_at": "2022-04-12T05:15:00Z",
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-2gwj-7jmv-h26r",
+       "modified": "2025-02-21T05:41:10.759178Z",
+       "published": "2022-04-13T00:00:33Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "SQL Injection in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-13596",
+        "CVE-2020-13596",
+        "PYSEC-2020-32"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-79"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-06-04T18:32:57Z",
+        "nvd_published_at": "2020-06-03T14:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-2m34-jcjv-45xf",
+       "modified": "2024-09-20T15:46:33.021684Z",
+       "published": "2020-06-05T16:24:28Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "XSS in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-9402",
+        "CVE-2020-9402",
+        "PYSEC-2020-36"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-06-04T18:32:29Z",
+        "nvd_published_at": "2020-03-05T15:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-3gh2-xw74-jmcw",
+       "modified": "2026-07-09T16:56:16.012032693Z",
+       "published": "2020-06-05T14:52:07Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "SQL injection in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-48588",
+        "CVE-2026-48588",
+        "PYSEC-2026-2090"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-524"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T20:00:57Z",
+        "nvd_published_at": "2026-07-07T15:16:47Z",
+        "severity": "LOW"
+       },
+       "id": "GHSA-3h9f-r86x-qvjx",
+       "modified": "2026-09-10T03:51:10.140141450Z",
+       "published": "2026-07-07T15:32:57Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django: cache middleware may expose private responses when unrelated request cookies are present"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45115",
+        "CVE-2021-45115",
+        "PYSEC-2022-1"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-400"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-01-12T19:18:33Z",
+        "nvd_published_at": "2022-01-05T00:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-53qw-q765-4fww",
+       "modified": "2024-09-20T16:09:39.890846Z",
+       "published": "2022-01-12T19:20:53Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Denial-of-service in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-33203",
+        "CVE-2021-33203",
+        "PYSEC-2021-98"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-22"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-06-10T14:57:27Z",
+        "nvd_published_at": "2021-06-08T18:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-68w8-qjq3-2gfm",
+       "modified": "2024-09-20T15:46:52.557962Z",
+       "published": "2021-06-10T17:21:00Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Path Traversal in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-11358",
+        "DRUPAL-CORE-2019-006",
+        "PYSEC-2026-628",
+        "SNYK-JS-JQUERY-174006"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-1321",
+         "CWE-79"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-04-26T16:28:41Z",
+        "nvd_published_at": "2019-04-20T00:29:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-6c3j-c64m-qhgq",
+       "modified": "2026-07-08T05:56:09.047237467Z",
+       "published": "2019-04-26T16:29:11Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "XSS in jQuery as used in Drupal, Backdrop CMS, and other products"
+      },
+      {
+       "aliases": [
+        "CVE-2019-12781",
+        "PYSEC-2019-10"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-319"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-07-03T20:26:13Z",
+        "nvd_published_at": "2019-07-01T14:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-6c7v-2f49-8h26",
+       "modified": "2024-09-18T16:26:02.265514Z",
+       "published": "2019-07-03T20:37:25Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Incorrect HTTP detection with reverse-proxy connecting via HTTPS"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-23833",
+        "CVE-2022-23833",
+        "PYSEC-2022-20"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-835"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-02-04T16:30:27Z",
+        "nvd_published_at": "2022-02-03T02:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-6cw3-g6wv-c2xv",
+       "modified": "2024-09-20T15:47:27.155401Z",
+       "published": "2022-02-04T00:00:26Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Infinite Loop in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14234",
+        "PYSEC-2019-13"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-08-09T15:26:25Z",
+        "nvd_published_at": "2019-08-09T13:15:00Z",
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-6r97-cj55-9hrq",
+       "modified": "2025-02-21T05:50:19.980781Z",
+       "published": "2019-08-16T14:00:34Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "SQL Injection in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2025-57833",
+        "CVE-2025-57833",
+        "PYSEC-2025-105"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-09-09T21:54:56Z",
+        "nvd_published_at": "2025-09-03T21:15:32Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-6w2r-r2m5-xq5w",
+       "modified": "2026-09-10T03:50:27.987884944Z",
+       "published": "2025-09-08T18:31:31Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:L/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Django is subject to SQL injection through its column aliases"
+      },
+      {
+       "aliases": [
+        "CVE-2019-12308",
+        "PYSEC-2019-79"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-79"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-06-10T18:41:42Z",
+        "nvd_published_at": "2019-06-03T17:29:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-7rp2-fm2h-wchj",
+       "modified": "2024-09-20T16:09:01.600161Z",
+       "published": "2019-06-10T18:43:25Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Cross-site Scripting in AdminURLFieldWidget"
+      },
+      {
+       "aliases": [
+        "BIT-django-2025-48432",
+        "CVE-2025-48432",
+        "PYSEC-2025-47"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-117"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-06-06T15:45:56Z",
+        "nvd_published_at": "2025-06-05T03:15:25Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-7xr5-9hcq-chf9",
+       "modified": "2026-09-10T03:50:25.160016024Z",
+       "published": "2025-06-05T03:30:58Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:L/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Django Improper Output Neutralization for Logs vulnerability"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45116",
+        "CVE-2021-45116",
+        "PYSEC-2022-2"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-20"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-01-12T19:18:36Z",
+        "nvd_published_at": "2022-01-05T00:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-8c5j-9r9f-c6w8",
+       "modified": "2025-02-21T05:29:59.213830Z",
+       "published": "2022-01-12T19:21:10Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Information disclosure in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-8404",
+        "CVE-2026-8404",
+        "PYSEC-2026-201"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-178"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T20:03:57Z",
+        "nvd_published_at": "2026-06-03T14:16:47Z",
+        "severity": "LOW"
+       },
+       "id": "GHSA-8cjm-8mp7-r2xf",
+       "modified": "2026-09-10T03:50:48.806230224Z",
+       "published": "2026-06-03T15:30:43Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django: UpdateCacheMiddleware may disclose cached responses due to case-sensitive Cache-Control handling"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-53878",
+        "CVE-2026-53878",
+        "PYSEC-2026-2092"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-144"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T20:00:49Z",
+        "nvd_published_at": "2026-07-07T15:16:48Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-8qcx-xf44-272x",
+       "modified": "2026-09-10T03:51:11.070082151Z",
+       "published": "2026-07-07T15:32:57Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django: DomainNameValidator permits newline characters that may enable HTTP header injection"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-36359",
+        "CVE-2022-36359",
+        "PYSEC-2022-245"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-494"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-08-11T14:49:12Z",
+        "nvd_published_at": "2022-08-03T14:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-8x94-hmjh-97hq",
+       "modified": "2026-02-04T02:45:55.690257Z",
+       "published": "2022-08-11T14:49:12Z",
+       "related": [
+        "CVE-2022-45442"
+       ],
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Django vulnerable to Reflected File Download attack"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-48587",
+        "CVE-2026-48587",
+        "PYSEC-2026-198"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-1023"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T19:56:56Z",
+        "nvd_published_at": "2026-06-03T14:16:44Z",
+        "severity": "LOW"
+       },
+       "id": "GHSA-923m-gv2p-w5qp",
+       "modified": "2026-09-10T03:50:48.942703912Z",
+       "published": "2026-06-03T15:30:43Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django: has_vary_header may expose cached responses when Vary values contain whitespace"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-22818",
+        "CVE-2022-22818",
+        "PYSEC-2022-19"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-79"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-02-04T16:10:27Z",
+        "nvd_published_at": "2022-02-03T02:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-95rw-fx8r-36v6",
+       "modified": "2024-09-20T15:47:46.984048Z",
+       "published": "2022-02-04T00:00:33Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Cross-site Scripting in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14232",
+        "PYSEC-2019-11"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-400"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-08-06T01:34:33Z",
+        "nvd_published_at": "2019-08-02T15:15:11Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-c4qh-4vgv-qc6g",
+       "modified": "2024-09-20T16:24:57.221275Z",
+       "published": "2019-08-06T01:43:29Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Denial-of-service in django.utils.text.Truncator"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-53877",
+        "CVE-2026-53877",
+        "PYSEC-2026-2091"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-805"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T20:01:06Z",
+        "nvd_published_at": "2026-07-07T15:16:48Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-crhf-3pfg-w68w",
+       "modified": "2026-09-10T03:51:11.475072075Z",
+       "published": "2026-07-07T15:32:57Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": " Django: GDALRaster may over-read heap memory when constructed from bytes"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-24584",
+        "CVE-2020-24584",
+        "PYSEC-2020-34"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-276"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-03-13T00:36:35Z",
+        "nvd_published_at": "2020-09-01T13:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-fr28-569j-53c4",
+       "modified": "2024-11-19T05:35:08.998992Z",
+       "published": "2021-03-18T20:30:01Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Incorrect Default Permissions"
+      },
+      {
+       "aliases": [
+        "BIT-django-2025-64459",
+        "CVE-2025-64459",
+        "PYSEC-2025-108"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-11-05T19:55:43Z",
+        "nvd_published_at": "2025-11-05T15:15:41Z",
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-frmv-pr5f-9mcr",
+       "modified": "2026-06-05T14:45:52.053173828Z",
+       "published": "2025-11-05T15:31:07Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Django vulnerable to SQL injection via _connector keyword argument in QuerySet and Q objects."
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-3281",
+        "CVE-2021-3281",
+        "PYSEC-2021-9"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-22"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-03-13T00:34:01Z",
+        "nvd_published_at": "2021-02-02T07:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-fvgf-6h6h-3322",
+       "modified": "2024-09-20T15:46:03.145197Z",
+       "published": "2021-03-18T20:29:49Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Directory Traversal via archive.extract"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14233",
+        "PYSEC-2019-12"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-400"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-08-06T01:36:05Z",
+        "nvd_published_at": "2019-08-02T15:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-h5jv-4p7w-64jg",
+       "modified": "2024-09-20T16:35:22.320310Z",
+       "published": "2019-08-06T01:43:33Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Denial-of-service in strip_tags()"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-6873",
+        "CVE-2026-6873",
+        "PYSEC-2026-199"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-347"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-08-07T20:04:27Z",
+        "nvd_published_at": "2026-06-03T14:16:46Z",
+        "severity": "LOW"
+       },
+       "id": "GHSA-h7pc-vwp9-298g",
+       "modified": "2026-09-10T03:50:49.784603324Z",
+       "published": "2026-06-03T15:30:43Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django: signed cookies are vulnerable to salt namespace collisions"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-7471",
+        "CVE-2020-7471",
+        "PYSEC-2020-35"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-02-05T15:07:21Z",
+        "nvd_published_at": null,
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-hmr4-m2h5-33qx",
+       "modified": "2025-02-21T06:12:43.981276Z",
+       "published": "2020-02-11T21:03:20Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "SQL injection in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-19118",
+        "PYSEC-2019-15"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-276"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-12-04T19:44:26Z",
+        "nvd_published_at": null,
+        "severity": "HIGH"
+       },
+       "id": "GHSA-hvmf-r92r-27hr",
+       "modified": "2024-11-19T05:33:19.050183Z",
+       "published": "2019-12-04T21:26:28Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django allows unintended model editing"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-45452",
+        "CVE-2021-45452",
+        "PYSEC-2022-3"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-22"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-01-12T19:17:35Z",
+        "nvd_published_at": "2022-01-05T00:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-jrh2-hc4r-7jwx",
+       "modified": "2024-09-20T12:22:54.101910Z",
+       "published": "2022-01-12T19:21:04Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Directory-traversal in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-24583",
+        "CVE-2020-24583",
+        "PYSEC-2020-33"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-276"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-03-13T00:36:46Z",
+        "nvd_published_at": "2020-09-01T13:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-m6gj-h9gm-gw44",
+       "modified": "2024-09-18T20:08:33.242589Z",
+       "published": "2021-03-18T20:30:13Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Incorrect Default Permissions"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-33571",
+        "CVE-2021-33571",
+        "PYSEC-2021-99"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-918"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-06-10T14:42:30Z",
+        "nvd_published_at": "2021-06-08T18:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-p99v-5w3c-jqq9",
+       "modified": "2024-09-20T16:08:23.035684Z",
+       "published": "2021-06-10T17:21:12Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Access Control Bypass possibly leading to SSRF, RFI, and LFI attacks "
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-15830",
+        "CVE-2026-15830",
+        "PYSEC-2026-3717"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-674"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-09-30T20:19:00Z",
+        "nvd_published_at": "2026-08-04T17:16:46Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-q238-5cxm-5c9h",
+       "modified": "2026-10-12T14:45:06.559694358Z",
+       "published": "2026-08-04T18:31:27Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django GeoDjango vulnerable to denial of service through deeply nested geometry collections"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-32052",
+        "CVE-2021-32052",
+        "PYSEC-2021-8"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-79",
+         "CWE-88"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-05-19T18:12:45Z",
+        "nvd_published_at": "2021-05-06T16:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-qm57-vhq3-3fwf",
+       "modified": "2024-09-20T15:33:15.953439Z",
+       "published": "2021-06-09T17:14:51Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Header injection possible in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2025-64458",
+        "CVE-2025-64458",
+        "PYSEC-2025-107"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-407"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-11-05T19:55:37Z",
+        "nvd_published_at": "2025-11-05T15:15:40Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-qw25-v68c-qjf3",
+       "modified": "2026-09-10T03:50:58.508072395Z",
+       "published": "2025-11-05T15:31:07Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Django has a denial-of-service vulnerability in HttpResponseRedirect and HttpResponsePermanentRedirect on Windows"
+      },
+      {
+       "aliases": [
+        "BIT-django-2024-45231",
+        "CVE-2024-45231",
+        "PYSEC-2026-1297"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-203",
+         "CWE-204"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2024-10-08T21:17:00Z",
+        "nvd_published_at": "2024-10-08T16:15:11Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-rrqc-c2jx-6jgv",
+       "modified": "2026-07-07T17:57:34.018251439Z",
+       "published": "2024-10-08T18:33:13Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django allows enumeration of user e-mail addresses"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-31542",
+        "CVE-2021-31542",
+        "PYSEC-2021-7"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-22",
+         "CWE-434"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-05-19T20:28:55Z",
+        "nvd_published_at": "2021-05-05T15:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-rxjp-mfm9-w4wr",
+       "modified": "2024-09-20T15:33:18.289155Z",
+       "published": "2021-06-04T21:15:56Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Path Traversal in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-44420",
+        "CVE-2021-44420",
+        "PYSEC-2021-439"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-287"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-12-09T17:35:08Z",
+        "nvd_published_at": "2021-12-08T00:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-v6rh-hp5x-86rv",
+       "modified": "2024-11-19T05:35:04.095106Z",
+       "published": "2021-12-09T19:09:37Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Potential bypass of an upstream access control based on URL paths in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-14235",
+        "PYSEC-2019-14"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-674"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-08-06T01:34:47Z",
+        "nvd_published_at": "2019-08-02T15:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-v9qg-3j8p-r63v",
+       "modified": "2024-09-20T16:35:02.132194Z",
+       "published": "2019-08-06T01:43:31Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Uncontrolled Recursion in Django"
+      },
+      {
+       "aliases": [
+        "CVE-2019-19844",
+        "PYSEC-2019-16"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-640"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-01-16T22:34:58Z",
+        "nvd_published_at": null,
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-vfq6-hq5r-27r6",
+       "modified": "2024-09-20T15:24:05.816291Z",
+       "published": "2020-01-16T22:35:12Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django Potential account hijack via password reset form"
+      },
+      {
+       "aliases": [
+        "BIT-django-2022-28347",
+        "CVE-2022-28347",
+        "PYSEC-2022-191"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-89"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-04-22T20:32:48Z",
+        "nvd_published_at": "2022-04-12T05:15:00Z",
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-w24h-v9qh-8gxj",
+       "modified": "2025-02-21T05:41:01.294618Z",
+       "published": "2022-04-13T00:00:33Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "SQL Injection in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2020-13254",
+        "CVE-2020-13254",
+        "PYSEC-2020-31"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-295"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-06-04T18:32:36Z",
+        "nvd_published_at": "2020-06-03T14:15:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-wpjr-j57x-wxfw",
+       "modified": "2024-11-19T05:38:34.283599Z",
+       "published": "2020-06-05T16:20:44Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Data leakage via cache key collision in Django"
+      },
+      {
+       "aliases": [
+        "BIT-django-2026-15307",
+        "CVE-2026-15307",
+        "PYSEC-2026-4035"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-73"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-09-30T23:25:46Z",
+        "nvd_published_at": "2026-08-04T17:16:46Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-wvqv-fj8w-qmhm",
+       "modified": "2026-10-01T17:56:17.845009416Z",
+       "published": "2026-08-04T18:31:27Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Django GeoDjango spatial lookups allow file writes and outbound requests through GDAL raster parsing"
+      },
+      {
+       "aliases": [
+        "BIT-django-2021-28658",
+        "CVE-2021-28658",
+        "PYSEC-2021-6"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-22"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-04-08T18:11:26Z",
+        "nvd_published_at": "2021-04-06T15:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-xgxc-v2qg-chmh",
+       "modified": "2024-09-20T16:08:04.482170Z",
+       "published": "2021-04-08T18:11:48Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Directory Traversal in Django"
+      }
+     ]
+    },
+    {
+     "package": {
+      "name": "requests",
+      "version": "2.19.0",
+      "ecosystem": "PyPI",
+      "purl": "pkg:pypi/requests@2.19.0"
+     },
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2018-28",
+        "GHSA-x84v-xcm2-53pg"
+       ],
+       "aliases": [
+        "CVE-2018-18074",
+        "GHSA-x84v-xcm2-53pg",
+        "PYSEC-2018-28"
+       ],
+       "max_severity": "7.5"
+      },
+      {
+       "ids": [
+        "PYSEC-2023-74",
+        "GHSA-j8r2-6x86-q33q"
+       ],
+       "aliases": [
+        "CVE-2023-32681",
+        "GHSA-j8r2-6x86-q33q",
+        "PYSEC-2023-74"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1872",
+        "GHSA-9hjg-9r4m-mvj7"
+       ],
+       "aliases": [
+        "CVE-2024-47081",
+        "GHSA-9hjg-9r4m-mvj7",
+        "PYSEC-2026-1872"
+       ],
+       "max_severity": "5.3"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1873",
+        "GHSA-9wx4-h78v-vm56"
+       ],
+       "aliases": [
+        "CVE-2024-35195",
+        "GHSA-9wx4-h78v-vm56",
+        "PYSEC-2026-1873"
+       ],
+       "max_severity": "5.6"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-2275",
+        "GHSA-gc5v-m9x4-r6x2"
+       ],
+       "aliases": [
+        "CVE-2026-25645",
+        "GHSA-gc5v-m9x4-r6x2",
+        "PYSEC-2026-2275"
+       ],
+       "max_severity": "5.5"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "aliases": [
+        "CVE-2018-18074",
+        "GHSA-x84v-xcm2-53pg"
+       ],
+       "id": "PYSEC-2018-28",
+       "modified": "2023-11-08T04:00:04.815794Z",
+       "published": "2018-10-09T17:29:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2023-32681",
+        "GHSA-j8r2-6x86-q33q"
+       ],
+       "id": "PYSEC-2023-74",
+       "modified": "2023-11-08T04:12:35.436175Z",
+       "published": "2023-05-26T18:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2024-47081",
+        "GHSA-9hjg-9r4m-mvj7"
+       ],
+       "id": "PYSEC-2026-1872",
+       "modified": "2026-07-07T17:47:00.332079836Z",
+       "published": "2026-07-07T16:02:54.151964Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Requests vulnerable to .netrc credentials leak via malicious URLs"
+      },
+      {
+       "aliases": [
+        "CVE-2024-35195",
+        "GHSA-9wx4-h78v-vm56"
+       ],
+       "id": "PYSEC-2026-1873",
+       "modified": "2026-07-07T17:46:36.762141019Z",
+       "published": "2026-07-07T11:45:42.890131Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Requests `Session` object does not verify requests after making first request with verify=False"
+      },
+      {
+       "aliases": [
+        "CVE-2026-25645",
+        "GHSA-gc5v-m9x4-r6x2"
+       ],
+       "id": "PYSEC-2026-2275",
+       "modified": "2026-07-13T07:15:43.964902190Z",
+       "published": "2026-03-25T17:16:52.970Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2024-47081",
+        "PYSEC-2026-1872"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-522"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-06-09T19:06:08Z",
+        "nvd_published_at": "2025-06-09T18:15:24Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-9hjg-9r4m-mvj7",
+       "modified": "2026-10-19T20:00:04.716114530Z",
+       "published": "2025-06-09T19:06:08Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Requests vulnerable to .netrc credentials leak via malicious URLs"
+      },
+      {
+       "aliases": [
+        "CVE-2024-35195",
+        "PYSEC-2026-1873"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-670"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2024-05-20T20:15:00Z",
+        "nvd_published_at": "2024-05-20T21:15:09Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-9wx4-h78v-vm56",
+       "modified": "2026-09-10T03:50:13.740879755Z",
+       "published": "2024-05-20T20:15:00Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Requests `Session` object does not verify requests after making first request with verify=False"
+      },
+      {
+       "aliases": [
+        "CVE-2026-25645",
+        "PYSEC-2026-2275"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-377"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-03-25T16:56:28Z",
+        "nvd_published_at": "2026-03-25T17:16:52Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-gc5v-m9x4-r6x2",
+       "modified": "2026-09-10T03:50:39.207922076Z",
+       "published": "2026-03-25T16:56:28Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Requests has Insecure Temp File Reuse in its extract_zipped_paths() utility function"
+      },
+      {
+       "aliases": [
+        "CVE-2023-32681",
+        "PYSEC-2023-74"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-200"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2023-05-22T20:36:32Z",
+        "nvd_published_at": "2023-05-26T18:15:14Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-j8r2-6x86-q33q",
+       "modified": "2026-09-10T03:50:01.756149727Z",
+       "published": "2023-05-22T20:36:32Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Unintended leak of Proxy-Authorization header in requests"
+      },
+      {
+       "aliases": [
+        "CVE-2018-18074",
+        "PYSEC-2018-28"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-522"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2020-06-16T22:02:40Z",
+        "nvd_published_at": "2018-10-09T17:29:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-x84v-xcm2-53pg",
+       "modified": "2024-10-21T21:42:55.896669Z",
+       "published": "2018-10-29T19:06:46Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "Insufficiently Protected Credentials in Requests"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "source": {
+    "path": "C:/Users/ecrir/AppData/Local/Temp/claude/c--Users-ecrir-vibeSecure/c24dba42-de33-404d-b95f-131b8c76a74e/scratchpad/target/requirements.txt",
+    "type": "unknown"
+   },
+   "packages": [
+    {
+     "package": {
+      "name": "certifi",
+      "version": "2026.7.22",
+      "ecosystem": "PyPI",
+      "purl": "pkg:pypi/certifi@2026.7.22"
+     },
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2026-4320",
+        "GHSA-6q48-6c7w-9gw2"
+       ],
+       "aliases": [
+        "GHSA-6q48-6c7w-9gw2",
+        "PYSEC-2026-4320"
+       ],
+       "max_severity": "9.1"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "aliases": [
+        "GHSA-6q48-6c7w-9gw2"
+       ],
+       "id": "PYSEC-2026-4320",
+       "modified": "2026-10-20T22:00:02.600723204Z",
+       "published": "2026-10-20T21:41:50.722083Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "certifi bundles emSign root CAs with compromised intermediate CA keys"
+      },
+      {
+       "aliases": [
+        "PYSEC-2026-4320"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-295"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-10-20T19:35:05Z",
+        "nvd_published_at": null,
+        "severity": "CRITICAL"
+       },
+       "id": "GHSA-6q48-6c7w-9gw2",
+       "modified": "2026-10-20T22:11:14.336568839Z",
+       "published": "2026-10-20T19:35:05Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "certifi bundles emSign root CAs with compromised intermediate CA keys"
+      }
+     ]
+    },
+    {
+     "package": {
+      "name": "idna",
+      "version": "2.7.0",
+      "ecosystem": "PyPI",
+      "purl": "pkg:pypi/idna@2.7.0"
+     },
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2024-60",
+        "GHSA-jjg7-2v4v-x38h"
+       ],
+       "aliases": [
+        "CVE-2024-3651",
+        "GHSA-jjg7-2v4v-x38h",
+        "PYSEC-2024-60"
+       ],
+       "max_severity": "7.5"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-215",
+        "GHSA-65pc-fj4g-8rjx"
+       ],
+       "aliases": [
+        "CVE-2026-45409",
+        "GHSA-65pc-fj4g-8rjx",
+        "PYSEC-2026-215"
+       ],
+       "max_severity": "6.9"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "aliases": [
+        "CVE-2024-3651",
+        "GHSA-jjg7-2v4v-x38h"
+       ],
+       "id": "PYSEC-2024-60",
+       "modified": "2026-06-10T17:01:21.102419358Z",
+       "published": "2024-07-07T18:15:00Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2026-45409",
+        "GHSA-65pc-fj4g-8rjx"
+       ],
+       "id": "PYSEC-2026-215",
+       "modified": "2026-06-16T16:15:04.639265054Z",
+       "published": "2026-06-05T23:16:43.343Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2026-45409",
+        "PYSEC-2026-215"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-1333"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-05-19T14:34:32Z",
+        "nvd_published_at": "2026-06-05T23:16:43Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-65pc-fj4g-8rjx",
+       "modified": "2026-09-10T03:50:45.700124422Z",
+       "published": "2026-05-19T14:34:32Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Internationalized Domain Names in Applications (IDNA): Specially crafted inputs to idna.encode() can bypass CVE-2024-3651 fix"
+      },
+      {
+       "aliases": [
+        "CVE-2024-3651",
+        "PYSEC-2024-60"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-1333",
+         "CWE-400"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2024-04-11T21:32:40Z",
+        "nvd_published_at": "2024-07-07T18:15:09Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-jjg7-2v4v-x38h",
+       "modified": "2026-09-10T03:50:12.774088619Z",
+       "published": "2024-04-11T21:32:40Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:L/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Internationalized Domain Names in Applications (IDNA) vulnerable to denial of service from specially crafted inputs to idna.encode"
+      }
+     ]
+    },
+    {
+     "package": {
+      "name": "urllib3",
+      "version": "1.23.0",
+      "ecosystem": "PyPI",
+      "purl": "pkg:pypi/urllib3@1.23.0"
+     },
+     "groups": [
+      {
+       "ids": [
+        "PYSEC-2019-132",
+        "GHSA-r64q-w8jr-g9qp"
+       ],
+       "aliases": [
+        "CVE-2019-11236",
+        "GHSA-r64q-w8jr-g9qp",
+        "PYSEC-2019-132"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2019-133",
+        "GHSA-mh33-7rrq-662w"
+       ],
+       "aliases": [
+        "CVE-2019-11324",
+        "GHSA-mh33-7rrq-662w",
+        "PYSEC-2019-133"
+       ],
+       "max_severity": "8.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2020-148",
+        "GHSA-wqvq-5m8c-6g24"
+       ],
+       "aliases": [
+        "CVE-2020-26137",
+        "GHSA-wqvq-5m8c-6g24",
+        "PYSEC-2020-148"
+       ],
+       "max_severity": "6.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2023-192",
+        "GHSA-v845-jxx5-vc9f"
+       ],
+       "aliases": [
+        "CVE-2023-43804",
+        "GHSA-v845-jxx5-vc9f",
+        "PYSEC-2023-192"
+       ],
+       "max_severity": "8.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2023-207",
+        "GHSA-gwvm-45gx-3cf8"
+       ],
+       "aliases": [
+        "CVE-2018-25091",
+        "GHSA-gwvm-45gx-3cf8",
+        "PYSEC-2023-207"
+       ],
+       "max_severity": "6.1"
+      },
+      {
+       "ids": [
+        "PYSEC-2023-212",
+        "GHSA-g4mx-q9vg-27p4"
+       ],
+       "aliases": [
+        "CVE-2023-45803",
+        "GHSA-g4mx-q9vg-27p4",
+        "PYSEC-2023-212"
+       ],
+       "max_severity": "5.7"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-141",
+        "GHSA-qccp-gfcp-xxvc"
+       ],
+       "aliases": [
+        "CVE-2026-44431",
+        "GHSA-qccp-gfcp-xxvc",
+        "PYSEC-2026-141"
+       ],
+       "max_severity": "8.2"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1994",
+        "GHSA-2xpw-w6gg-jr37"
+       ],
+       "aliases": [
+        "CVE-2025-66471",
+        "GHSA-2xpw-w6gg-jr37",
+        "PYSEC-2026-1994"
+       ],
+       "max_severity": "8.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1995",
+        "GHSA-34jh-p97f-mpxf"
+       ],
+       "aliases": [
+        "CVE-2024-37891",
+        "GHSA-34jh-p97f-mpxf",
+        "PYSEC-2026-1995"
+       ],
+       "max_severity": "4.4"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1996",
+        "GHSA-38jv-5279-wg99"
+       ],
+       "aliases": [
+        "CVE-2026-21441",
+        "GHSA-38jv-5279-wg99",
+        "PYSEC-2026-1996"
+       ],
+       "max_severity": "8.9"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-1999",
+        "GHSA-pq67-6m6q-mj2v"
+       ],
+       "aliases": [
+        "CVE-2025-50181",
+        "GHSA-pq67-6m6q-mj2v",
+        "PYSEC-2026-1999"
+       ],
+       "max_severity": "5.3"
+      },
+      {
+       "ids": [
+        "PYSEC-2026-4177",
+        "GHSA-vxq7-64xx-v4gw"
+       ],
+       "aliases": [
+        "CVE-2026-97689",
+        "GHSA-vxq7-64xx-v4gw",
+        "PYSEC-2026-4177"
+       ],
+       "max_severity": "8.9"
+      }
+     ],
+     "vulnerabilities": [
+      {
+       "aliases": [
+        "CVE-2019-11236",
+        "GHSA-r64q-w8jr-g9qp"
+       ],
+       "id": "PYSEC-2019-132",
+       "modified": "2023-11-08T04:01:00.047784Z",
+       "published": "2019-04-15T15:29:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2019-11324",
+        "GHSA-mh33-7rrq-662w"
+       ],
+       "id": "PYSEC-2019-133",
+       "modified": "2023-11-08T04:01:00.967964Z",
+       "published": "2019-04-18T21:29:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2020-26137",
+        "GHSA-wqvq-5m8c-6g24"
+       ],
+       "id": "PYSEC-2020-148",
+       "modified": "2023-11-08T04:03:14.251187Z",
+       "published": "2020-09-30T18:15:00Z",
+       "schema_version": "1.7.3"
+      },
+      {
+       "aliases": [
+        "CVE-2023-43804",
+        "GHSA-v845-jxx5-vc9f"
+       ],
+       "id": "PYSEC-2023-192",
+       "modified": "2023-11-08T04:13:33.452167Z",
+       "published": "2023-10-04T17:15:00Z",
+       "schema_version": "1.7.3",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2018-25091",
+        "GHSA-gwvm-45gx-3cf8"
+       ],
+       "id": "PYSEC-2023-207",
+       "modified": "2026-06-10T17:02:48.915096311Z",
+       "published": "2023-10-15T19:15:00Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2023-45803",
+        "GHSA-g4mx-q9vg-27p4"
+       ],
+       "id": "PYSEC-2023-212",
+       "modified": "2023-11-08T04:13:39.165450Z",
+       "published": "2023-10-17T20:15:00Z",
+       "schema_version": "1.7.3",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:A/AC:H/PR:H/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2026-44431",
+        "GHSA-qccp-gfcp-xxvc"
+       ],
+       "id": "PYSEC-2026-141",
+       "modified": "2026-05-20T09:19:20.983812Z",
+       "published": "2026-05-13T16:16:57.150Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ]
+      },
+      {
+       "aliases": [
+        "CVE-2025-66471",
+        "GHSA-2xpw-w6gg-jr37"
+       ],
+       "id": "PYSEC-2026-1994",
+       "modified": "2026-07-07T17:48:15.379954669Z",
+       "published": "2026-07-07T16:03:12.332335Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3 streaming API improperly handles highly compressed data"
+      },
+      {
+       "aliases": [
+        "CVE-2024-37891",
+        "GHSA-34jh-p97f-mpxf"
+       ],
+       "id": "PYSEC-2026-1995",
+       "modified": "2026-07-07T17:48:15.400192088Z",
+       "published": "2026-07-07T14:34:34.848392Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects"
+      },
+      {
+       "aliases": [
+        "CVE-2026-21441",
+        "GHSA-38jv-5279-wg99"
+       ],
+       "id": "PYSEC-2026-1996",
+       "modified": "2026-07-07T17:48:15.382053236Z",
+       "published": "2026-07-07T16:03:16.841533Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)"
+      },
+      {
+       "aliases": [
+        "CVE-2025-50181",
+        "GHSA-pq67-6m6q-mj2v"
+       ],
+       "id": "PYSEC-2026-1999",
+       "modified": "2026-07-07T17:47:54.161376347Z",
+       "published": "2026-07-07T16:02:55.519678Z",
+       "schema_version": "1.7.5",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation"
+      },
+      {
+       "aliases": [
+        "CVE-2026-97689",
+        "GHSA-vxq7-64xx-v4gw"
+       ],
+       "id": "PYSEC-2026-4177",
+       "modified": "2026-10-01T17:45:18.336090182Z",
+       "published": "2026-10-01T16:38:41.098900Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory"
+      },
+      {
+       "aliases": [
+        "CVE-2025-66471",
+        "PYSEC-2026-1994"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-409"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-12-05T18:15:54Z",
+        "nvd_published_at": "2025-12-05T17:16:04Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-2xpw-w6gg-jr37",
+       "modified": "2026-09-25T17:15:05.968189421Z",
+       "published": "2025-12-05T18:15:54Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3 streaming API improperly handles highly compressed data"
+      },
+      {
+       "aliases": [
+        "CVE-2024-37891",
+        "PYSEC-2026-1995"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-669"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2024-06-17T21:37:20Z",
+        "nvd_published_at": "2024-06-17T20:15:13Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-34jh-p97f-mpxf",
+       "modified": "2026-09-10T03:50:14.811193644Z",
+       "published": "2024-06-17T21:37:20Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "urllib3's Proxy-Authorization request header isn't stripped during cross-origin redirects"
+      },
+      {
+       "aliases": [
+        "CVE-2026-21441",
+        "PYSEC-2026-1996"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-409"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-01-07T19:18:14Z",
+        "nvd_published_at": "2026-01-07T22:15:44Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-38jv-5279-wg99",
+       "modified": "2026-09-10T03:50:32.562010895Z",
+       "published": "2026-01-07T19:18:14Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Decompression-bomb safeguards bypassed when following HTTP redirects (streaming API)"
+      },
+      {
+       "aliases": [
+        "CVE-2023-45803",
+        "PYSEC-2023-212"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-200"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2023-10-17T20:15:25Z",
+        "nvd_published_at": "2023-10-17T20:15:10Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-g4mx-q9vg-27p4",
+       "modified": "2026-09-10T03:50:03.706889410Z",
+       "published": "2023-10-17T20:15:25Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:A/AC:H/PR:H/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:A/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3's request body not stripped after redirect from 303 status changes request method to GET"
+      },
+      {
+       "aliases": [
+        "CVE-2018-25091",
+        "PYSEC-2023-207"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-200",
+         "CWE-601"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2023-10-17T14:21:39Z",
+        "nvd_published_at": "2023-10-15T19:15:09Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-gwvm-45gx-3cf8",
+       "modified": "2024-11-18T23:24:00.169548Z",
+       "published": "2023-10-15T21:30:26Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Authorization Header forwarded on redirect"
+      },
+      {
+       "aliases": [
+        "CVE-2019-11324",
+        "PYSEC-2019-133"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-295"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2019-04-19T16:54:21Z",
+        "nvd_published_at": "2019-04-18T21:29:00Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-mh33-7rrq-662w",
+       "modified": "2024-11-18T22:25:21.266722Z",
+       "published": "2019-04-19T16:55:10Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Improper Certificate Validation in urllib3"
+      },
+      {
+       "aliases": [
+        "CVE-2025-50181",
+        "PYSEC-2026-1999"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-601"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2025-06-18T17:50:00Z",
+        "nvd_published_at": "2025-06-19T01:15:24Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-pq67-6m6q-mj2v",
+       "modified": "2026-09-10T03:50:25.299291456Z",
+       "published": "2025-06-18T17:50:00Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N",
+         "type": "CVSS_V3"
+        }
+       ],
+       "summary": "urllib3 redirects are not disabled when retries are disabled on PoolManager instantiation"
+      },
+      {
+       "aliases": [
+        "CVE-2026-44431",
+        "PYSEC-2026-141"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-200"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-05-11T14:51:20Z",
+        "nvd_published_at": "2026-05-13T16:16:57Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-qccp-gfcp-xxvc",
+       "modified": "2026-09-10T03:50:47.272765640Z",
+       "published": "2026-05-11T14:51:20Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3: Sensitive headers forwarded across origins in proxied low-level redirects"
+      },
+      {
+       "aliases": [
+        "CVE-2019-11236",
+        "PYSEC-2019-132"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-93"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2022-06-28T15:02:18Z",
+        "nvd_published_at": "2019-04-15T15:29:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-r64q-w8jr-g9qp",
+       "modified": "2024-11-18T23:01:35.378516Z",
+       "published": "2022-05-13T01:09:23Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "Improper Neutralization of CRLF Sequences in urllib3 library for Python"
+      },
+      {
+       "aliases": [
+        "CVE-2023-43804",
+        "PYSEC-2023-192"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-200"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2023-10-02T23:27:05Z",
+        "nvd_published_at": "2023-10-04T17:15:10Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-v845-jxx5-vc9f",
+       "modified": "2026-09-10T03:49:24.753610811Z",
+       "published": "2023-10-02T23:27:05Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:H/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "`Cookie` HTTP header isn't stripped on cross-origin redirects"
+      },
+      {
+       "aliases": [
+        "CVE-2026-97689",
+        "PYSEC-2026-4177"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-770"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2026-09-30T14:46:18Z",
+        "nvd_published_at": "2026-09-29T16:17:18Z",
+        "severity": "HIGH"
+       },
+       "id": "GHSA-vxq7-64xx-v4gw",
+       "modified": "2026-10-01T17:55:57.514829071Z",
+       "published": "2026-09-30T14:46:18Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:H",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "urllib3: HTTPResponse.stream()/read_chunked() buffers an unbounded chunk-size line into memory"
+      },
+      {
+       "aliases": [
+        "CVE-2020-26137",
+        "PYSEC-2020-148"
+       ],
+       "database_specific": {
+        "cwe_ids": [
+         "CWE-74"
+        ],
+        "github_reviewed": true,
+        "github_reviewed_at": "2021-06-17T22:13:47Z",
+        "nvd_published_at": "2020-09-30T18:15:00Z",
+        "severity": "MODERATE"
+       },
+       "id": "GHSA-wqvq-5m8c-6g24",
+       "modified": "2024-11-18T22:47:07.792720Z",
+       "published": "2021-06-18T18:46:43Z",
+       "schema_version": "1.9.0",
+       "severity": [
+        {
+         "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
+         "type": "CVSS_V3"
+        },
+        {
+         "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+         "type": "CVSS_V4"
+        }
+       ],
+       "summary": "CRLF injection in urllib3"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "experimental_config": {
+  "licenses": {
+   "summary": false,
+   "allowlist": null
+  }
+ }
+}

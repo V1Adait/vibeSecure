@@ -1,0 +1,42 @@
+[
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 1,
+  "EndLine": 1,
+  "StartColumn": 1,
+  "EndColumn": 51,
+  "Match": "AWS_SECRET=REDACTED",
+  "Secret": "REDACTED",
+  "File": "old_config.txt",
+  "SymlinkFile": "",
+  "Commit": "da7b5c3e230a3e43fdddcb7f26e741c731f9b23e",
+  "Entropy": 4.903056,
+  "Author": "t",
+  "Email": "t@t",
+  "Date": "2026-10-22T14:18:16Z",
+  "Message": "add config",
+  "Tags": [],
+  "Fingerprint": "da7b5c3e230a3e43fdddcb7f26e741c731f9b23e:old_config.txt:generic-api-key:1"
+ },
+ {
+  "RuleID": "github-pat",
+  "Description": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+  "StartLine": 1,
+  "EndLine": 1,
+  "StartColumn": 14,
+  "EndColumn": 53,
+  "Match": "REDACTED",
+  "Secret": "REDACTED",
+  "File": ".env",
+  "SymlinkFile": "",
+  "Commit": "0b7964175d92044478b0db66634ef78779dec1e8",
+  "Entropy": 4.803056,
+  "Author": "t",
+  "Email": "t@t",
+  "Date": "2026-10-22T14:18:15Z",
+  "Message": "initial",
+  "Tags": [],
+  "Fingerprint": "0b7964175d92044478b0db66634ef78779dec1e8:.env:github-pat:1"
+ }
+]
