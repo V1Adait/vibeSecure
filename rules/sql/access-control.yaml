@@ -1,0 +1,66 @@
+rules:
+  - id: vibesecure.sql.grant-to-public
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    severity: ERROR
+    message: >-
+      Privileges are granted to anon or PUBLIC, i.e. to every unauthenticated caller. Grant only the
+      specific privileges a role needs, to a specific role.
+    metadata:
+      category: sql-access-control
+      cwe: CWE-732
+    pattern-regex: (?im)^[ \t]*grant\s+[^;]*\bto\s+(anon|public)\b
+
+  - id: vibesecure.sql.permissive-policy
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    severity: WARNING
+    message: >-
+      A row level security policy allows every row (USING (true) or WITH CHECK (true)). The policy
+      restricts nothing; scope it to the row owner, for example auth.uid() = user_id.
+    metadata:
+      category: sql-access-control
+      cwe: CWE-284
+    pattern-regex: (?im)^[ \t]*create\s+policy\b[^;]*\b(using|with\s+check)\s*\(\s*true\s*\)
+
+  - id: vibesecure.sql.disable-rls
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    severity: ERROR
+    message: >-
+      Row level security is switched off for a table. Anyone with table privileges can read and
+      write every row.
+    metadata:
+      category: sql-access-control
+      cwe: CWE-284
+    pattern-regex: (?im)^[ \t]*alter\s+table\b[^;]*\bdisable\s+row\s+level\s+security\b
+
+  - id: vibesecure.sql.security-definer-without-search-path
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    severity: WARNING
+    message: >-
+      A SECURITY DEFINER function runs with its owner's privileges and has no SET search_path in its
+      declaration. A caller who controls the search path can make it run their objects. Add
+      SET search_path = '' and schema-qualify every name.
+    metadata:
+      category: sql-privilege-escalation
+      cwe: CWE-269
+    pattern-regex: (?is)\bsecurity\s+definer\b(?![^;]*\bset\s+search_path\b)
+
+  - id: vibesecure.sql.superuser-role
+    languages: [generic]
+    paths:
+      include: ["*.sql"]
+    severity: ERROR
+    message: >-
+      A role is created or altered to be a SUPERUSER, which bypasses every permission check
+      including row level security.
+    metadata:
+      category: sql-privilege-escalation
+      cwe: CWE-250
+    pattern-regex: (?im)^[ \t]*(create|alter)\s+(role|user)\b[^;]*(?<![a-z])superuser\b

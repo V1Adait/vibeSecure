@@ -1,0 +1,39 @@
+rules:
+  - id: vibesecure.py.llm-output-to-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Model output reaches code execution. LLM output is untrusted input: never pass it to exec, eval
+      or a shell.
+    metadata:
+      category: llm-improper-output-handling
+      cwe: CWE-94
+    mode: taint
+    pattern-sources:
+      - pattern: $CLIENT.chat.completions.create(...)
+      - pattern: $CLIENT.messages.create(...)
+      - pattern: $LLM.invoke(...)
+    pattern-sinks:
+      - pattern: exec(...)
+      - pattern: eval(...)
+      - pattern: os.system(...)
+      - pattern: subprocess.$FN(...)
+
+  - id: vibesecure.py.llm-output-to-sql
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Model output is executed as SQL. A prompt-injected model can run arbitrary queries; use a typed,
+      parameterised query layer or a read-only role with an allowlist.
+    metadata:
+      category: llm-improper-output-handling
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern: $CLIENT.chat.completions.create(...)
+      - pattern: $CLIENT.messages.create(...)
+      - pattern: $LLM.invoke(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $CUR.execute($Q, ...)
+          - focus-metavariable: $Q

@@ -1,0 +1,54 @@
+rules:
+  - id: vibesecure.py.sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data reaches a SQL execute call built by string formatting. Use parameterised queries.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.json
+      - pattern: input(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $CUR.execute($Q, ...)
+          - focus-metavariable: $Q
+
+  - id: vibesecure.py.command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data reaches a shell command. Pass an argument list without shell=True.
+    metadata:
+      category: injection
+      cwe: CWE-78
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: os.system(...)
+      - pattern: subprocess.$FN(..., shell=True, ...)
+
+  - id: vibesecure.py.ssrf
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Request data decides the URL of an outbound HTTP request. Validate the host against an allowlist.
+    metadata:
+      category: ssrf
+      cwe: CWE-918
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.json
+    pattern-sinks:
+      - patterns:
+          - pattern: requests.$M($URL, ...)
+          - focus-metavariable: $URL
