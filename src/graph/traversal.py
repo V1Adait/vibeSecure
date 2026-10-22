@@ -1,1 +1,0 @@
-# graphology-based traversal helpers.

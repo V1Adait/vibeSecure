@@ -1,7 +1,30 @@
 [project]
 name = "vibesecure"
 version = "0.1.0"
-description = "Add your description here"
+description = "Zero-config security scanner for AI-coded applications"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "networkx>=3.7",
+    "pydantic>=2.14.1",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.0",
+    "pytest>=9.1.1",
+]
+
+[project.scripts]
+vibesecure = "vibesecure.cli.main:main"
+
+[build-system]
+requires = ["uv_build>=0.11.28,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[[tool.mypy.overrides]]
+module = "networkx.*"
+ignore_missing_imports = true

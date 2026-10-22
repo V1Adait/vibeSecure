@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 .vibesecure/
 dist/
+docs/decisions.md
+.env
