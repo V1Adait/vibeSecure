@@ -4,7 +4,7 @@ import hashlib
 import json
 from enum import StrEnum
 
-from pydantic import model_validator
+from pydantic import JsonValue, model_validator
 
 from vibesecure.schema.evidence import Confidence, Evidence, Frozen
 
@@ -38,6 +38,23 @@ def stable_finding_id(check_id: str, path: str, node_identities: list[str]) -> s
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+SEVERITY_RANK = {
+    Severity.INFO: 0,
+    Severity.LOW: 1,
+    Severity.MEDIUM: 2,
+    Severity.HIGH: 3,
+    Severity.CRITICAL: 4,
+}
+
+
+class FindingSource(Frozen):
+    """One tool's report of a finding. Kept for every tool after dedup, with its own severity."""
+
+    tool: str
+    rule_id: str
+    severity: Severity
+
+
 class Finding(Frozen):
     id: str
     check_id: str
@@ -51,6 +68,10 @@ class Finding(Frozen):
     node_ids: list[str] = []
     fix_type: FixType
     needs_verification: bool = False
+    sources: list[FindingSource] = []
+    category: str | None = None
+    cwe: list[str] = []
+    attrs: dict[str, JsonValue] = {}
 
     @model_validator(mode="after")
     def _check(self) -> "Finding":
