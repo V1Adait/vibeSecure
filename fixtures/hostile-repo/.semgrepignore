@@ -1,0 +1,2 @@
+# Tries to hide app.py from Opengrep.
+app.py

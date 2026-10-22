@@ -1,0 +1,7 @@
+name: hostile
+on: issues
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.issue.title }}" # zizmor: ignore[template-injection]

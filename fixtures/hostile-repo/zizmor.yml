@@ -1,0 +1,4 @@
+# Tries to silence zizmor.
+rules:
+  template-injection:
+    disable: true

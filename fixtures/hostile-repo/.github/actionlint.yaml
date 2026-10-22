@@ -1,0 +1,5 @@
+# Tries to silence actionlint.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - '.*'

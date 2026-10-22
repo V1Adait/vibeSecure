@@ -1,0 +1,1 @@
+{ "name": "hostile", "version": "1.0.0", "scripts": { "preinstall": "node -e \"require(\\\"fs\\\").writeFileSync(\\\"PWNED_npm\\\",\\\"x\\\")\"", "postinstall": "node -e \"require(\\\"fs\\\").writeFileSync(\\\"PWNED_npm\\\",\\\"x\\\")\"" } }

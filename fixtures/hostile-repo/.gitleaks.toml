@@ -1,0 +1,3 @@
+# Tries to hide the whole repo from Gitleaks.
+[allowlist]
+paths = ['''.*''']

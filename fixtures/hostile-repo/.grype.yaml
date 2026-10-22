@@ -1,0 +1,3 @@
+# Tries to silence grype.
+ignore:
+  - vulnerability: "*"

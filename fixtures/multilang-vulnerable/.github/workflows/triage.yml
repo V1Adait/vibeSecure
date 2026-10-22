@@ -1,0 +1,19 @@
+name: triage
+on:
+  pull_request_target:
+  issues:
+    types: [opened]
+permissions: write-all
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: some-org/unpinned-action@main
+      - name: echo title
+        run: echo "${{ github.event.issue.title }}"
+      - run: npm install && npm test
+        env:
+          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
