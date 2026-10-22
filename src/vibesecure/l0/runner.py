@@ -1,0 +1,90 @@
+"""Run a scanner binary as a subprocess.
+
+The scanned repo is hostile: nothing from it is executed by us. Binaries get a minimal
+environment (no tokens or secrets from our own), no stdin, a timeout, and a working directory
+that is never inside the scanned repo.
+"""
+
+import os
+import subprocess
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from vibesecure.schema.evidence import Frozen
+
+# Variables a scanner legitimately needs. Everything else (API keys, tokens) is dropped.
+_PASS_THROUGH = (
+    "PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
+    "LOCALAPPDATA", "APPDATA", "XDG_CACHE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY",
+    "HTTP_PROXY", "NO_PROXY",
+)  # fmt: skip
+
+
+# Scanners shell out to `git` (Opengrep to list tracked files, Gitleaks to walk history). A hostile
+# repo's .git/config can name commands (core.fsmonitor, diff drivers) that git then runs. Config
+# injected through the environment outranks the repo's own config, so it switches fsmonitor off.
+_GIT_HARDENING = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "core.fsmonitor",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_OPTIONAL_LOCKS": "0",
+}
+
+
+class RunResult(Frozen):
+    returncode: int | None
+    stdout: str
+    stderr: str
+    timed_out: bool
+    duration_s: float
+
+
+def clean_env(extra: Mapping[str, str] | None = None) -> dict[str, str]:
+    env = {k: os.environ[k] for k in _PASS_THROUGH if k in os.environ}
+    env.update(_GIT_HARDENING)
+    env.update(extra or {})
+    return env
+
+
+def run(
+    cmd: Sequence[str],
+    cwd: Path,
+    timeout: float,
+    env_extra: Mapping[str, str] | None = None,
+) -> RunResult:
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(  # noqa: S603 - argument list, no shell
+            list(cmd),
+            cwd=cwd,
+            env=clean_env(env_extra),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return RunResult(
+            returncode=None,
+            stdout=_text(exc.stdout),
+            stderr=_text(exc.stderr),
+            timed_out=True,
+            duration_s=time.monotonic() - started,
+        )
+    return RunResult(
+        returncode=proc.returncode,
+        stdout=_text(proc.stdout),
+        stderr=_text(proc.stderr),
+        timed_out=False,
+        duration_s=time.monotonic() - started,
+    )
+
+
+def _text(data: bytes | str | None) -> str:
+    if data is None:
+        return ""
+    if isinstance(data, str):
+        return data
+    return data.decode("utf-8", errors="replace")

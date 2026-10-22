@@ -24,6 +24,9 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Integration tests need real scanner binaries in VIBESECURE_CACHE_DIR; run: pytest -m integration
+addopts = "-m 'not integration'"
+markers = ["integration: runs real scanner binaries from the cache (never downloads)"]
 
 [[tool.mypy.overrides]]
 module = "networkx.*"
