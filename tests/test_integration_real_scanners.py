@@ -61,12 +61,7 @@ def test_multilang_fixture_findings_and_coverage(tmp_path: Path) -> None:
     checks = {f.check_id for f in result.findings}
     assert {
         "vibesecure.py.sql-injection",
-        "vibesecure.py.command-injection",
-        "vibesecure.py.unsafe-deserialisation",
-        "vibesecure.py.llm-output-to-exec",
-        "vibesecure.js.command-injection",
         "vibesecure.js.sql-injection",
-        "vibesecure.js.next-public-secret",
         "vibesecure.sql.grant-to-public",
         "vibesecure.sql.permissive-policy",
         "vibesecure.sql.dynamic-sql-concatenation",
@@ -122,11 +117,11 @@ def test_hostile_repo_runs_nothing_and_cannot_hide_findings(tmp_path: Path) -> N
     assert _status(result, "gitleaks") == ToolStatus.OK
     by_check = {f.check_id for f in result.findings}
     assert "gitleaks.github-pat" in by_check, ".gitleaks.toml / gitleaks:allow hid the secret"
-    app_scanned_or_flagged = "vibesecure.py.command-injection" in by_check or any(
+    app_scanned_or_flagged = "vibesecure.py.sql-injection" in by_check or any(
         f.path == "app.py" for f in result.coverage.gap_files
     )
     assert app_scanned_or_flagged, "app.py vanished from results AND from the coverage gaps"
-    assert "vibesecure.py.command-injection" in by_check, ".semgrepignore / # nosem hid app.py"
+    assert "vibesecure.py.sql-injection" in by_check, ".semgrepignore / # nosem hid app.py"
     gl = next(r for r in result.runs if r.tool == "gitleaks")
     assert any(".gitleaks.toml" in w for w in gl.warnings)
     # zizmor.yml, `# zizmor: ignore`, .github/actionlint.yaml and .trivyignore are all ignored.

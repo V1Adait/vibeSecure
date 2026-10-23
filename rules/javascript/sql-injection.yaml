@@ -1,0 +1,20 @@
+rules:
+  - id: vibesecure.js.sql-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request data is concatenated into a SQL query. Use placeholders.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern: req.query.$P
+      - pattern: req.body.$P
+      - pattern: req.params.$P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.execute($Q, ...)
+          - focus-metavariable: $Q

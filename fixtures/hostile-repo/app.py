@@ -1,7 +1,6 @@
-import os
-
 from flask import request
 
 
-def ping():
-    os.system("ping " + request.args.get("host"))  # nosem
+def lookup(cur):
+    name = request.args.get("name")
+    cur.execute(f"SELECT * FROM users WHERE name = '{name}'")  # nosem

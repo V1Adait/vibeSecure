@@ -1,0 +1,19 @@
+rules:
+  - id: vibesecure.py.sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data reaches a SQL execute call built by string formatting. Use parameterised queries.
+    metadata:
+      category: injection
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.json
+      - pattern: input(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $CUR.execute($Q, ...)
+          - focus-metavariable: $Q
