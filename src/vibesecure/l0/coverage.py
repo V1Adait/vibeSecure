@@ -106,15 +106,26 @@ def classify(path: str) -> tuple[str, str | None]:
 
 
 def list_files(target: Path) -> list[str]:
-    """Every regular file under target (repo-relative, forward slashes), except the .git directory."""
+    """Every regular file under target (repo-relative, forward slashes), except the .git directory.
+
+    Symlinks are never followed and never listed: they can point outside the repo.
+    """
     found: list[str] = []
-    for current, dirs, names in os.walk(target, followlinks=False):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            full = Path(current) / name
-            if full.is_symlink():
-                continue  # never follow links out of the repo; they are not listed as scanned
-            found.append(full.relative_to(target).as_posix())
+    stack: list[tuple[str, str]] = [(str(target), "")]
+    while stack:
+        directory, prefix = stack.pop()
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name != ".git":
+                            stack.append((entry.path, f"{prefix}{entry.name}/"))
+                    elif entry.is_file(follow_symlinks=False):
+                        found.append(f"{prefix}{entry.name}")
+        except OSError:
+            continue  # unreadable directory: skip it rather than fail the whole scan
     return sorted(found)
 
 
