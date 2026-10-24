@@ -7,6 +7,7 @@ cache directory it is given, never inside the scanned repo.
 import hashlib
 import os
 import sqlite3
+import threading
 from pathlib import Path
 
 
@@ -33,7 +34,9 @@ def hash_file(path: Path) -> str:
 class ContentHashCache:
     def __init__(self, cache_dir: Path) -> None:
         cache_dir.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(cache_dir / "extraction-cache.db"))
+        # One connection shared by worker threads (parallel model calls), guarded by a lock.
+        self._db = sqlite3.connect(str(cache_dir / "extraction-cache.db"), check_same_thread=False)
+        self._lock = threading.Lock()
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS entries (content_hash TEXT NOT NULL, extractor TEXT NOT NULL,"
             " version TEXT NOT NULL, payload TEXT NOT NULL,"
@@ -41,19 +44,21 @@ class ContentHashCache:
         )
 
     def get(self, content_hash: str, extractor: str, version: str) -> str | None:
-        row = self._db.execute(
-            "SELECT payload FROM entries WHERE content_hash = ? AND extractor = ? AND version = ?",
-            (content_hash, extractor, version),
-        ).fetchone()
+        with self._lock:
+            row = self._db.execute(
+                "SELECT payload FROM entries WHERE content_hash = ? AND extractor = ? AND version = ?",
+                (content_hash, extractor, version),
+            ).fetchone()
         return None if row is None else str(row[0])
 
     def put(self, content_hash: str, extractor: str, version: str, payload: str) -> None:
-        self._db.execute(
-            "INSERT OR REPLACE INTO entries (content_hash, extractor, version, payload)"
-            " VALUES (?, ?, ?, ?)",
-            (content_hash, extractor, version, payload),
-        )
-        self._db.commit()
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO entries (content_hash, extractor, version, payload)"
+                " VALUES (?, ?, ?, ?)",
+                (content_hash, extractor, version, payload),
+            )
+            self._db.commit()
 
     def close(self) -> None:
         self._db.close()

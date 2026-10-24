@@ -8,8 +8,13 @@ from pathlib import Path
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import Fetcher, download
+from vibesecure.l0.coverage import list_files
 from vibesecure.l0.scan import L0Result, run_l0
 from vibesecure.l0.types import RAN
+from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
+from vibesecure.l1.inventory import PackageState
+from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
+from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.schema.finding import SEVERITY_RANK
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
@@ -51,12 +56,68 @@ def print_summary(result: L0Result) -> None:
         )
 
 
+_SYSTEM_CAPABILITIES = frozenset(
+    {Capability.CODE_EXEC, Capability.SHELL, Capability.BROWSER_AUTOMATION, Capability.HTTP_SERVER,
+     Capability.DB_CLIENT, Capability.DESERIALIZATION, Capability.SECRETS_ACCESS, Capability.AUTH}
+)  # fmt: skip
+
+
+def _component_lines(l1: L1Result, wanted: frozenset[Capability]) -> list[str]:
+    lines: list[str] = []
+    for c in l1.classified:
+        caps = [x for x in c.capabilities if x.tag in wanted]
+        if not caps:
+            continue
+        tags = ", ".join(f"{x.tag.value}{'?' if x.conflicting or not x.code_backed else ''}" for x in caps)
+        pkg = l1.inventory.package(c.key)
+        uses = f", {pkg.use_count} use(s) in {len(pkg.import_files)} file(s)" if pkg else ""
+        lines.append(f"  {c.key:<34} {tags}  (confidence {c.confidence}{uses})")
+        for note in c.second_opinion_notes[:2]:
+            lines.append(f"      note: {note}")
+    return lines
+
+
+def print_l1(l1: L1Result) -> None:
+    done, needed = l1.mapped
+    inv = l1.inventory
+    print("\nRepo map")
+    print(f"  models: {l1.models.note}")
+    print(f"  {inv.files_analysed} source files analysed; {l1.link.summary()}")
+    hint = "  (set OPENROUTER_API_KEY for the rest)" if l1.models.adapter is None and needed else ""
+    print(f"  packages classified: {done}/{needed} that the code uses{hint}")
+    ai = _component_lines(l1, AI_CAPABILITIES)
+    print("\nAI components found (packages the code uses; ? = the evidence is weaker):")
+    print("\n".join(ai) if ai else "  none found")
+    system = _component_lines(l1, _SYSTEM_CAPABILITIES)
+    if system:
+        print("\nExecution, exposure and data access:")
+        print("\n".join(system))
+    undeclared = [p.display for p in inv.packages if p.undeclared]
+    if undeclared:
+        print(f"\nImported but not declared in any manifest: {', '.join(undeclared)}")
+    unused = [p.display for p in inv.packages if p.state == PackageState.IMPORTED_UNUSED]
+    if unused:
+        print(f"Imported but never used: {', '.join(unused)}")
+    declared_only = [p.display for p in inv.packages if p.state == PackageState.DECLARED_ONLY]
+    if declared_only:
+        print(f"Declared but never imported: {', '.join(declared_only)}")
+    proposals = sorted({f"{x.proposed_tag} ({c.key})" for c in l1.classified for x in c.capabilities if x.proposed_tag})
+    if proposals:
+        print(f"Proposed new capability tags (not yet in the vocabulary): {', '.join(proposals[:12])}")
+    print(f"Model use: {l1.budget.summary()}")
+    for warning in inv.warnings[:5]:
+        print(f"  warning: {warning}")
+
+
 def scan(
     target: Path,
     out_dir: Path,
     cache_dir: Path | None = None,
     fetch: Fetcher = download,
     rules_dir: Path | None = None,
+    models: ModelSetup | None = None,
+    use_model: bool = True,
+    metadata_fetch: Fetch | None = http_fetch,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -72,12 +133,15 @@ def scan(
     cache = ContentHashCache(out_dir / "cache")
     try:
         result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
-        for finding in result.findings:
-            store.upsert_finding(finding)
+        l1 = run_l1(
+            target, list_files(target), store, cache, l0=result,
+            models=models or model_setup(use_model), fetch=metadata_fetch,
+        )  # fmt: skip
     finally:
         store.close()
         cache.close()
     print_summary(result)
+    print_l1(l1)
     if not result.complete:
         return EXIT_INCOMPLETE
     worst = max((SEVERITY_RANK[f.severity] for f in result.project_findings), default=-1)
@@ -90,8 +154,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser = sub.add_parser("scan", help="scan a repository (read-only)")
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
+    scan_parser.add_argument("--no-model", action="store_true", help="never call a model (deterministic mapping only)")
     args = parser.parse_args(argv)
-    return scan(args.path, args.out)
+    return scan(args.path, args.out, use_model=not args.no_model)
 
 
 if __name__ == "__main__":
