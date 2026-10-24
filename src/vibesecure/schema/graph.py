@@ -13,6 +13,7 @@ class NodeType(StrEnum):
     MIDDLEWARE = "Middleware"
     HANDLER = "Handler"
     FUNCTION = "Function"
+    MODULE = "Module"  # a source file; the source end of an `imports` edge
     DATASTORE = "Datastore"
     TABLE = "Table"
     POLICY = "Policy"
