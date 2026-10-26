@@ -1,6 +1,7 @@
 """Storage interface for the repo graph, so the SQLite implementation can be swapped."""
 
 from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager
 from typing import Protocol
 
 from vibesecure.schema.finding import Finding
@@ -8,6 +9,10 @@ from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
 
 
 class GraphStore(Protocol):
+    def batch(self) -> AbstractContextManager[None]:
+        """Group many writes into one transaction (linking writes thousands of rows)."""
+        ...
+
     def upsert_node(self, node: Node) -> None: ...
 
     def upsert_edge(self, edge: Edge) -> None: ...

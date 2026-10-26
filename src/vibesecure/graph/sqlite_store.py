@@ -6,6 +6,7 @@ join and filter without parsing JSON.
 
 import sqlite3
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from vibesecure.schema.finding import Finding
@@ -30,20 +31,36 @@ class SqliteGraphStore:
     def __init__(self, path: Path | str = ":memory:") -> None:
         self._db = sqlite3.connect(str(path))
         self._db.executescript(_SCHEMA)
+        self._batch_depth = 0
+
+    @contextmanager
+    def batch(self) -> Iterator[None]:
+        self._batch_depth += 1
+        try:
+            yield
+        finally:
+            self._batch_depth -= 1
+            if self._batch_depth == 0:
+                self._db.commit()
+
+    def _commit(self) -> None:
+        # Outside a batch every write is committed at once; inside, once at the end.
+        if self._batch_depth == 0:
+            self._db.commit()
 
     def upsert_node(self, node: Node) -> None:
         self._db.execute(
             "INSERT OR REPLACE INTO nodes (id, type, name, data) VALUES (?, ?, ?, ?)",
             (node.id, node.type.value, node.name, node.model_dump_json()),
         )
-        self._db.commit()
+        self._commit()
 
     def upsert_edge(self, edge: Edge) -> None:
         self._db.execute(
             "INSERT OR REPLACE INTO edges (source, target, type, data) VALUES (?, ?, ?, ?)",
             (edge.source, edge.target, edge.type.value, edge.model_dump_json()),
         )
-        self._db.commit()
+        self._commit()
 
     def get_node(self, node_id: str) -> Node | None:
         row = self._db.execute("SELECT data FROM nodes WHERE id = ?", (node_id,)).fetchone()
@@ -75,7 +92,7 @@ class SqliteGraphStore:
             "INSERT OR REPLACE INTO findings (id, check_id, data) VALUES (?, ?, ?)",
             (finding.id, finding.check_id, finding.model_dump_json()),
         )
-        self._db.commit()
+        self._commit()
 
     def get_finding(self, finding_id: str) -> Finding | None:
         row = self._db.execute("SELECT data FROM findings WHERE id = ?", (finding_id,)).fetchone()
@@ -86,7 +103,7 @@ class SqliteGraphStore:
             "INSERT OR IGNORE INTO node_findings (node_id, finding_id) VALUES (?, ?)",
             (node_id, finding_id),
         )
-        self._db.commit()
+        self._commit()
 
     def findings_for_node(self, node_id: str) -> list[str]:
         rows = self._db.execute(

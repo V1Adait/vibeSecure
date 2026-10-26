@@ -13,6 +13,7 @@ class NodeType(StrEnum):
     MIDDLEWARE = "Middleware"
     HANDLER = "Handler"
     FUNCTION = "Function"
+    CLASS = "Class"  # a class definition; constructor calls point at it
     MODULE = "Module"  # a source file; the source end of an `imports` edge
     DATASTORE = "Datastore"
     TABLE = "Table"
