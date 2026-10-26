@@ -1,0 +1,4 @@
+[project]
+name = "agent-callgraph-fixture"
+version = "0.0.0"
+dependencies = ["fastapi", "langchain-core", "qdrant-client", "asyncpg", "pydantic"]
