@@ -18,6 +18,9 @@ from vibesecure.l1.config import ConfigIngest
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.manifests import normalise_pypi
 from vibesecure.l1.mapping import FunctionMap
+from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
+from vibesecure.l1.resolve.structure import Definition
+from vibesecure.l1.usage import UseSite
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
 from vibesecure.schema.finding import Finding
 from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
@@ -38,15 +41,17 @@ class LinkStats:
     modules: int = 0
     packages: int = 0
     functions: int = 0
+    classes: int = 0
     import_edges: int = 0
-    invoke_edges: int = 0
+    invoke_edges: int = 0  # function -> package
+    call_edges: int = 0  # function -> function
     attached_findings: int = 0
     unattached_findings: int = 0
 
     def summary(self) -> str:
         return (
-            f"{self.modules} modules, {self.packages} packages, {self.functions} functions, "
-            f"{self.import_edges} import edges, {self.invoke_edges} usage edges, "
+            f"{self.modules} modules, {self.packages} packages, {self.functions} functions, {self.classes} classes, "
+            f"{self.call_edges} call edges, {self.import_edges} import edges, {self.invoke_edges} package-use edges, "
             f"{self.attached_findings} findings attached"
         )
 
@@ -101,12 +106,55 @@ def _package_attrs(pkg: PackageRecord, cls: ClassifiedPackage | None) -> dict[st
     return attrs
 
 
+def _definition_node(d: Definition) -> Node:
+    span = SyntaxSpan(node_type="class_definition" if d.kind == "class" else "function_definition",
+                      start_byte=d.start_byte, end_byte=d.end_byte)  # fmt: skip
+    attrs: dict[str, Any] = {"qualname": d.qualname}
+    if d.kind == "function":
+        attrs["method"] = d.is_method
+        attrs["params"] = [p.name for p in d.params]
+    if d.decorators:
+        attrs["decorators"] = list(d.decorators)
+    if d.bases:
+        attrs["bases"] = list(d.bases)
+    return Node(
+        id=d.id, type=NodeType.CLASS if d.kind == "class" else NodeType.FUNCTION, name=d.qualname,
+        evidence=Evidence(file=d.file, start_line=d.start_line, end_line=d.end_line, span=span, extraction_method="definition"),
+        confidence=1.0, resolved_by=ResolvedBy.STATIC, attrs=attrs,
+    )  # fmt: skip
+
+
+def _innermost(code_graph: CodeGraph | None, file: str, line: int) -> str | None:
+    """The smallest function or class whose lines contain `line`."""
+    if code_graph is None:
+        return None
+    best: Definition | None = None
+    for d in code_graph.by_file.get(file, ()):
+        if d.kind != "module" and d.start_line <= line <= d.end_line:
+            if best is None or d.end_byte - d.start_byte < best.end_byte - best.start_byte:
+                best = d
+    return best.id if best is not None else None
+
+
 def link(
     store: GraphStore,
     inventory: Inventory,
     classified: list[ClassifiedPackage],
     findings: list[Finding],
     coverage: CoverageReport | None = None,
+    code_graph: CodeGraph | None = None,
+) -> LinkStats:
+    with store.batch():
+        return _link(store, inventory, classified, findings, coverage, code_graph)
+
+
+def _link(
+    store: GraphStore,
+    inventory: Inventory,
+    classified: list[ClassifiedPackage],
+    findings: list[Finding],
+    coverage: CoverageReport | None,
+    code_graph: CodeGraph | None,
 ) -> LinkStats:
     stats = LinkStats()
     by_class = {c.key: c for c in classified}
@@ -130,7 +178,10 @@ def link(
         stats.packages += 1
 
     # One Module node per analysed source file, one `imports` edge per import of a third-party package.
-    files = sorted({r.imp.file for r in inventory.imports} | {u.file for u in inventory.uses})
+    files = sorted(
+        {r.imp.file for r in inventory.imports} | {u.file for u in inventory.uses}
+        | ({d.file for d in code_graph.definitions.values()} if code_graph is not None else set())
+    )  # fmt: skip
     for file in files:
         store.upsert_node(
             Node(
@@ -159,41 +210,71 @@ def link(
         )  # fmt: skip
         stats.import_edges += 1
 
-    # Function nodes: which function uses which package, and how.
+    # Functions and classes the call graph found, with their full extent.
+    made: set[str] = set()
+    if code_graph is not None:
+        for d in code_graph.definitions.values():
+            if d.kind != "module":
+                store.upsert_node(_definition_node(d))
+                made.add(d.id)
+                stats.functions += d.kind == "function"
+                stats.classes += d.kind == "class"
+
+    # Which function uses which package: use sites from the inventory, merged with the call
+    # graph's attributed package calls (the exact symbol called, through types).
     index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
-    grouped: dict[tuple[str, str, str], list[int]] = defaultdict(list)
-    uses = inventory.uses
-    for i, u in enumerate(uses):
+    grouped: dict[tuple[str, str], list[UseSite]] = defaultdict(list)
+    for u in inventory.uses:
         used_key = index.get((u.file, u.binding))
         if used_key and used_key in pkg_ids and u.kind != "annotation":
-            grouped[(u.file, u.symbol, used_key)].append(i)
-    made: set[str] = set()
-    for (file, symbol, key), idxs in sorted(grouped.items()):
-        first = uses[idxs[0]]
-        fid = module_id(file) if symbol == "<module>" else f"{file}::{symbol}"
-        if fid not in made and symbol != "<module>":
+            fid = module_id(u.file) if u.symbol == "<module>" else f"{u.file}::{u.symbol}"
+            grouped[(fid, used_key)].append(u)
+    calls: dict[tuple[str, str], list[ExternalCall]] = defaultdict(list)
+    for x in code_graph.externals if code_graph is not None else ():
+        if x.package in pkg_ids:
+            calls[(x.caller, x.package)].append(x)
+    for fid, key in sorted(set(grouped) | set(calls)):
+        sites, ext = grouped.get((fid, key), []), calls.get((fid, key), [])
+        attrs: dict[str, Any] = {}
+        if sites:
+            attrs["uses"] = len(sites)
+            attrs["kinds"] = {str(k): v for k, v in Counter(u.kind for u in sites).items()}
+            attrs["chains"] = sorted({c for u in sites if (c := u.chain)})[:8]
+        if ext:
+            attrs["calls"] = len(ext)
+            attrs["symbols"] = sorted({x.symbol for x in ext})[:20]
+            attrs["resolved_by"] = sorted({x.method for x in ext})
+            attrs["derived"] = any(x.derived for x in ext)
+            handed = sorted({f for x in ext for f in x.function_args})
+            if handed:
+                attrs["functions_given"] = handed[:20]
+        if ext:
+            first = min(ext, key=lambda x: x.start_byte)
+            ev = _evidence(first.file, first.start_line, first.end_line, first.start_byte, first.end_byte, f"package call ({first.method})")
+            confidence = 0.95 if any(x.method == "types" and not x.derived for x in ext) else 0.9
+        else:
+            u0 = sites[0]
+            ev = _evidence(u0.file, u0.start_line, u0.end_line, u0.start_byte, u0.end_byte, "use site")
+            confidence = 0.9 if u0.via == "instance" else 1.0
+        if fid not in made and not fid.endswith("::<module>"):
             store.upsert_node(
-                Node(
-                    id=fid, type=NodeType.FUNCTION, name=symbol,
-                    evidence=_evidence(file, first.start_line, first.end_line, first.start_byte, first.end_byte, "first use site"),
-                    confidence=1.0, resolved_by=ResolvedBy.STATIC,
-                )
-            )  # fmt: skip
+                Node(id=fid, type=NodeType.FUNCTION, name=fid.split("::", 1)[1], evidence=ev, confidence=1.0,
+                     resolved_by=ResolvedBy.STATIC)  # fmt: skip
+            )
             made.add(fid)
             stats.functions += 1
-        kinds = Counter(uses[i].kind for i in idxs)
-        chains = sorted({c for i in idxs if (c := uses[i].chain)})[:8]
         store.upsert_edge(
-            Edge(
-                source=fid, target=pkg_ids[key], type=EdgeType.INVOKES,
-                evidence=_evidence(file, first.start_line, first.end_line, first.start_byte, first.end_byte, "use site"),
-                confidence=0.9 if first.via == "instance" else 1.0, resolved_by=ResolvedBy.STATIC,
-                attrs={"uses": len(idxs), "kinds": {str(k): v for k, v in kinds.items()}, "chains": list(chains)},
-            )
-        )  # fmt: skip
+            Edge(source=fid, target=pkg_ids[key], type=EdgeType.INVOKES, evidence=ev, confidence=confidence,
+                 resolved_by=ResolvedBy.STATIC, attrs=attrs)  # fmt: skip
+        )
         stats.invoke_edges += 1
 
-    # Attach L0 findings to the node they belong to.
+    # Calls between the repo's own functions.
+    if code_graph is not None:
+        stats.call_edges = _link_calls(store, code_graph)
+
+    # Attach L0 findings to the node they belong to: the package for a dependency finding, the
+    # innermost function or class for code, otherwise the file.
     for finding in findings:
         target: str | None = None
         pkg_name = finding.attrs.get("package")
@@ -202,6 +283,8 @@ def link(
             name = normalise_pypi(pkg_name) if eco.lower() in ("pypi", "python") else pkg_name
             eco_key = "pypi" if eco.lower() in ("pypi", "python") else "npm"
             target = pkg_ids.get(f"{eco_key}:{name}")
+        if target is None:
+            target = _innermost(code_graph, finding.evidence.file, finding.evidence.start_line)
         if target is None and store.get_node(module_id(finding.evidence.file)) is not None:
             target = module_id(finding.evidence.file)
         store.upsert_finding(finding)
@@ -211,6 +294,27 @@ def link(
         store.attach_finding(target, finding.id)
         stats.attached_findings += 1
     return stats
+
+
+def _link_calls(store: GraphStore, code_graph: CodeGraph) -> int:
+    """One `invokes` edge per caller and callee, however many call sites; the strongest site wins."""
+    grouped: dict[tuple[str, str], list[CallEdge]] = defaultdict(list)
+    for e in code_graph.edges:
+        grouped[(e.caller, e.callee)].append(e)
+    for (caller, callee), sites in sorted(grouped.items()):
+        best = max(sites, key=lambda e: (e.confidence, -e.start_byte))
+        attrs: dict[str, Any] = {
+            "call_kinds": sorted({e.kind for e in sites}), "resolved_by": sorted({e.method for e in sites}),
+            "sites": len(sites), "lines": sorted({e.start_line for e in sites})[:10],
+        }  # fmt: skip
+        store.upsert_edge(
+            Edge(
+                source=caller, target=callee, type=EdgeType.INVOKES,
+                evidence=_evidence(best.file, best.start_line, best.end_line, best.start_byte, best.end_byte, f"call graph ({best.method})"),
+                confidence=best.confidence, resolved_by=ResolvedBy.STATIC, attrs=attrs,
+            )
+        )  # fmt: skip
+    return len(grouped)
 
 
 def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -> dict[str, int]:
@@ -347,15 +451,21 @@ def link_endpoints(store: GraphStore, endpoints: list[EndpointDef]) -> int:
     for ep in endpoints:
         ev = _evidence(ep.file, ep.start_line, ep.end_line, ep.start_byte, ep.end_byte, "route registration")
         store.upsert_node(
-            Node(id=ep.node_id, type=NodeType.ENDPOINT, name=f"{ep.method} {ep.path}", evidence=ev, confidence=1.0,
-                 resolved_by=ResolvedBy.STATIC, attrs={"method": ep.method, "path": ep.path, "framework": ep.package})  # fmt: skip
+            Node(id=ep.node_id, type=NodeType.ENDPOINT, name=f"{ep.method} {ep.path}", evidence=ev,
+                 confidence=1.0 if ep.confirmed else 0.85, resolved_by=ResolvedBy.STATIC,
+                 attrs={"method": ep.method, "path": ep.path, "framework": ep.package,
+                        "framework_classified": ep.confirmed})  # fmt: skip
         )
         handler_id = f"{ep.file}::{ep.handler}"
         if ep.handler != "<inline>":
-            if store.get_node(handler_id) is None:
+            existing = store.get_node(handler_id)
+            if existing is None:
                 store.upsert_node(
                     Node(id=handler_id, type=NodeType.HANDLER, name=ep.handler, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC)
                 )
+            elif existing.type == NodeType.FUNCTION:
+                # the call graph's function node: same node, now known to serve a route
+                store.upsert_node(existing.model_copy(update={"type": NodeType.HANDLER}))
             store.upsert_edge(
                 Edge(source=ep.node_id, target=handler_id, type=EdgeType.INVOKES, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC)
             )

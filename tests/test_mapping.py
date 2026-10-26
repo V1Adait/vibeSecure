@@ -56,7 +56,7 @@ def run(tmp_path: Path, decide: Any, files: dict[str, str] | None = None, budget
     root = make_repo(tmp_path / "repo", files or FILES)
     store = SqliteGraphStore()
     adapter = Scripted(decide)
-    result = run_l1(root, list_files(root), store, None, models=ModelSetup(adapter, None, "m", "n", "t"), budget=budget or Budget(), fetch=None)
+    result = run_l1(root, list_files(root), store, None, models=ModelSetup(adapter, None, "m", "n", "t"), budget=budget or Budget(), fetch=None, work_dir=tmp_path / "work")
     return result, store, adapter
 
 
@@ -139,7 +139,7 @@ def test_the_function_limit_is_reported_not_silent(tmp_path: Path) -> None:
     root = make_repo(tmp_path / "repo", FILES)
     store = SqliteGraphStore()
     models = ModelSetup(Scripted(decide_with([])), None, "m", "n", "t")
-    result = run_l1(root, list_files(root), store, None, models=models, budget=Budget(), fetch=None)
+    result = run_l1(root, list_files(root), store, None, models=models, budget=Budget(), fetch=None, work_dir=tmp_path / "work")
     from vibesecure.l1.classify import ClassifyContext
 
     ctx = ClassifyContext(root=root, adapter=models.adapter, budget=Budget(), model="m")
@@ -149,7 +149,7 @@ def test_the_function_limit_is_reported_not_silent(tmp_path: Path) -> None:
 
 def test_nothing_is_mapped_without_a_model(tmp_path: Path) -> None:
     root = make_repo(tmp_path / "repo", FILES)
-    result = run_l1(root, list_files(root), SqliteGraphStore(), None, models=ModelSetup(None, None, "m", "n", "t"), fetch=None)
+    result = run_l1(root, list_files(root), SqliteGraphStore(), None, models=ModelSetup(None, None, "m", "n", "t"), fetch=None, work_dir=tmp_path / "work")
     assert result.maps == [] and result.mapped_nodes == 0
 
 

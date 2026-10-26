@@ -33,7 +33,7 @@ def build(tmp_path: Path, files: dict[str, str], findings: list[Finding] | None 
 
     coverage = build_coverage(file_list, [ToolRun(tool="opengrep", status=ToolStatus.OK, scanned_files=["app.py"])])
     l0 = L0Result(findings=findings or [], runs=[], coverage=coverage)
-    run_l1(root, file_list, store, None, l0=l0, models=models, budget=Budget(), fetch=None)
+    run_l1(root, file_list, store, None, l0=l0, models=models, budget=Budget(), fetch=None, work_dir=tmp_path / "work")
     return store
 
 
@@ -82,14 +82,14 @@ def test_the_graph_survives_a_rerun_without_duplicates(tmp_path: Path) -> None:
     store = build(tmp_path, BASE)
     first = (len(list(store.nodes())), len(list(store.edges())))
     root = tmp_path / "repo"
-    run_l1(root, list_files(root), store, None, models=ModelSetup(Scripted(both_views_agree), None, "m", "n", "t"), fetch=None)
+    run_l1(root, list_files(root), store, None, models=ModelSetup(Scripted(both_views_agree), None, "m", "n", "t"), fetch=None, work_dir=tmp_path / "work")
     assert (len(list(store.nodes())), len(list(store.edges()))) == first
 
 
 def test_without_a_model_the_map_is_built_and_says_what_it_could_not_classify(tmp_path: Path) -> None:
     root = make_repo(tmp_path / "repo", BASE)
     store = SqliteGraphStore()
-    result = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None)
+    result = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None, work_dir=tmp_path / "work")
     pkg = store.get_node(package_id("pypi", "anthropic"))
     assert pkg is not None and pkg.attrs["classification"] == "unclassified" and pkg.attrs["state"] == "used"
     assert result.mapped == (0, 1) and result.ai_components() == []

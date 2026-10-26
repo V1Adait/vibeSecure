@@ -4,6 +4,10 @@ A route is a call on an object made by a package classified as an HTTP server, w
 named after an HTTP verb and the first argument is the path: `@router.get("/health")` (FastAPI,
 Flask style) or `app.post('/x', handler)` (Express style). The verbs are protocol constants, not a
 list of frameworks; which packages count as HTTP servers comes from classification.
+
+Without a model nothing is classified. A package then still makes routes when the code itself
+shows registration, not a request: the verb call decorates a function, or is handed a handler.
+`client.get("/users")` on an HTTP client does neither. Such routes are marked unconfirmed.
 """
 
 from collections.abc import Iterable
@@ -30,6 +34,7 @@ class EndpointDef(Frozen):
     end_line: int
     start_byte: int
     end_byte: int
+    confirmed: bool = True  # the package is classified as an HTTP server (not only shaped like one)
 
     @property
     def node_id(self) -> str:
@@ -85,21 +90,35 @@ def _handler(pf: ParsedFile, call: Node) -> str:
     return "<inline>"
 
 
+_FUNCTION_VALUES = ("identifier", "arrow_function", "function_expression", "function", "member_expression")
+
+
+def _registers(pf: ParsedFile, call: Node) -> bool:
+    """The verb call registers a route: in Python it decorates a definition (`client.post("/x",
+    payload)` is a request); in JavaScript it is given a handler function after the path."""
+    if pf.language == "python":
+        return call.parent is not None and call.parent.type == "decorator"
+    arguments = call.child_by_field_name("arguments")
+    return arguments is not None and any(a.type in _FUNCTION_VALUES for a in arguments.named_children[1:])
+
+
 def find_endpoints(
     sources: dict[str, bytes], inventory: Inventory, classified: Iterable[ClassifiedPackage]
 ) -> list[EndpointDef]:
+    classified = list(classified)
     servers = {
         c.key
         for c in classified
         if any(x.tag == Capability.HTTP_SERVER for x in c.capabilities)
     }
+    unclassified = {c.key for c in classified if c.status == "unclassified"}
     index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
     parsed: dict[str, ParsedFile | None] = {}
     found: dict[tuple[str, str, str], EndpointDef] = {}
     candidates: list[tuple[UseSite, str]] = []
     for use in inventory.uses:
         key = index.get((use.file, use.binding))
-        if key in servers and use.chain and use.kind in ("call", "decorator"):
+        if key is not None and (key in servers or key in unclassified) and use.chain and use.kind in ("call", "decorator"):
             if use.chain.rsplit(".", 1)[-1].lower() in HTTP_VERBS:
                 candidates.append((use, key))
     for use, key in sorted(candidates, key=lambda c: (c[0].file, c[0].start_byte)):
@@ -118,13 +137,16 @@ def find_endpoints(
         if path is None or not path.startswith("/") and path != "":
             continue
         verb = (use.chain or "").rsplit(".", 1)[-1].lower()
+        confirmed = key in servers
+        if not confirmed and not _registers(pf, call):
+            continue
         methods = [verb.upper()] if verb not in ("route", "all") else (_flask_methods(pf, call) or ["ANY"])
         handler = _handler(pf, call)
         for method in methods:
             endpoint = EndpointDef(
                 file=use.file, method=method, path=path, handler=handler, package=key,
                 start_line=call.start_point[0] + 1, end_line=call.end_point[0] + 1,
-                start_byte=call.start_byte, end_byte=call.end_byte,
+                start_byte=call.start_byte, end_byte=call.end_byte, confirmed=confirmed,
             )  # fmt: skip
             found.setdefault((endpoint.file, endpoint.method, endpoint.path), endpoint)
     return sorted(found.values(), key=lambda e: (e.file, e.start_byte))

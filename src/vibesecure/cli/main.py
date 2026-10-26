@@ -85,6 +85,20 @@ def print_l1(l1: L1Result) -> None:
     print(f"  {inv.files_analysed} source files analysed; {l1.link.summary()}")
     hint = "  (set OPENROUTER_API_KEY for the rest)" if l1.models.adapter is None and needed else ""
     print(f"  packages classified: {done}/{needed} that the code uses{hint}")
+    cg = l1.code_graph
+    if cg is not None and cg.stats.python_files:
+        st = cg.stats
+        print(f"  call graph: {st.summary()}")
+        print(f"    edges by how they were found: {', '.join(f'{v} {k}' for k, v in st.edges_by_kind.most_common())}")
+        if st.excluded:
+            first = next(iter(st.excluded.items()))
+            print(f"    {len(st.excluded)} file(s) mapped by names only (e.g. {first[0]}: {first[1]})")
+        for failure in st.failures[:1]:
+            print(f"    type analysis failed, names only: {failure}")
+    if l1.endpoints:
+        unconfirmed = sum(1 for e in l1.endpoints if not e.confirmed)
+        note = f" ({unconfirmed} by shape only: the framework is not classified)" if unconfirmed else ""
+        print(f"  routes: {len(l1.endpoints)}{note}")
     ai = _component_lines(l1, AI_CAPABILITIES)
     print("\nAI components found (packages the code uses; ? = the evidence is weaker):")
     print("\n".join(ai) if ai else "  none found")
@@ -135,7 +149,7 @@ def scan(
         result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
         l1 = run_l1(
             target, list_files(target), store, cache, l0=result,
-            models=models or model_setup(use_model), fetch=metadata_fetch,
+            models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
         )  # fmt: skip
     finally:
         store.close()
