@@ -5,14 +5,22 @@ from pathlib import Path
 
 import pytest
 
+import re
+from typing import Any
+
+from tests.test_classify import Scripted
 from tests.test_harness import judge
 from tests.test_harness import scan as scan_py
-from tests.test_harness_js import FIXTURE, scan
+from tests.test_harness_js import FIXTURE, decide, scan
+from tests.test_labels import _SYMBOL, labeller
 from pydantic import JsonValue
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
+from vibesecure.l0.coverage import list_files
 from vibesecure.l1.harness.flows import config
-from vibesecure.l1.pipeline import L1Result
+from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.model.adapter import ModelRequest
+from vibesecure.model.budget import Budget
 from vibesecure.schema.graph import EdgeType, NodeType
 
 INSERT = "lib/notes.ts::saveNote#db_write:from.insert"
@@ -63,7 +71,7 @@ def test_a_model_chosen_tool_argument_reaches_the_write(ts: tuple[L1Result, Sqli
 def test_reads_are_not_sinks_and_nothing_else_is_invented(ts: tuple[L1Result, SqliteGraphStore]) -> None:
     _, store = ts
     assert not any("listNotes" in target for _, target in flows(store))  # `userId` from the body goes to a read
-    assert len(flows(store)) == 3
+    assert len(flows(store)) == 4  # three direct flows and the stored one
     assert not any(source == "app/actions.ts::addNote#source:formData" and "streamText" in target for source, target in flows(store))
 
 
@@ -86,7 +94,7 @@ def test_model_output_written_to_the_database_is_a_flow(py: tuple[L1Result, Sqli
 def test_the_summary_counts_flows_by_kind(ts: tuple[L1Result, SqliteGraphStore]) -> None:
     l1, _ = ts
     c = l1.harness.counts
-    assert c["sources"] == 3 and c["flows"] == 3 and c["flows_request"] == 2 and c["flows_tool_input"] == 1
+    assert c["sources"] == 4 and c["flows"] == 4 and c["flows_request"] == 2 and c["flows_tool_input"] == 1 and c["flows_stored_data"] == 1
 
 
 def test_ids_do_not_change_when_lines_are_added_above(tmp_path: Path) -> None:
@@ -105,3 +113,110 @@ def test_the_configuration_skips_response_parameters() -> None:
     cfg = config()
     assert {"res", "response", "reply", "next"} <= set(cfg["handler_params_skipped"])
     assert "db_write" in cfg["sink_operations"] and "db_read" not in cfg["sink_operations"]
+
+
+# ------------------------------------------------------------------------- stored data, callbacks, gaps
+
+
+def test_stored_data_written_from_a_request_and_read_into_a_prompt(ts: tuple[L1Result, SqliteGraphStore]) -> None:
+    _, store = ts
+    source = store.get_node("lib/notes.ts::listNotes#db_read:from.select#source")
+    assert source is not None and source.attrs["kind"] == "stored_data" and source.attrs["store"] == "notes"
+    assert source.attrs["trust"] == "attacker" and source.attrs["written_by"] == [INSERT] and source.confidence == 0.6
+    assert flows(store)[(source.id, STREAM)]["kind"] == "stored_data"  # the second-order injection path
+    writer = {(e.source, e.target): e.attrs for e in store.edges(EdgeType.PASSES_UNTRUSTED_TO) if e.attrs.get("role") == "stored"}
+    assert writer[(INSERT, source.id)]["store"] == "notes"
+    assert store.get_node("app/notes/page.tsx::NotesPage#db_read:from.select#source") is None  # a read that reaches no sink is not kept
+
+
+WORKER = """import { Worker } from "bullmq";
+import { db } from "./db";
+
+async function handle(job: { data: string }) {
+  await db.from("jobs").insert({ payload: job.data });
+}
+new Worker("q", handle);
+
+export async function orphan(text: string) {
+  await db.from("misc").insert({ text });
+}
+
+export async function copy() {
+  const rows = await db.from("shared").select("*");
+  await db.from("archive").insert({ rows });
+}
+"""
+
+
+def queue_answers(request: ModelRequest) -> dict[str, Any]:
+    answer = decide()(request)
+    if request.kind == "label-symbols":
+        for label, (_, symbol) in zip(answer["labels"], _SYMBOL.findall(request.code_slice), strict=False):
+            if symbol.endswith("Worker"):
+                label["operation"] = "queue"
+    elif re.search(r"package: bullmq", request.code_slice):
+        answer["capabilities"] = [{**c, "tag": "message_queue"} for c in labeller(request)["capabilities"]]
+    return answer
+
+
+DB = """import { createClient } from "@supabase/supabase-js";
+export const db = createClient("http://x", "k");
+"""
+UI = """"use client";
+import { db } from "./db";
+export function Add() {
+  db.from("shared").insert({ note: "hi" });
+  return null;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def worker(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGraphStore]:
+    root = tmp_path_factory.mktemp("repo")
+    (root / "package.json").write_text('{"dependencies": {"bullmq": "5.0.0", "@supabase/supabase-js": "2.45.0", "react": "19.0.0"}}', encoding="utf-8")
+    (root / "db.ts").write_text(DB, encoding="utf-8")
+    (root / "worker.ts").write_text(WORKER, encoding="utf-8")
+    (root / "ui.tsx").write_text(UI, encoding="utf-8")
+    store = SqliteGraphStore()
+    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(Scripted(queue_answers), None, "test/model", "none", "t"),
+                budget=Budget(), fetch=None, work_dir=tmp_path_factory.mktemp("w"))  # fmt: skip
+    return l1, store
+
+
+def test_a_function_handed_to_a_queue_consumer_takes_message_input(worker: tuple[L1Result, SqliteGraphStore]) -> None:
+    _, store = worker
+    source = store.get_node("worker.ts::handle#source:job")
+    assert source is not None and source.attrs["kind"] == "queue_message" and source.attrs["trust"] == "external"
+    assert [t for s, t in flows(store) if s == source.id] == ["worker.ts::handle#db_write:from.insert"]
+
+
+def test_an_uncalled_function_that_is_no_known_entry_is_a_gap(worker: tuple[L1Result, SqliteGraphStore]) -> None:
+    l1, store = worker
+    assert any(g.startswith("untrusted flow: worker.ts::orphan") and "no known entry point" in g for g in l1.harness.gaps)
+    assert store.get_node("worker.ts::orphan#source:text") is None  # not guessed to be a source
+    assert not any("handle" in g for g in l1.harness.gaps)  # the registered consumer is not a gap
+
+
+def test_a_browser_side_write_is_attacker_triggered_and_taints_the_store(worker: tuple[L1Result, SqliteGraphStore]) -> None:
+    _, store = worker
+    browser = [n for n in store.nodes(NodeType.SOURCE) if n.attrs["kind"] == "browser_client"]
+    assert len(browser) == 1 and browser[0].attrs["trust"] == "attacker" and browser[0].id.startswith("ui.tsx::Add#db_write")
+    stored = store.get_node("worker.ts::copy#db_read:from.select#source")
+    assert stored is not None and stored.attrs["store"] == "shared" and stored.attrs["trust"] == "attacker"
+    assert any(s == stored.id and "archive" not in t and t.startswith("worker.ts::copy#db_write") for s, t in flows(store))
+
+
+def test_a_trace_cut_by_a_limit_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import vibesecure.l1.harness.content as content
+
+    monkeypatch.setattr(content, "MAX_VISITS", 2)
+    l1, _, _ = scan(FIXTURE, tmp_path)
+    assert any("traced only part of the way" in g for g in l1.harness.gaps)
+
+
+def test_python_history_written_from_model_output_is_stored_data_in_the_next_prompt(py: tuple[L1Result, SqliteGraphStore]) -> None:
+    _, store = py
+    source = store.get_node("app/history.py::load_history#db_read:Connection.fetch#source")
+    assert source is not None and source.attrs["kind"] == "stored_data" and source.attrs["store"] == "messages" and source.attrs["trust"] == "model"
+    assert flows(store)[(source.id, "app/agent/loop.py::run_agent#llm_call:BaseChatModel.astream")]["kind"] == "stored_data"

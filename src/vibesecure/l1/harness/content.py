@@ -54,6 +54,7 @@ class ContentTracer:
     # the prompt as a tool result (the indirect-injection path), whatever the tool did inside.
     stops: dict[str, str] = field(default_factory=dict)  # function id -> origin kind ("tool_result")
     _memo: dict[tuple[str, int, int, str], frozenset[Origin]] = field(default_factory=dict)
+    last_cuts: int = 0  # branches the latest trace() had to cut (a cycle, depth or visit limit): its result is partial
 
     def __post_init__(self) -> None:
         assert self.graph.flow is not None
@@ -66,7 +67,10 @@ class ContentTracer:
         node = self._node(file, start, end)
         if node is None:
             return frozenset()
-        return frozenset(self._trace(file, scope, node, 0, set(), _Budget(root=scope)))
+        budget = _Budget(root=scope)
+        found = frozenset(self._trace(file, scope, node, 0, set(), budget))
+        self.last_cuts = budget.cuts
+        return found
 
     # ------------------------------------------------------------------ core
 

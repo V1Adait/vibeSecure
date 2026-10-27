@@ -143,7 +143,7 @@ def run_l1(
     operations = build_operations(code_graph, labels, package_ids)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
-    ))  # fmt: skip
+    ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")))  # fmt: skip
     config = ingest(root, unvendored)
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)

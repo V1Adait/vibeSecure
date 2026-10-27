@@ -12,5 +12,11 @@ source_operations:
   llm_call: {kind: model_output, trust: model}
   agent_run: {kind: model_output, trust: model}
 
+# A function handed to a call with one of these labels, and called by nothing else, is an entry point
+# (a queue consumer, a webhook): its parameters are sources.
+callback_operations:
+  queue: {kind: queue_message, trust: external}
+  route: {kind: request, trust: attacker}
+
 # Labelled operations where untrusted data does damage: the data arguments are traced back.
 sink_operations: [db_write, vector_write, file_write, shell, code_exec, deserialize, http_request, queue, llm_call, agent_run, mcp_client]

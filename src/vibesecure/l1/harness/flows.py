@@ -4,13 +4,25 @@ A source is data an attacker, a model or the outside world controls:
 - request input: the parameters of a route handler (minus the response and `next`, and anything the
   framework injects as a dependency); trust `attacker`, narrowed by the route's guards in L2
 - tool input: the parameters of a tool function, chosen by the model; trust `model`
+- callback input: the parameters of a function handed to a call labelled as consuming messages or
+  registering a route (a queue consumer, a webhook), when nothing in the repo calls it
 - model output, web content, retrieved documents, MCP responses, file contents: the results of
   labelled calls; trust `model` or `external`
+- stored data: a read of a store (table, collection, file) that the code also writes with data from
+  one of the sources above. It inherits the worst trust of its writers; the match is by store name,
+  so confidence is lower
+- browser client writes: a database write made from code that runs in the browser, which anyone can
+  trigger, restricted only by the database's own rules
 
 A sink is a labelled operation that does damage with data it is given (a database or file write,
 a shell or code run, an outbound request, a model call, ...). For each sink the arguments that
 carry data are traced backwards with the content tracer; each source reached gets an edge to the
-sink. Nothing here models validation or sanitising: the path is recorded and the L2 check judges it.
+sink. Stored data is found by rounds: sources reach writes, writes taint stores, reads of tainted
+stores are new sources, until nothing new appears.
+
+What cannot be placed is listed, not skipped: parameters of uncalled functions that reach a sink
+but are no known entry point, traces cut by a limit, and tainted writes whose store has no name.
+Nothing here models validation or sanitising: the path is recorded and the L2 check judges it.
 """
 
 from dataclasses import dataclass, field
@@ -18,17 +30,23 @@ from importlib import resources
 from typing import Any
 
 import yaml
+from pydantic import JsonValue
 
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.harness.content import ContentTracer, Origin
 from vibesecure.l1.harness.guards import _function_node, _handed, _identifiers
+from vibesecure.l1.harness.prompts import _store_names
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import CallSite
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
 from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
 
-OWASP = {"request": ["ASI01"], "tool_input": ["ASI02"], "model_output": ["ASI01", "ASI02"]}
+OWASP = {"tool_input": ["ASI02"], "model_output": ["ASI01", "ASI02"], "stored_data": ["ASI01", "ASI06"]}
 PROMPT_KEYS = ("system", "messages", "prompt", "input", "contents", "content", "query", "text")
+TRUST_RANK = {"attacker": 3, "external": 2, "model": 1}
+STORE_WRITES = frozenset({"db_write", "vector_write", "file_write"})
+MAX_ROUNDS = 3
+STORED_CONFIDENCE = 0.6  # matched by store name only
 
 
 @dataclass
@@ -38,6 +56,7 @@ class FlowResult:
     sources: int = 0
     flows: int = 0
     by_kind: dict[str, int] = field(default_factory=dict)  # source kind -> flows
+    gaps: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -46,6 +65,15 @@ class Sink:
     operation: str
     call: ExternalCall
     data_arguments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Callback:
+    """A function handed to a call that makes it an entry point (a queue consumer, a webhook)."""
+
+    registered_by: str  # the registering call's node id
+    kind: str
+    trust: str
 
 
 def config() -> dict[str, Any]:
@@ -103,9 +131,12 @@ def _dependency_params(cg: CodeGraph, handler: str) -> set[str]:
 def build_flows(
     cg: CodeGraph,
     sinks: list[Sink],
+    reads: list[Sink],  # labelled reads of stores (database, vector store), for stored data
     op_nodes: dict[tuple[str, int], str],  # (file, call end byte) -> operation node id
     endpoints: list[EndpointDef],
     tool_functions: dict[str, str],  # tool function id -> tool node id
+    callbacks: dict[str, Callback],  # function id -> how it is registered as an entry point
+    browser_files: frozenset[str],
     tracer: ContentTracer,
 ) -> FlowResult:
     cfg = config()
@@ -119,8 +150,10 @@ def build_flows(
     res = FlowResult()
     made: dict[str, Node] = {}
     seen_edges: set[tuple[str, str]] = set()
+    stored: dict[str, str] = {}  # read node id -> source node id
+    unknown_entries: dict[str, set[str]] = {}  # uncalled function -> sinks its parameters reach
 
-    def source_for(o: Origin) -> tuple[str, str, str, str | None] | None:
+    def kind_of(o: Origin) -> tuple[str, str, str, str | None] | None:
         """(node id, kind, trust, producer node id) for an origin that is a source, else None."""
         if o.kind == "parameter":
             func, _, name = o.detail.rpartition(":")
@@ -130,24 +163,81 @@ def build_flows(
                 return f"{func}#source:{name}", "request", "attacker", func
             if func in tool_functions:
                 return f"{func}#source:{name}", "tool_input", "model", tool_functions[func]
+            if func in callbacks:
+                cb = callbacks[func]
+                return f"{func}#source:{name}", cb.kind, cb.trust, cb.registered_by
             return None
         if o.kind == "operation":
-            spec = source_ops.get(o.detail.split("|")[0])
             node_id = op_nodes.get((o.file, o.end_byte))
-            if spec is not None and node_id is not None:
+            if node_id is None:
+                return None
+            if node_id in stored:
+                sid = stored[node_id]
+                return sid, "stored_data", str(made[sid].attrs["trust"]), None
+            spec = source_ops.get(o.detail.split("|")[0])
+            if spec is not None:
                 return f"{node_id}#source", spec["kind"], spec["trust"], node_id
         return None
 
-    for sink in sorted(sinks, key=lambda s: s.node_id):
-        ev = Evidence(
-            file=sink.call.file, start_line=sink.call.start_line, end_line=max(sink.call.start_line, sink.call.end_line),
-            span=SyntaxSpan(node_type="call", start_byte=sink.call.start_byte, end_byte=sink.call.end_byte),
+    def evidence(o: Origin) -> Evidence:
+        return Evidence(
+            file=o.file, start_line=o.start_line, end_line=o.start_line,
+            span=SyntaxSpan(node_type="parameter" if o.kind == "parameter" else "call", start_byte=o.start_byte, end_byte=o.end_byte),
+            extraction_method="untrusted-input source",
+        )  # fmt: skip
+
+    def call_evidence(sink: Sink) -> Evidence:
+        c = sink.call
+        return Evidence(
+            file=c.file, start_line=c.start_line, end_line=max(c.start_line, c.end_line),
+            span=SyntaxSpan(node_type="call", start_byte=c.start_byte, end_byte=c.end_byte),
             extraction_method="untrusted data traced to a labelled call",
         )  # fmt: skip
+
+    def connect(sid: str, kind: str, trust: str, sink: Sink) -> None:
+        if (sid, sink.node_id) in seen_edges:
+            return
+        seen_edges.add((sid, sink.node_id))
+        res.edges.append(Edge(source=sid, target=sink.node_id, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=call_evidence(sink), confidence=0.8,
+                              resolved_by=ResolvedBy.STATIC, attrs={"sink_operation": sink.operation, "kind": kind, "trust": trust}))  # fmt: skip
+        res.flows += 1
+        res.by_kind[kind] = res.by_kind.get(kind, 0) + 1
+
+    # Browser-side database writes: anyone can trigger them; only the database's own rules limit them.
+    browser_writes: set[str] = set()
+    for sink in sinks:
+        if sink.operation == "db_write" and sink.call.file in browser_files:
+            sid = f"{sink.node_id}#source:browser"
+            made[sid] = Node(id=sid, type=NodeType.SOURCE, name=f"browser write {sink.node_id.rsplit('#', 1)[-1]}", evidence=call_evidence(sink),
+                             confidence=0.8, resolved_by=ResolvedBy.STATIC,
+                             attrs={"kind": "browser_client", "trust": "attacker", "owasp_asi": ["ASI01"], "side": "browser"})  # fmt: skip
+            res.sources += 1
+            browser_writes.add(sink.node_id)
+            connect(sid, "browser_client", "attacker", sink)
+
+    # Trace every sink once; what was found is classified again as stored data is discovered.
+    traced: dict[str, list[Origin]] = {}
+    for sink in sorted(sinks, key=lambda s: s.node_id):
+        origins: dict[tuple[str, int, int, str, str], Origin] = {}
+        cut = False
         for start, end in _sink_spans(cg, sink):
-            for o in sorted(tracer.trace(sink.call.file, sink.call.caller, start, end), key=lambda o: (o.file, o.start_byte, o.detail)):
-                found = source_for(o)
+            for o in tracer.trace(sink.call.file, sink.call.caller, start, end):
+                origins[(o.file, o.start_byte, o.end_byte, o.kind, o.detail)] = o
+            cut = cut or tracer.last_cuts > 0
+        traced[sink.node_id] = sorted(origins.values(), key=lambda o: (o.file, o.start_byte, o.detail))
+        if cut:
+            res.gaps.append(f"{sink.node_id}: data flowing into it was traced only part of the way (a limit or a cycle)")
+
+    for _ in range(MAX_ROUNDS):
+        tainted: dict[tuple[str, str], tuple[set[str], set[str]]] = {}  # store -> (writer sinks, trusts)
+        for sink in sorted(sinks, key=lambda s: s.node_id):
+            reached: set[str] = {"attacker"} if sink.node_id in browser_writes else set()  # trusts of the sources reaching this sink
+            for o in traced[sink.node_id]:
+                found = kind_of(o)
                 if found is None:
+                    func, _, name = o.detail.rpartition(":")
+                    if o.kind == "parameter" and func in cg.definitions and name not in skipped and func not in handlers and func not in tool_functions:
+                        unknown_entries.setdefault(func, set()).add(sink.node_id)
                     continue
                 sid, kind, trust, producer = found
                 if producer == sink.node_id:
@@ -155,29 +245,64 @@ def build_flows(
                 if sid not in made:
                     parameter = o.detail.rpartition(":")[2]
                     label = sid.rsplit("#source", 1)[0].rsplit("::", 1)[-1]
-                    name = f"{label} {parameter}" if kind in ("request", "tool_input") else label
-                    oev = Evidence(
-                        file=o.file, start_line=o.start_line, end_line=o.start_line,
-                        span=SyntaxSpan(node_type="parameter" if o.kind == "parameter" else "call", start_byte=o.start_byte, end_byte=o.end_byte),
-                        extraction_method="untrusted-input source",
-                    )  # fmt: skip
                     attrs: dict[str, Any] = {"kind": kind, "trust": trust, "owasp_asi": OWASP.get(kind, ["ASI01"])}
-                    if kind in ("request", "tool_input"):
+                    if o.kind == "parameter":
                         attrs["parameter"] = parameter
                     if kind == "request":
                         attrs["route"] = handlers[o.detail.rpartition(":")[0]].node_id
-                    made[sid] = Node(id=sid, type=NodeType.SOURCE, name=name, evidence=oev, confidence=0.85, resolved_by=ResolvedBy.STATIC, attrs=attrs)
+                    made[sid] = Node(id=sid, type=NodeType.SOURCE, name=f"{label} {parameter}" if o.kind == "parameter" else label, evidence=evidence(o),
+                                     confidence=0.85, resolved_by=ResolvedBy.STATIC, attrs=attrs)  # fmt: skip
                     res.sources += 1
                     if producer is not None:
-                        role = "input" if kind in ("request", "tool_input") else "output"
-                        res.edges.append(Edge(source=producer, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=oev, confidence=0.85,
-                                              resolved_by=ResolvedBy.STATIC, attrs={"role": role}))  # fmt: skip
-                if (sid, sink.node_id) in seen_edges:
-                    continue
-                seen_edges.add((sid, sink.node_id))
-                res.edges.append(Edge(source=sid, target=sink.node_id, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=ev, confidence=0.8,
-                                      resolved_by=ResolvedBy.STATIC, attrs={"sink_operation": sink.operation, "kind": kind, "trust": trust}))  # fmt: skip
-                res.flows += 1
-                res.by_kind[kind] = res.by_kind.get(kind, 0) + 1
-    res.nodes = list(made.values())
+                        res.edges.append(Edge(source=producer, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=evidence(o), confidence=0.85,
+                                              resolved_by=ResolvedBy.STATIC, attrs={"role": "input" if o.kind == "parameter" else "output"}))  # fmt: skip
+                connect(sid, kind, trust, sink)
+                reached.add(trust)
+            if reached and sink.operation in STORE_WRITES:
+                names = _store_names(tracer, cg, sink.call, sink.operation)
+                if not names:
+                    gap = f"{sink.node_id}: untrusted data is written to a store whose name could not be determined; reads of it cannot be linked"
+                    if gap not in res.gaps:
+                        res.gaps.append(gap)
+                for name in names:
+                    writers, trusts = tainted.setdefault((sink.call.package or "", name), (set(), set()))
+                    writers.add(sink.node_id)
+                    trusts |= reached
+        # Reads of a tainted store are sources in the next round.
+        grew = False
+        for read in sorted(reads, key=lambda s: s.node_id):
+            if read.node_id in stored:
+                continue
+            keys = [(read.call.package or "", n) for n in sorted(_store_names(tracer, cg, read.call, read.operation))]
+            hits = [k for k in keys if k in tainted]
+            if not hits:
+                continue
+            writers = {w for k in hits for w in tainted[k][0]}
+            trust = max((t for k in hits for t in tainted[k][1]), key=lambda t: TRUST_RANK.get(t, 0))
+            sid, store = f"{read.node_id}#source", hits[0][1]
+            ev = call_evidence(read)
+            stored_attrs: dict[str, JsonValue] = {"kind": "stored_data", "trust": trust, "owasp_asi": list(OWASP["stored_data"]), "store": store, "written_by": list(sorted(writers)[:20])}
+            made[sid] = Node(id=sid, type=NodeType.SOURCE, name=f"stored data {store}", evidence=ev, confidence=STORED_CONFIDENCE,
+                             resolved_by=ResolvedBy.STATIC,
+                             attrs=stored_attrs)
+            res.sources += 1
+            stored[read.node_id] = sid
+            res.edges.append(Edge(source=read.node_id, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=ev, confidence=STORED_CONFIDENCE,
+                                  resolved_by=ResolvedBy.STATIC, attrs={"role": "output"}))  # fmt: skip
+            for w in sorted(writers):
+                res.edges.append(Edge(source=w, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=ev, confidence=STORED_CONFIDENCE,
+                                      resolved_by=ResolvedBy.STATIC, attrs={"role": "stored", "store": store}))  # fmt: skip
+            grew = True
+        if not grew:
+            break
+
+    for func, reached_sinks in sorted(unknown_entries.items()):
+        d = cg.definitions[func]
+        res.gaps.append(f"{func} ({d.file}:{d.start_line}): its parameters reach {len(reached_sinks)} risky call(s) but nothing in the repo calls it and it is no known entry point")
+    # A stored-data source that reaches no sink is noise (a page that only displays the rows): drop it.
+    used = {e.source for e in res.edges if "sink_operation" in e.attrs}
+    dropped = {sid for sid, n in made.items() if n.attrs.get("kind") == "stored_data" and sid not in used}
+    res.edges = [e for e in res.edges if e.target not in dropped and e.source not in dropped]
+    res.sources -= len(dropped)
+    res.nodes = [n for sid, n in made.items() if sid not in dropped]
     return res

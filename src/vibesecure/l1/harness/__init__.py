@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.harness.agents import AgentContext, build_agents
 from vibesecure.l1.harness.content import ContentTracer
-from vibesecure.l1.harness.flows import Sink, build_flows
+from vibesecure.l1.harness.flows import Callback, Sink, build_flows
 from vibesecure.l1.harness.flows import config as flow_config
 from vibesecure.l1.harness.guards import build_guards
 from vibesecure.l1.harness.prompts import build_prompts
@@ -45,6 +45,7 @@ def build_harness(
     operations: OperationGraph,
     endpoints: list[EndpointDef],
     ctx: AgentContext,
+    browser_files: frozenset[str] = frozenset(),
 ) -> HarnessResult:
     res = HarnessResult()
     if cg is None or cg.flow is None:
@@ -96,9 +97,24 @@ def build_harness(
         wanted = n.attrs.get("data_arguments")
         if call is not None and n.attrs.get("operation") in sink_ops:
             sinks.append(Sink(n.id, str(n.attrs["operation"]), call, tuple(str(a) for a in wanted) if isinstance(wanted, list) else ()))
+    reads: list[Sink] = []
+    for n in operations.nodes:
+        span = n.evidence.span
+        call = by_span.get((n.evidence.file, span.start_byte, span.end_byte)) if span is not None and span.start_byte is not None and span.end_byte is not None else None
+        if call is not None and n.attrs.get("operation") in ("db_read", "vector_query"):
+            reads.append(Sink(n.id, str(n.attrs["operation"]), call, ()))
     tool_fns = {str(n.attrs["function"]): n.id for n in [*agents.nodes, *operations.nodes] if n.type.value == "Tool" and "function" in n.attrs}
+    callback_ops = flow_config().get("callback_operations", {})
+    callbacks: dict[str, Callback] = {}
+    for x in cg.externals:
+        lab = labels.get(x)
+        registered = op_by_end.get((x.file, x.end_byte))
+        if lab is not None and lab.operation in callback_ops and registered is not None:
+            for fn in x.function_args:
+                callbacks.setdefault(fn, Callback(registered, callback_ops[lab.operation]["kind"], callback_ops[lab.operation]["trust"]))
     # No tool stops here: tracing a sink's data into a tool's code must reach the tool's own parameters.
-    flows = build_flows(cg, sinks, op_by_end, endpoints, tool_fns, ContentTracer(cg, tracing))
+    flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, callbacks, browser_files, ContentTracer(cg, tracing))
+    res.gaps += [f"untrusted flow: {g}" for g in flows.gaps]
     res.nodes += flows.nodes
     res.edges += flows.edges
     res.counts.update({"sources": flows.sources, "flows": flows.flows, **{f"flows_{k}": v for k, v in flows.by_kind.items()}})
