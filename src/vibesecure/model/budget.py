@@ -68,6 +68,7 @@ class Budget:
         self.output_tokens = 0
         self.cost_usd = 0.0
         self.calls = 0
+        self.by_kind: dict[str, tuple[int, float]] = {}  # kind of call -> (calls, cost in USD)
         self.skipped: list[str] = []
         self._held = Reservation(input_tokens=0, output_tokens=0, cost_usd=0.0)
         self._priced_units = 0.0  # input + 4 x output tokens of calls that reported a cost
@@ -107,7 +108,7 @@ class Budget:
                                      cost_usd=h.cost_usd + cost)  # fmt: skip
             return r
 
-    def settle(self, reservation: Reservation, usage: Usage | None) -> None:
+    def settle(self, reservation: Reservation, usage: Usage | None, kind: str = "") -> None:
         """Release the hold and, when the call happened, record what it really used."""
         with self._lock:
             h = self._held
@@ -115,7 +116,7 @@ class Budget:
                                      output_tokens=h.output_tokens - reservation.output_tokens,
                                      cost_usd=h.cost_usd - reservation.cost_usd)  # fmt: skip
             if usage is not None:
-                self._record(usage)
+                self._record(usage, kind)
 
     def allows(self, estimated_input: int, estimated_output: int) -> bool:
         """Would a call of this size fit now (not counting it as held)."""
@@ -129,8 +130,11 @@ class Budget:
         with self._lock:
             self._record(usage)
 
-    def _record(self, usage: Usage) -> None:
+    def _record(self, usage: Usage, kind: str = "") -> None:
         self.calls += 1
+        if kind:
+            calls, cost = self.by_kind.get(kind, (0, 0.0))
+            self.by_kind[kind] = (calls + 1, cost + (usage.cost_usd or 0.0))
         self.input_tokens += usage.input_tokens
         self.output_tokens += usage.output_tokens
         self.cost_usd += usage.cost_usd or 0.0

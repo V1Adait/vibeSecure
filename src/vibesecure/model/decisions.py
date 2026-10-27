@@ -111,7 +111,7 @@ def run_decisions(
     except (ModelUnavailable, ModelCallFailed):
         budget.settle(hold, None)
         return None
-    budget.settle(hold, response.usage)
+    budget.settle(hold, response.usage, "decisions")
     if cache is not None:
         cache.put(key, "decisions-response", "1", response.model_dump_json())
     return dict(response.probabilities)

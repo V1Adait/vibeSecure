@@ -95,7 +95,7 @@ def run_structured[T: BaseModel](
         except ModelCallFailed as exc:
             budget.settle(hold, None)
             return Structured(None, f"call_failed: {exc}")
-        budget.settle(hold, response.usage)
+        budget.settle(hold, response.usage, kind)
         try:
             value = output.model_validate_json(response.raw_json)
             if cache is not None:  # only answers that passed validation are worth reusing

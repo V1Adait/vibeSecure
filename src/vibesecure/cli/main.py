@@ -142,7 +142,10 @@ def print_l1(l1: L1Result) -> None:
     if l1.ledger.gaps:
         e = l1.harness.entries
         entries = f"; uncalled functions: {len(e.found)} proven entry point(s), {e.rejected} claim(s) rejected" if e.asked else ""
+        print(f"  {l1.residue.placement()}")
         print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}{entries}")
+        if l1.budget.by_kind:
+            print("  model use by step: " + ", ".join(f"{k} {n} call(s) ${c:.4f}" for k, (n, c) in sorted(l1.budget.by_kind.items())))
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides

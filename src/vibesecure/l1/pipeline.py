@@ -26,7 +26,7 @@ from vibesecure.l1.link import (
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
-from vibesecure.l1.residue import ResidueResult, resolve_gaps
+from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
 from vibesecure.l1.sides import SideResult, build_sides
@@ -146,10 +146,12 @@ def run_l1(
     residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact), endpoints)
     unvendored = [f for f in files if classify(f)[0] != "vendored"]
     sides = build_sides(root, unvendored, code_graph, inventory, endpoints)
-    labels = label_symbols(code_graph, inventory, classified, LabelContext(
+    label_ctx = LabelContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
         decisions=models.decisions, decisions_model=models.decisions_model,
-    ))  # fmt: skip
+    )  # fmt: skip
+    labels = label_symbols(code_graph, inventory, classified, label_ctx)
+    label_gaps(residue, code_graph, labels, label_ctx, endpoints)
     operations = build_operations(code_graph, labels, package_ids)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,

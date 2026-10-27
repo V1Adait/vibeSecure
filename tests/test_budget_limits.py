@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from pydantic import BaseModel
 
 from vibesecure.l1.inventory import looks_generated
@@ -111,3 +113,13 @@ def test_with_no_one_to_ask_the_soft_cap_is_where_it_stops() -> None:
 def test_the_hard_cap_cannot_be_raised() -> None:
     assert Budget(hard_cap_usd=50.0, max_cost_usd=10.0).hard_cap_usd == 2.00
     assert Budget(max_cost_usd=10.0).soft_cap_usd == 2.00
+
+
+def test_model_use_is_counted_per_step() -> None:
+    budget = Budget()
+    adapter = Slow()
+    run_structured(adapter, budget, kind="resolve-dispatch", model="m", prefix="p", content="x" * 300, output=Out, max_output_tokens=50)
+    run_structured(adapter, budget, kind="resolve-dispatch", model="m", prefix="p", content="y" * 300, output=Out, max_output_tokens=50)
+    run_structured(adapter, budget, kind="label-callsites", model="m", prefix="p", content="z" * 300, output=Out, max_output_tokens=50)
+    assert budget.by_kind["resolve-dispatch"][0] == 2 and budget.by_kind["label-callsites"][0] == 1
+    assert abs(budget.by_kind["resolve-dispatch"][1] - 0.20) < 1e-9 and sum(c for _, c in budget.by_kind.values()) == pytest.approx(budget.cost_usd)
