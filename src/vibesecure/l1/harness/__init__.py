@@ -10,7 +10,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from vibesecure.l1.endpoints import EndpointDef
-from vibesecure.l1.gaps import AGENT_UNJUDGED, PROMPT_UNTRACED, Gap
+from vibesecure.l1.gaps import AGENT_UNJUDGED, PROMPT_UNTRACED, UNKNOWN_ENTRY, Gap
+from vibesecure.l1.resolvers.entries import EntryResult, resolve_entries
 from vibesecure.l1.harness.agents import AgentContext, build_agents
 from vibesecure.l1.harness.content import ContentTracer
 from vibesecure.l1.harness.flows import Callback, Sink, build_flows
@@ -37,6 +38,7 @@ class StoreAccess:
 @dataclass
 class HarnessResult:
     store_access: list[StoreAccess] = field(default_factory=list)
+    entries: EntryResult = field(default_factory=EntryResult)
     nodes: list[Node] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     counts: Counter[str] = field(default_factory=Counter)
@@ -59,6 +61,7 @@ def build_harness(
     endpoints: list[EndpointDef],
     ctx: AgentContext,
     browser_files: frozenset[str] = frozenset(),
+    config_files: list[str] | None = None,
 ) -> HarnessResult:
     res = HarnessResult()
     if cg is None or cg.flow is None:
@@ -128,6 +131,14 @@ def build_harness(
     # No tool stops here: tracing a sink's data into a tool's code must reach the tool's own parameters.
     flow_tracer = ContentTracer(cg, tracing)
     flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, callbacks, browser_files, flow_tracer)
+    # Uncalled functions that reach a risky call: a model may prove that outside data arrives through one.
+    unknown = [g for g in flows.gaps if g.kind == UNKNOWN_ENTRY]
+    if unknown:
+        proven = resolve_entries(cg, unknown, ctx, config_files or [])
+        res.entries = proven
+        if proven.found:
+            extra = {f: Callback(f, e.source_kind, e.trust, model=True, confidence=e.confidence) for f, e in proven.found.items()}
+            flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, {**callbacks, **extra}, browser_files, flow_tracer)
     for access in [*sinks, *reads]:
         if access.operation in ("db_read", "db_write", "vector_query", "vector_write"):
             names = tuple(sorted(_store_names(flow_tracer, cg, access.call, access.operation)))

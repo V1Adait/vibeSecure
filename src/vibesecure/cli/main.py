@@ -140,7 +140,9 @@ def print_l1(l1: L1Result) -> None:
               + (f"; {weak} run as root, privileged, on the host network or with a secret baked in" if weak else "")
               + (f"; {len(cfg.iac_files)} infrastructure-as-code file(s) listed only (scanned by Trivy, not read)" if cfg.iac_files else ""))  # fmt: skip
     if l1.ledger.gaps:
-        print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}")
+        e = l1.harness.entries
+        entries = f"; uncalled functions: {len(e.found)} proven entry point(s), {e.rejected} claim(s) rejected" if e.asked else ""
+        print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}{entries}")
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides

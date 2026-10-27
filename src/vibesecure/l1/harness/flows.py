@@ -72,9 +72,11 @@ class Sink:
 class Callback:
     """A function handed to a call that makes it an entry point (a queue consumer, a webhook)."""
 
-    registered_by: str  # the registering call's node id
+    registered_by: str  # the registering call's node id (for a model-proven entry: the function itself)
     kind: str
     trust: str
+    model: bool = False  # proven by the model from a quote in the repo, not by a labelled call
+    confidence: float = 0.85
 
 
 def config() -> dict[str, Any]:
@@ -249,10 +251,12 @@ def build_flows(
                     attrs: dict[str, Any] = {"kind": kind, "trust": trust, "owasp_asi": OWASP.get(kind, ["ASI01"])}
                     if o.kind == "parameter":
                         attrs["parameter"] = parameter
-                    if kind == "request":
+                    if kind == "request" and o.detail.rpartition(":")[0] in handlers:  # a request entry proven by a model has no route
                         attrs["route"] = handlers[o.detail.rpartition(":")[0]].node_id
+                    cb = callbacks.get(o.detail.rpartition(":")[0]) if o.kind == "parameter" else None
+                    by_model = cb is not None and cb.model
                     made[sid] = Node(id=sid, type=NodeType.SOURCE, name=f"{label} {parameter}" if o.kind == "parameter" else label, evidence=evidence(o),
-                                     confidence=0.85, resolved_by=ResolvedBy.STATIC, attrs=attrs)  # fmt: skip
+                                     confidence=cb.confidence if cb is not None else 0.85, resolved_by=ResolvedBy.MODEL if by_model else ResolvedBy.STATIC, attrs=attrs)  # fmt: skip
                     res.sources += 1
                     if producer is not None:
                         res.edges.append(Edge(source=producer, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=evidence(o), confidence=0.85,

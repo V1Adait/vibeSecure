@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from pathlib import PurePosixPath
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from vibesecure.l1.link import (
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.residue import ResidueResult, resolve_gaps
+from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
 from vibesecure.l1.sides import SideResult, build_sides
 from vibesecure.l1.slices import RedactMap, redaction_map
@@ -151,7 +153,8 @@ def run_l1(
     operations = build_operations(code_graph, labels, package_ids)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
-    ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")))  # fmt: skip
+    ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
+        config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"])  # fmt: skip
     config = ingest(root, unvendored)
     schema = read_schema(root, unvendored, pglast)
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
