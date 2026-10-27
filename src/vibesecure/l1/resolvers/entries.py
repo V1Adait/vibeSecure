@@ -18,7 +18,7 @@ from vibesecure.l1.gaps import Gap
 from vibesecure.l1.harness.agents import AgentContext
 from vibesecure.l1.resolve.callgraph import CodeGraph
 from vibesecure.l1.slices import build_slice
-from vibesecure.l1.untrusted import fence, normalise_for_match
+from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
@@ -124,7 +124,7 @@ def resolve_entries(cg: CodeGraph, unknown: list[Gap], ctx: AgentContext, config
             mentions = _mentions(cg, ctx.root, d.name, d.file, d.start_line, config_files)
             mention_text = "\n".join(f"  {f}:{n} | {t}" for f, n, t in mentions) or "  (no other mention of this name)"
             parts.append(f"{eid} | {d.qualname} in {d.file}\nheader:\n{header.numbered}\nbody:\n{body.numbered}\nother mentions:\n{mention_text}")
-            shown[eid] = header.text + "\n" + "\n".join(t for _, _, t in mentions)  # the only text that can count as evidence
+            shown[eid] = code_without_comments(header.text + "\n" + "\n".join(t for _, _, t in mentions))  # the only text that can count as evidence
             funcs[eid] = gap.subject
         if not parts:
             continue

@@ -20,7 +20,7 @@ from vibesecure.l1.labels import DEFINITIONS, LabelContext, LabelResult, Operati
 from vibesecure.l1.operations import MIN_LABEL_CONFIDENCE
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall, Unresolved
 from vibesecure.l1.slices import build_slice
-from vibesecure.l1.untrusted import fence, normalise_for_match
+from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
@@ -119,7 +119,7 @@ def label_unexplained_calls(cg: CodeGraph, labels: LabelResult, ctx: LabelContex
                 sl = build_slice(ctx.root, file, u.site.start_line, u.site.end_line, ctx.redact, context=5)
                 if sl is None:
                     continue
-                shown[f"D{i}"] = sl.text + "\n" + imports
+                shown[f"D{i}"] = code_without_comments(sl.text) + "\n" + imports
                 parts.append(f"D{i} | {file}:{u.site.start_line} | calls {u.site.callee.text[:80]}\n{sl.numbered}")
             if not shown:
                 continue

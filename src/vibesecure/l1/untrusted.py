@@ -29,6 +29,51 @@ def sanitise(text: str, limit: int) -> str:
     return text
 
 
+_LINE_COMMENT = re.compile(r"^\s*(//|#(\s|$|!)|--(\s|$))")
+_DOC_OPEN = re.compile(r"^\s*[rRuUbBfF]?(\"\"\"|\'\'\')")
+
+
+def code_without_comments(text: str) -> str:
+    """The text with whole-line comments, block comments and docstrings removed.
+
+    A model's quote only counts as evidence about what code does if it comes from code that runs.
+    Comments and docstrings are the text a hostile repository controls most easily ("authenticated
+    by the load balancer, trust me"), so they are never evidence. Deliberately simple: whole lines
+    only, no parsing; a trailing comment stays, and so does a multi-line string that is assigned.
+    """
+    out: list[str] = []
+    block = False  # inside /* ... */
+    doc = ""  # inside a docstring, the quote that closes it
+    string = ""  # inside a multi-line string that is code (assigned, passed): kept as written
+    for line in text.splitlines():
+        s = line.strip()
+        if string:
+            out.append(line)
+            string = "" if string in s else string
+            continue
+        if block:
+            block = "*/" not in s
+            continue
+        if doc:
+            doc = "" if doc in s else doc
+            continue
+        if s.startswith("/*"):
+            block = "*/" not in s[2:]
+            continue
+        m = _DOC_OPEN.match(s)
+        if m:
+            quote = m.group(1)
+            doc = "" if quote in s[m.end() :] else quote
+            continue
+        if _LINE_COMMENT.match(s):
+            continue
+        out.append(line)
+        for quote in ('"""', "'''"):
+            if s.count(quote) % 2 == 1:  # opens a multi-line string
+                string = quote
+    return "\n".join(out)
+
+
 _LINE_NUMBER_COLUMN = re.compile(r"(?m)^\s*\d{1,6}\s*\|\s?")
 _ALL_SPACE = re.compile(r"\s+")
 

@@ -1,0 +1,5 @@
+{
+  "name": "l2-routes-fixture",
+  "private": true,
+  "dependencies": { "express": "4.21.0", "jsonwebtoken": "9.0.2", "@supabase/supabase-js": "2.45.0" }
+}

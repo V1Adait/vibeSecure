@@ -18,7 +18,7 @@ from vibesecure.l1.harness.agents import AgentContext
 from vibesecure.l1.resolve.callgraph import CallEdge, CodeGraph, Unresolved
 from vibesecure.l1.resolve.structure import Definition
 from vibesecure.l1.slices import build_slice
-from vibesecure.l1.untrusted import fence, normalise_for_match
+from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
@@ -142,7 +142,7 @@ def resolve_dispatch(cg: CodeGraph, ctx: AgentContext, reachable: set[str] | Non
                 sid = f"D{i}"
                 cands = pool.candidates(file, u.site.caller)
                 text = [f"{sid} | {file}:{u.site.start_line} | calls {u.site.callee.text[:80]}\n{sl.numbered}"]
-                shown[sid], allowed[sid] = sl.text, {}
+                shown[sid], allowed[sid] = code_without_comments(sl.text), {}
                 for d in cands:
                     n += 1
                     cid = f"C{n}"

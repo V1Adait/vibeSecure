@@ -16,7 +16,8 @@ from vibesecure.l0.types import RAN
 from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
-from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
+from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
+from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
@@ -193,6 +194,26 @@ def print_l1(l1: L1Result) -> None:
         print(f"  warning: {warning}")
 
 
+def exit_code(l0_complete: bool, l0_findings: int, l2: L2Result) -> int:
+    """Findings win; otherwise a scan where any scanner or check did not run is never reported clean."""
+    if l2.findings or l0_findings:
+        return EXIT_FINDINGS
+    return EXIT_INCOMPLETE if (not l0_complete or l2.not_run) else EXIT_CLEAN
+
+
+def print_l2(l2: L2Result) -> None:
+    print(f"\nL2 checks (paths through the repo map): {l2.summary()}")
+    for f in sorted(l2.findings, key=lambda f: (-SEVERITY_RANK[f.severity], -f.confidence, f.id))[:25]:
+        flags = f"confidence {f.confidence:.2f}" + (", needs verification" if f.needs_verification else "") + f", fix: {f.fix_type.value}"
+        print(f"  [{f.severity.value:<8}] {f.evidence.file}:{f.evidence.start_line}  {f.message}  ({flags})")
+    if len(l2.findings) > 25:
+        print(f"  ... and {len(l2.findings) - 25} more")
+    for r in l2.not_run:
+        print(f"  not run: {r.check_id}: {r.not_run}")
+    for finding, quote in l2.suppressed[:5]:
+        print(f"  suppressed: {finding.message[:100]} (the code shown prevents it: {quote[:80]})")
+
+
 def soft_cap_approval(preapproved: bool) -> Approval:
     """Asks at a terminal; anywhere else (CI, scripts) only an approval given up front counts."""
 
@@ -250,16 +271,20 @@ def scan(
             pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
             progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True),
         )  # fmt: skip
+        started = perf_counter()
+        l2 = run_l2(
+            store, target, adapter=l1.models.adapter, budget=l1.budget, model=l1.models.model, cache=cache, redact=redactions(result),
+            model_ran=l1.models.adapter is not None and bool(l1.labels.labels),
+        )  # fmt: skip
+        print(f"  [L2 checks: {perf_counter() - started:.0f}s]", file=sys.stderr, flush=True)
     finally:
         store.close()
         cache.close()
     print_summary(result)
     print_l1(l1)
+    print_l2(l2)
     print(f"  L0 scanners took {l0_seconds:.0f}s")
-    if not result.complete:
-        return EXIT_INCOMPLETE
-    worst = max((SEVERITY_RANK[f.severity] for f in result.project_findings), default=-1)
-    return EXIT_FINDINGS if worst >= 0 else EXIT_CLEAN
+    return exit_code(result.complete, len(result.project_findings), l2)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

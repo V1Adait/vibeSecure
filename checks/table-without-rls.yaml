@@ -1,0 +1,70 @@
+id: table-without-rls
+title: Table used from the browser has no row-level security, or a policy that lets everyone in
+lane: app
+severity: high
+fix_type: generated
+needs_verification: true   # the live database may differ from the migrations in the repo
+owasp: ["A01:2021 Broken Access Control", "API1:2023 Broken Object Level Authorization"]
+judge_question: >
+  Does this policy limit the rows a caller can read or change to rows that belong to that caller, or
+  is public access to them clearly intended (for example published content)?
+fix_template: >
+  Enable row-level security on {subject} and add a policy that limits each command to the rows the
+  signed-in user owns (for example using (auth.uid() = user_id)); do not rely on the browser code.
+query_language: sql
+query: |
+  WITH access AS (   -- tables that code running in the browser reads or writes
+    SELECT e.target AS tbl,
+           max(CASE WHEN e.type = 'reads_from' THEN 1 ELSE 0 END) AS reads,
+           max(CASE WHEN e.type = 'writes_to' THEN 1 ELSE 0 END) AS writes
+    FROM edges e JOIN nodes o ON o.id = e.source
+    WHERE e.type IN ('reads_from', 'writes_to') AND e.target LIKE 'table:%'
+      AND json_extract(o.data, '$.attrs.side') IN ('browser', 'both')
+    GROUP BY e.target
+  ),
+  exposed AS (   -- ... that the public key can reach (not revoked from the API roles)
+    SELECT t.id, t.name, t.data, a.reads, a.writes,
+           CASE WHEN a.reads = 1 AND a.writes = 1 THEN 'reads and writes it' WHEN a.writes = 1 THEN 'writes to it' ELSE 'reads it' END AS how
+    FROM nodes t JOIN access a ON a.tbl = t.id
+    WHERE t.type = 'Table' AND json_array_length(json_extract(t.data, '$.attrs.api_roles')) > 0
+  )
+  -- 1. no row-level security at all
+  SELECT x.id, '',
+         x.name || ' has row-level security switched off, and code running in the browser ' || x.how || ' with the public key, so anyone can do the same',
+         CASE WHEN x.writes = 1 THEN 'critical' ELSE 'high' END, 0.9, 0
+  FROM exposed x
+  WHERE json_extract(x.data, '$.attrs.kind') = 'table' AND json_extract(x.data, '$.attrs.rls_enabled') = 0
+  UNION ALL
+  -- 2. a policy that is always true for the roles the public key uses
+  SELECT x.id, p.id,
+         'policy "' || p.name || '" on ' || x.name || ' (' || json_extract(p.data, '$.attrs.command') || ') is always true, and the browser ' || x.how,
+         'high', 0.9, 0
+  FROM exposed x
+  JOIN edges g ON g.source = x.id AND g.type = 'guarded_by'
+  JOIN nodes p ON p.id = g.target AND p.type = 'Policy'
+  WHERE json_extract(p.data, '$.attrs.always_true') = 1
+    AND EXISTS (SELECT 1 FROM json_each(p.data, '$.attrs.roles') WHERE value IN ('public', 'anon', 'authenticated'))
+    AND ((x.reads = 1 AND json_extract(p.data, '$.attrs.command') IN ('all', 'select'))
+      OR (x.writes = 1 AND json_extract(p.data, '$.attrs.command') IN ('all', 'insert', 'update', 'delete')))
+  UNION ALL
+  -- 3. a view that runs with its owner's rights, so it ignores the row-level security of its tables
+  SELECT x.id, '',
+         'view ' || x.name || ' runs with its owner''s rights (no security_invoker), so row-level security on its tables does not apply, and the browser ' || x.how,
+         'high', 0.85, 0
+  FROM exposed x
+  WHERE json_extract(x.data, '$.attrs.kind') = 'view' AND json_extract(x.data, '$.attrs.security_invoker') = 0
+  UNION ALL
+  -- 4. a policy that does not mention the caller at all: a model reads it
+  SELECT x.id, p.id,
+         'policy "' || p.name || '" on ' || x.name || ' (' || json_extract(p.data, '$.attrs.command') || ') does not refer to the signed-in user, and the browser ' || x.how,
+         'medium', 0.5, 1
+  FROM exposed x
+  JOIN edges g ON g.source = x.id AND g.type = 'guarded_by'
+  JOIN nodes p ON p.id = g.target AND p.type = 'Policy'
+  WHERE json_extract(p.data, '$.attrs.always_true') = 0 AND json_extract(p.data, '$.attrs.using') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM json_each(p.data, '$.attrs.roles') WHERE value IN ('public', 'anon', 'authenticated'))
+    AND NOT EXISTS (SELECT 1 FROM json_each(p.data, '$.attrs.using.functions')
+                    WHERE lower(value) LIKE 'auth.%' OR lower(value) LIKE '%uid%' OR lower(value) LIKE '%jwt%'
+                       OR lower(value) LIKE 'current_user%' OR lower(value) LIKE '%role%')
+    AND ((x.reads = 1 AND json_extract(p.data, '$.attrs.command') IN ('all', 'select'))
+      OR (x.writes = 1 AND json_extract(p.data, '$.attrs.command') IN ('all', 'insert', 'update', 'delete')));

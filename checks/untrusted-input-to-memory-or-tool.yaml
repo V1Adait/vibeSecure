@@ -1,0 +1,46 @@
+id: untrusted-input-to-memory-or-tool
+title: Untrusted input reaches an agent's memory or an over-permissioned tool
+lane: ai
+severity: high
+fix_type: guidance
+needs_verification: true   # whether a model can be steered into it is shown by running the app
+owasp: ["ASI06 Memory and Context Poisoning", "ASI02 Tool Misuse and Exploitation"]
+judge_question: >
+  Is the data that reaches this call limited so that it cannot carry instructions or reach files,
+  hosts or commands the tool should not touch (an allow-list, a fixed directory, a fixed host, an
+  approval step)?
+fix_template: >
+  Treat what reaches {subject} as untrusted: validate it against an allow-list, keep the tool's
+  reach to the minimum it needs (fixed directory, fixed host, no shell), and require a person's
+  approval before a dangerous action. For memory, store it separately from instructions and label
+  its source.
+query_language: sql
+query: |
+  WITH flows AS (   -- a source of untrusted data, and the labelled call it reaches
+    SELECT src.id AS source, json_extract(src.data, '$.attrs.kind') AS kind, json_extract(src.data, '$.attrs.trust') AS trust,
+           f.target AS sink, json_extract(f.data, '$.attrs.sink_operation') AS op
+    FROM nodes src JOIN edges f ON f.source = src.id AND f.type = 'passes_untrusted_to'
+    WHERE src.type = 'Source' AND json_extract(f.data, '$.attrs.sink_operation') IS NOT NULL
+  )
+  -- 1. untrusted input written to a store that is read back into a prompt (memory poisoning)
+  SELECT fl.sink, fl.source || ',' || m.target,
+         fl.kind || ' input (' || fl.trust || ') is written to the memory store "' || mem.name || '", which is read back into a prompt',
+         CASE WHEN fl.trust = 'attacker' THEN 'high' ELSE 'medium' END,
+         CASE WHEN fl.kind = 'tool_input' THEN 0.6 ELSE 0.75 END, 0
+  FROM flows fl
+  JOIN edges m ON m.source = fl.sink AND m.type = 'persists_to'
+  JOIN nodes mem ON mem.id = m.target AND mem.type = 'Memory'
+  WHERE fl.op IN ('db_write', 'vector_write', 'file_write') AND fl.kind <> 'model_output'
+  UNION ALL
+  -- 2. a tool that passes arguments the model chose to a dangerous operation, with no approval step
+  SELECT tool.id, fl.source || ',' || fl.sink,
+         'tool ' || tool.name || ' passes arguments chosen by the model to a ' || fl.op || ' call, and nothing asks a person to approve it',
+         CASE WHEN fl.op IN ('shell', 'code_exec', 'deserialize') THEN 'critical' ELSE 'high' END,
+         CASE WHEN fl.op IN ('shell', 'code_exec', 'deserialize') THEN 0.85 ELSE 0.5 END,
+         CASE WHEN fl.op IN ('shell', 'code_exec', 'deserialize') THEN 0 ELSE 1 END
+  FROM flows fl
+  JOIN edges prod ON prod.target = fl.source AND prod.type = 'passes_untrusted_to' AND json_extract(prod.data, '$.attrs.role') = 'input'
+  JOIN nodes tool ON tool.id = prod.source AND tool.type = 'Tool'
+  WHERE fl.kind = 'tool_input' AND fl.op IN ('shell', 'code_exec', 'deserialize', 'file_write', 'http_request', 'mcp_client')
+    AND NOT EXISTS (SELECT 1 FROM edges g WHERE g.source = tool.id AND g.type = 'guarded_by')
+    AND NOT EXISTS (SELECT 1 FROM edges a WHERE a.target = tool.id AND a.type = 'approves');

@@ -94,7 +94,7 @@ class L1Result:
         ]  # fmt: skip
 
 
-def _redactions(l0: L0Result | None) -> RedactMap:
+def redactions(l0: L0Result | None) -> RedactMap:
     if l0 is None:
         return {}
     return redaction_map(
@@ -137,7 +137,7 @@ def run_l1(
     clock.mark("inventory")
     ctx = ClassifyContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, fetch=fetch,
-        redact=_redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model,
+        redact=redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model,
     )  # fmt: skip
     # The call graph first: calls it attributes to packages through types are real uses that the
     # syntax pass cannot see, and classification needs them as evidence.
