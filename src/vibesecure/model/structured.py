@@ -17,6 +17,9 @@ from vibesecure.model.adapter import (
 )
 from vibesecure.model.budget import Budget, estimate_tokens
 
+# One request this large means something is wrong (a minified file in a slice): never send it.
+MAX_REQUEST_TOKENS = 60_000
+
 
 @dataclass
 class Structured[T: BaseModel]:
@@ -72,9 +75,12 @@ def run_structured[T: BaseModel](
             return Structured(output.model_validate_json(ModelResponse.model_validate_json(hit).raw_json))
         except ValidationError:
             pass  # a stale or damaged entry: ask again
+    if needed > MAX_REQUEST_TOKENS:
+        return Structured(None, f"too_large: about {needed:,} tokens")
     last_error = ""
     for attempt in range(2):  # the first try, and one retry on invalid output
-        if not budget.allows(needed, max_output_tokens):
+        hold = budget.reserve(needed, max_output_tokens)
+        if hold is None:
             budget.skip(describe or kind)
             return Structured(None, "budget")
         if attempt == 1:
@@ -84,10 +90,12 @@ def run_structured[T: BaseModel](
         try:
             response = adapter.complete(request)
         except ModelUnavailable:
+            budget.settle(hold, None)
             return Structured(None, "unavailable")
         except ModelCallFailed as exc:
+            budget.settle(hold, None)
             return Structured(None, f"call_failed: {exc}")
-        budget.record(response.usage)
+        budget.settle(hold, response.usage)
         try:
             value = output.model_validate_json(response.raw_json)
             if cache is not None:  # only answers that passed validation are worth reusing

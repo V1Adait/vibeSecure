@@ -102,14 +102,16 @@ def run_decisions(
         except ValueError:
             pass
     needed = estimate_tokens(request.state) + sum(estimate_tokens(q.instructions) for q in request.questions.values())
-    if not budget.allows(needed, 1):
+    hold = budget.reserve(needed, 1)
+    if hold is None:
         budget.skip(describe or "decisions call")
         return None
     try:
         response = adapter.decide(request)
     except (ModelUnavailable, ModelCallFailed):
+        budget.settle(hold, None)
         return None
-    budget.record(response.usage)
+    budget.settle(hold, response.usage)
     if cache is not None:
         cache.put(key, "decisions-response", "1", response.model_dump_json())
     return dict(response.probabilities)
