@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -123,7 +124,22 @@ def print_l1(l1: L1Result) -> None:
             print(f"    {len(guarded)} route(s) with middleware before them, {len(l1.entry.guards)} middleware link(s)")
     for gap in l1.entry.gaps[:3]:
         print(f"    gap: {gap}")
-    ai = _component_lines(l1, AI_CAPABILITIES)
+    sides = l1.sides
+    if sides.files or sides.unknown:
+        print(f"  where TS/JS code runs: {sides.summary()}")
+        if sides.browser_entries:
+            more = f" (+{len(sides.browser_entries) - 3} more)" if len(sides.browser_entries) > 3 else ""
+            print(f"    browser entry files: {', '.join(sides.browser_entries[:3])}{more}")
+        if sides.browser_calls:
+            by_pkg = Counter(c.package.split(":", 1)[-1] for c in sides.browser_calls)
+            print(f"    library calls from browser code: {', '.join(f'{k} ({v})' for k, v in by_pkg.most_common(6))}")
+        exposed = [v for v in l1.config.env_vars if sides.env_attrs(v)["exposed_to_browser"]]
+        if exposed:
+            names = ", ".join(f"{v.name}{' (secret-like)' if v.secret_like else ''}" for v in exposed[:6])
+            print(f"    env vars in the browser bundle: {names}")
+        for note in sides.notes:
+            print(f"    note: {note}")
+    ai =_component_lines(l1, AI_CAPABILITIES)
     print("\nAI components found (packages the code uses; ? = the evidence is weaker):")
     print("\n".join(ai) if ai else "  none found")
     system = _component_lines(l1, _SYSTEM_CAPABILITIES)

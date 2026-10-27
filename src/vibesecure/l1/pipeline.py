@@ -17,10 +17,13 @@ from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
-from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, package_id
+from vibesecure.l1.link import (
+    LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_sides, package_id,
+)  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
+from vibesecure.l1.sides import SideResult, build_sides
 from vibesecure.l1.slices import RedactMap, redaction_map
 from vibesecure.model.adapter import KEY_ENV_VAR, ModelAdapter, ModelUnavailable, OpenRouterAdapter
 from vibesecure.model.budget import Budget
@@ -65,6 +68,7 @@ class L1Result:
     operations: OperationGraph = field(default_factory=OperationGraph)
     harness: HarnessResult = field(default_factory=HarnessResult)
     entry: EntryResult = field(default_factory=EntryResult)
+    sides: SideResult = field(default_factory=SideResult)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -128,6 +132,8 @@ def run_l1(
     entry = build_entrypoints(code_graph, find_endpoints(_server_sources(root, inventory), inventory, classified),
                               inventory, classified, package_ids)  # fmt: skip
     endpoints = entry.endpoints
+    unvendored = [f for f in files if classify(f)[0] != "vendored"]
+    sides = build_sides(root, unvendored, code_graph, inventory, endpoints)
     labels = label_symbols(code_graph, inventory, classified, LabelContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
         decisions=models.decisions, decisions_model=models.decisions_model,
@@ -136,7 +142,7 @@ def run_l1(
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
     ))  # fmt: skip
-    config = ingest(root, [f for f in files if classify(f)[0] != "vendored"])
+    config = ingest(root, unvendored)
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
@@ -144,8 +150,9 @@ def run_l1(
         link_operations(store, operations)
         link_harness(store, harness)
         counts = link_config(store, config)
+        link_sides(store, sides, config)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides,
     )  # fmt: skip

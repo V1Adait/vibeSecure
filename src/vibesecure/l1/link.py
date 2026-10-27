@@ -22,6 +22,7 @@ from vibesecure.l1.operations import OperationGraph
 if TYPE_CHECKING:
     from vibesecure.l1.entrypoints import EntryResult
     from vibesecure.l1.harness import HarnessResult
+    from vibesecure.l1.sides import SideResult
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import Definition
 from vibesecure.l1.usage import UseSite
@@ -328,7 +329,7 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "mapping_summary",
+    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_sides", "mapping_summary",
     "module_id", "package_id",
 ]
 
@@ -340,6 +341,33 @@ def link_entrypoints(store: GraphStore, entry: "EntryResult") -> int:
     for edge in entry.guards:
         store.upsert_edge(edge)
     return len(entry.guards)
+
+
+# Nodes that stand for code: they take the side of the file they are in. Packages, credentials and
+# config nodes are not code in a file.
+_CODE_NODES = frozenset({
+    NodeType.MODULE, NodeType.FUNCTION, NodeType.CLASS, NodeType.HANDLER, NodeType.MIDDLEWARE, NodeType.ENDPOINT,
+    NodeType.OPERATION, NodeType.LLM_CALL, NodeType.TOOL, NodeType.PROMPT, NodeType.MEMORY, NodeType.AGENT,
+    NodeType.CONTROL_LOOP, NodeType.APPROVAL_GATE, NodeType.VECTOR_STORE, NodeType.CONTEXT_ASSEMBLY,
+})  # fmt: skip
+
+
+def link_sides(store: GraphStore, sides: "SideResult", cfg: ConfigIngest) -> int:
+    """`side` (browser, server, both) on code nodes in TS/JS files, and browser exposure on env vars."""
+    changed = 0
+    for node in list(store.nodes()):
+        if node.type in _CODE_NODES:
+            fs = sides.files.get(node.evidence.file)
+            if fs is None:
+                continue
+            reason = fs.browser_reason if fs.side != "server" else fs.server_reason
+            store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "side": fs.side, "side_reason": reason}}))
+            changed += 1
+    for var in cfg.env_vars:
+        cred = store.get_node(f"env:{var.name}")
+        if cred is not None:
+            store.upsert_node(cred.model_copy(update={"attrs": {**cred.attrs, **sides.env_attrs(var)}}))
+    return changed
 
 
 def link_harness(store: GraphStore, harness: "HarnessResult") -> int:
