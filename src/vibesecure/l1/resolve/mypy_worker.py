@@ -167,6 +167,7 @@ class _Facts:
         self.declared: dict[int, tuple[str, Type]] = {}
         # Module-level assignments, to follow `Db = repo.Db` and `Db = asyncpg.Connection | ...`.
         self.assigned: dict[str, tuple[str, Expression]] = {}
+        self.values: dict[int, Expression] = {}  # id(Var) -> the first value assigned to it
         for module in ours:
             state = result.graph.get(module)
             if state is not None and state.tree is not None:
@@ -175,6 +176,16 @@ class _Facts:
     def _scan(self, module: str, stmts: Sequence[Statement], top: bool) -> None:
         for s in stmts:
             if isinstance(s, AssignmentStmt):
+                # The value assigned to each variable or field, also through tuple targets
+                # (`self.model, _ = initialize_model(...)`), for when mypy's type for it is lost.
+                for lv in s.lvalues:
+                    for target in lv.items if isinstance(lv, TupleExpr) else [lv]:
+                        var = target.node if isinstance(target, RefExpr) else None
+                        if isinstance(target, MemberExpr) and var is None:
+                            fv = self._field_var(target)
+                            var = fv[1] if fv is not None else None
+                        if isinstance(var, Var):
+                            self.values.setdefault(id(var), s.rvalue)
                 if s.unanalyzed_type is not None:
                     for lv in s.lvalues:
                         if isinstance(lv, RefExpr) and isinstance(lv.node, Var):
@@ -349,6 +360,13 @@ class _Facts:
             return self._dotted_origin(node.fullname, ".".join(rest), depth + 1)
         return self._node_origin(node, ["." + r for r in rest], depth + 1)
 
+    def _assigned_value(self, e: RefExpr) -> Expression | None:
+        var: SymbolNode | None = e.node
+        if isinstance(e, MemberExpr) and var is None:
+            fv = self._field_var(e)
+            var = fv[1] if fv is not None else None
+        return self.values.get(id(var)) if isinstance(var, Var) else None
+
     def _declared_origin(self, e: Expression) -> Json | None:
         var: SymbolNode | None = None
         if isinstance(e, NameExpr):
@@ -373,7 +391,7 @@ class _Facts:
                     return {"name": found["name"], "chain": found["chain"] + ["." + e.name]}
         return None
 
-    def origin(self, e: Expression) -> Json | None:
+    def origin(self, e: Expression, depth: int = 0) -> Json | None:
         """For a call into a package mypy could not see: the import it came from and the chain after it.
 
         `deps.llm.astream` where `llm: BaseChatModel` gives {"name": "<module>.BaseChatModel",
@@ -385,6 +403,11 @@ class _Facts:
         cur: Expression = e
         fallback: Json | None = None
         for _ in range(40):
+            # The annotation as written comes first: `db: Db` with `Db = asyncpg.Connection | ...`
+            # says Connection, where the type mypy kept only says "something from asyncpg".
+            found = self._declared_origin(cur)
+            if found is not None:
+                return {"name": found["name"], "chain": found["chain"] + list(reversed(chain)), "derived": False}
             hit = self._unimported(self.types.get(cur))
             if hit is not None:
                 if hit[1]:
@@ -392,11 +415,14 @@ class _Facts:
                 # Made from the import somewhere earlier: keep looking for the import itself, and
                 # fall back to the deepest such value if the chain ends at a variable.
                 fallback = {"name": hit[0], "chain": list(reversed(chain)), "derived": True}
-            found = self._declared_origin(cur)
-            if found is None and isinstance(cur, MemberExpr):
-                found = self._inherited_origin(cur)
+            found = self._inherited_origin(cur) if isinstance(cur, MemberExpr) else None
             if found is not None:
                 return {"name": found["name"], "chain": found["chain"] + list(reversed(chain)), "derived": False}
+            if fallback is None and depth < 4 and isinstance(cur, RefExpr):
+                value = self._assigned_value(cur)
+                made = self.origin(value, depth + 1) if value is not None else None
+                if made is not None:
+                    return {"name": made["name"], "chain": made["chain"] + list(reversed(chain)), "derived": True}
             if isinstance(cur, MemberExpr):
                 chain.append("." + cur.name)
                 cur = cur.expr

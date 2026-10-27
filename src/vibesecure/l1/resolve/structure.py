@@ -74,6 +74,7 @@ class CallSite:
     callee_base: Expr | None  # `x.registry` in `x.registry.get()`, the container in `T[k]()`
     arguments: tuple[Argument, ...]
     decorator: bool = False  # `@d` applied to a definition: the call `d(f)`, made by us
+    construct: bool = False  # `new X(...)` in TypeScript/JavaScript
 
     @property
     def key(self) -> tuple[str, int, bool]:
@@ -95,12 +96,14 @@ class Store:
     value: Expr
     elements: tuple[Expr, ...]  # values inside a list/tuple/set/dict literal on the right
     in_class_body: bool
+    iteration: bool = False  # `for target in value`: the target holds the value's elements
 
 
 @dataclass(frozen=True, slots=True)
 class Return:
     scope: str
     value: Expr
+    kind: str = "return"  # "return", or "yield" for a generator's values
 
 
 @dataclass
@@ -348,6 +351,16 @@ def python_structure(pf: ParsedFile) -> FileStructure:
             value = next((c for c in node.named_children if c.type != "comment"), None)
             if value is not None:
                 returns.append(Return(scope, _expr(pf, _unwrap(value))))
+        elif t == "yield":
+            value = next((c for c in node.named_children if c.type != "comment"), None)
+            if value is not None:
+                returns.append(Return(scope, _expr(pf, _unwrap(value)), "yield"))
+        elif t == "for_statement":
+            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+            if left is not None and right is not None and _unwrap(left).type == "identifier":
+                target = _unwrap(left)
+                stores.append(Store(pf.path, scope, _expr(pf, target), "name", pf.text(target), None,
+                                    _expr(pf, _unwrap(right)), (), in_class, iteration=True))  # fmt: skip
         for child in reversed(node.children):
             stack.append((child, child_scope, child_in_class))
     return FileStructure(file, definitions, calls, stores, returns, local_names)
@@ -380,6 +393,13 @@ def _value_of_chain(node: Node) -> Node:
 def _stores_one(pf: ParsedFile, left: Node, right: Node, scope: str, in_class: bool, out: list[Store]) -> None:
     value = _unwrap(right)
     left = _unwrap(left)
+    if left.type in ("pattern_list", "tuple_pattern", "list_pattern", "expression_list", "tuple"):
+        # `summary, stored = load_history(...)`: each target gets a part of the value. Which part
+        # is not tracked; the whole value is recorded as where each target's content came from.
+        for target in left.named_children:
+            if _unwrap(target).type in ("identifier", "attribute", "subscript"):
+                _stores_one(pf, target, right, scope, in_class, out)
+        return
     if left.type == "identifier":
         kind, name, base = "name", pf.text(left), None
     elif left.type == "attribute":

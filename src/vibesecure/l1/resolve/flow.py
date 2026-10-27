@@ -76,6 +76,7 @@ class ValueFinder:
         self.ix = index
         self._memo: dict[tuple[str, int, int, str], frozenset[Value]] = {}
         self._active: set[tuple[str, int, int, str]] = set()
+        self._cuts = 0  # branches cut by a cycle or the depth limit: results below one are partial
 
     # ------------------------------------------------------------------ entry points
 
@@ -103,13 +104,16 @@ class ValueFinder:
         if key in self._memo:
             return self._memo[key]
         if key in self._active or depth > MAX_DEPTH:
+            self._cuts += 1
             return frozenset()
+        cuts = self._cuts
         self._active.add(key)
         try:
             found = frozenset(self._values(file, scope, node, depth))
         finally:
             self._active.discard(key)
-        self._memo[key] = found
+        if self._cuts == cuts:  # only a complete answer is reused
+            self._memo[key] = found
         return found
 
     def _values(self, file: str, scope: str, node: Node, depth: int) -> set[Value]:
