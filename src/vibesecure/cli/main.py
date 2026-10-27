@@ -139,6 +139,8 @@ def print_l1(l1: L1Result) -> None:
         print(f"  infrastructure: {', '.join(p for p in parts if not p.startswith('0 '))}"
               + (f"; {weak} run as root, privileged, on the host network or with a secret baked in" if weak else "")
               + (f"; {len(cfg.iac_files)} infrastructure-as-code file(s) listed only (scanned by Trivy, not read)" if cfg.iac_files else ""))  # fmt: skip
+    if l1.ledger.gaps:
+        print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}")
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides

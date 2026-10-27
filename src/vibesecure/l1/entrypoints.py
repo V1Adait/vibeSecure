@@ -28,6 +28,7 @@ from tree_sitter import Node as TsNode
 
 from vibesecure.l1.classify import ClassifiedPackage
 from vibesecure.l1.endpoints import EndpointDef
+from vibesecure.l1.gaps import HANDLER_UNRESOLVED, NO_ROUTES, Gap
 from vibesecure.l1.inventory import Inventory
 from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph
@@ -44,7 +45,7 @@ class EntryResult:
     endpoints: list[EndpointDef] = field(default_factory=list)
     guards: list[Edge] = field(default_factory=list)
     nodes: list[Node] = field(default_factory=list)
-    gaps: list[str] = field(default_factory=list)
+    gaps: list[Gap] = field(default_factory=list)
     conventions: list[str] = field(default_factory=list)  # the ones enabled for this repo
 
 
@@ -181,7 +182,7 @@ def _registered(e: _Entries, ep: EndpointDef, res: EntryResult) -> EndpointDef:
     fns = e.call_functions(ep.file, call)
     handler = next((f for f in reversed(fns) if not f.external), None)
     if handler is None:
-        res.gaps.append(f"{ep.node_id}: handler not resolved")
+        res.gaps.append(Gap(f"{ep.node_id}: handler not resolved", HANDLER_UNRESOLVED, ep.node_id, ep.file, ep.start_line))
         return ep
     chain: list[tuple[_Fn, str]] = []
     router = e.router_of(ep.file, call)
@@ -348,5 +349,5 @@ def build_entrypoints(
         servers = sorted(c.key for c in classified if any(x.tag.value == "http_server" for x in c.capabilities)
                          and (pkg := inventory.package(c.key)) is not None and pkg.state.value == "used")  # fmt: skip
         if servers:
-            res.gaps.append(f"no route recognised, though {', '.join(servers[:3])} serve(s) HTTP")
+            res.gaps.append(Gap(f"no route recognised, though {', '.join(servers[:3])} serve(s) HTTP", NO_ROUTES, ", ".join(servers[:3])))
     return res

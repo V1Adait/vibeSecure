@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from vibesecure.l1.endpoints import EndpointDef
+from vibesecure.l1.gaps import AGENT_UNJUDGED, PROMPT_UNTRACED, Gap
 from vibesecure.l1.harness.agents import AgentContext, build_agents
 from vibesecure.l1.harness.content import ContentTracer
 from vibesecure.l1.harness.flows import Callback, Sink, build_flows
@@ -39,7 +40,7 @@ class HarnessResult:
     nodes: list[Node] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     counts: Counter[str] = field(default_factory=Counter)
-    gaps: list[str] = field(default_factory=list)
+    gaps: list[Gap] = field(default_factory=list)
 
     def summary(self) -> str:
         c = self.counts
@@ -86,7 +87,7 @@ def build_harness(
     res.nodes += agents.nodes
     res.edges += agents.edges
     res.counts.update({"agents": agents.agents, "tools": agents.tools, "gates": agents.gates, "approval_routes": agents.approval_routes})
-    res.gaps += [f"agent loop not judged: {u}" for u in agents.unresolved]
+    res.gaps += [Gap(f"agent loop not judged: {u}", AGENT_UNJUDGED, u.split(":")[0]) for u in agents.unresolved]
     tools = {str(n.attrs["function"]): "tool_result" for n in [*agents.nodes, *operations.nodes] if n.type.value == "Tool" and "function" in n.attrs}
     tracing: dict[tuple[str, int], tuple[ExternalCall, str]] = {(x.file, x.end_byte): (x, lab.operation) for x in cg.externals if x.via != "decorator" and (lab := labels.get(x)) is not None}
     tracer = ContentTracer(cg, tracing, stops=tools)
@@ -99,7 +100,7 @@ def build_harness(
     for nid, (op, caller, file, _start) in sorted(op_index.items()):
         if op in ("llm_call", "agent_run") and nid not in fed:
             inputs = prompts.entry_inputs.get(nid)
-            res.gaps.append(f"{nid}: prompt not traced" + (f" past parameter(s) {', '.join(inputs[:3])}" if inputs else ""))
+            res.gaps.append(Gap(f"{nid}: prompt not traced" + (f" past parameter(s) {', '.join(inputs[:3])}" if inputs else ""), PROMPT_UNTRACED, nid, file, 0))
     # Untrusted data: sources traced back from every sink's data arguments.
     sink_ops = set(flow_config().get("sink_operations", []))
     sinks: list[Sink] = []
@@ -132,7 +133,7 @@ def build_harness(
             names = tuple(sorted(_store_names(flow_tracer, cg, access.call, access.operation)))
             if names:
                 res.store_access.append(StoreAccess(access.node_id, access.operation, names, access.call.file))
-    res.gaps += [f"untrusted flow: {g}" for g in flows.gaps]
+    res.gaps += flows.gaps
     res.nodes += flows.nodes
     res.edges += flows.edges
     res.counts.update({"sources": flows.sources, "flows": flows.flows, **{f"flows_{k}": v for k, v in flows.by_kind.items()}})

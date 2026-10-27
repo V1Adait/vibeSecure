@@ -33,6 +33,7 @@ import yaml
 from pydantic import JsonValue
 
 from vibesecure.l1.endpoints import EndpointDef
+from vibesecure.l1.gaps import STORE_UNNAMED, TRACE_CUT, UNKNOWN_ENTRY, Gap
 from vibesecure.l1.harness.content import ContentTracer, Origin
 from vibesecure.l1.harness.guards import _function_node, _handed, _identifiers
 from vibesecure.l1.harness.prompts import _store_names
@@ -56,7 +57,7 @@ class FlowResult:
     sources: int = 0
     flows: int = 0
     by_kind: dict[str, int] = field(default_factory=dict)  # source kind -> flows
-    gaps: list[str] = field(default_factory=list)
+    gaps: list[Gap] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -226,7 +227,7 @@ def build_flows(
             cut = cut or tracer.last_cuts > 0
         traced[sink.node_id] = sorted(origins.values(), key=lambda o: (o.file, o.start_byte, o.detail))
         if cut:
-            res.gaps.append(f"{sink.node_id}: data flowing into it was traced only part of the way (a limit or a cycle)")
+            res.gaps.append(Gap(f"untrusted flow: {sink.node_id}: data flowing into it was traced only part of the way (a limit or a cycle)", TRACE_CUT, sink.node_id, sink.call.file, sink.call.start_line))
 
     for _ in range(MAX_ROUNDS):
         tainted: dict[tuple[str, str], tuple[set[str], set[str]]] = {}  # store -> (writer sinks, trusts)
@@ -261,7 +262,7 @@ def build_flows(
             if reached and sink.operation in STORE_WRITES:
                 names = _store_names(tracer, cg, sink.call, sink.operation)
                 if not names:
-                    gap = f"{sink.node_id}: untrusted data is written to a store whose name could not be determined; reads of it cannot be linked"
+                    gap = Gap(f"untrusted flow: {sink.node_id}: untrusted data is written to a store whose name could not be determined; reads of it cannot be linked", STORE_UNNAMED, sink.node_id, sink.call.file, sink.call.start_line)
                     if gap not in res.gaps:
                         res.gaps.append(gap)
                 for name in names:
@@ -298,7 +299,7 @@ def build_flows(
 
     for func, reached_sinks in sorted(unknown_entries.items()):
         d = cg.definitions[func]
-        res.gaps.append(f"{func} ({d.file}:{d.start_line}): its parameters reach {len(reached_sinks)} risky call(s) but nothing in the repo calls it and it is no known entry point")
+        res.gaps.append(Gap(f"untrusted flow: {func} ({d.file}:{d.start_line}): its parameters reach {len(reached_sinks)} risky call(s) but nothing in the repo calls it and it is no known entry point", UNKNOWN_ENTRY, func, d.file, d.start_line, ",".join(sorted(reached_sinks))))
     # A stored-data source that reaches no sink is noise (a page that only displays the rows): drop it.
     used = {e.source for e in res.edges if "sink_operation" in e.attrs}
     dropped = {sid for sid, n in made.items() if n.attrs.get("kind") == "stored_data" and sid not in used}

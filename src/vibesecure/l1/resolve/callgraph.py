@@ -110,6 +110,14 @@ class ResolveStats:
         )
 
 
+@dataclass(frozen=True)
+class Unresolved:
+    """A call the resolver could not place, and why."""
+
+    site: CallSite
+    reason: str
+
+
 @dataclass
 class CodeGraph:
     definitions: dict[str, Definition]
@@ -123,6 +131,7 @@ class CodeGraph:
     site_targets: dict[SiteKey, list[str]] = field(default_factory=dict)
     sites: list[CallSite] = field(default_factory=list)
     js_names: "JsNames | None" = None  # TypeScript/JavaScript name resolution, for later stages
+    unresolved: list[Unresolved] = field(default_factory=list)
 
     @cached_property
     def by_file(self) -> dict[str, list[Definition]]:
@@ -686,6 +695,7 @@ class _Resolver:
     def result(self, stats: ResolveStats) -> CodeGraph:
         edges: list[CallEdge] = []
         externals: list[ExternalCall] = []
+        unresolved: list[Unresolved] = []
         for site in self.sites:
             key = site.key
             stats.call_sites += 1
@@ -703,10 +713,11 @@ class _Resolver:
                     stats.edges_by_kind["handed_to"] += 1
             else:
                 stats.unresolved[self.reason.get(key, "unknown")] += 1
+                unresolved.append(Unresolved(site, self.reason.get(key, "unknown")))
         return CodeGraph(
             self.defs, edges, externals, stats, structures=self.structures, parsed=self.parsed,
             flow=getattr(self, "index", None), site_targets={k: [t[0] for t in v] for k, v in self.targets.items()},
-            sites=self.sites, js_names=self.js,
+            sites=self.sites, js_names=self.js, unresolved=unresolved,
         )  # fmt: skip
 
 
@@ -793,4 +804,4 @@ def typed_uses(code_graph: CodeGraph, inventory: Inventory) -> list[UseSite]:
     return out
 
 
-__all__ = ["CallEdge", "CodeGraph", "ExternalCall", "ResolveStats", "build_code_graph", "typed_uses"]
+__all__ = ["CallEdge", "CodeGraph", "ExternalCall", "ResolveStats", "Unresolved", "build_code_graph", "typed_uses"]
