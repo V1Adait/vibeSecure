@@ -33,7 +33,7 @@ EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 WRAPPERS = ("await_expression", "parenthesized_expression", "non_null_expression", "as_expression", "satisfies_expression")
 CONFIDENCE = 0.7
 STDLIB_JS = "stdlib:js"
-# The runtime's own global names (ECMAScript, the web platform, Node, Deno), like Python's builtins:
+# The runtime's own global names (ECMAScript, the web platform, browser extensions, Node, Deno), like Python's builtins:
 # language facts, not a list of libraries. `fetch`, `eval` and `Function` are among them.
 GLOBALS = frozenset("""
 Array ArrayBuffer Atomics BigInt Boolean DataView Date Error EvalError Function Intl JSON Map Math
@@ -43,7 +43,7 @@ eval globalThis isFinite isNaN parseFloat parseInt structuredClone queueMicrotas
 setInterval clearTimeout clearInterval atob btoa fetch Request Response Headers FormData URL
 URLSearchParams Blob File FileReader TextEncoder TextDecoder AbortController WebSocket EventSource
 crypto console localStorage sessionStorage document window navigator location history
-XMLHttpRequest process Buffer require module exports __dirname __filename Deno Bun
+XMLHttpRequest process Buffer require module exports __dirname __filename Deno Bun browser chrome self importScripts
 """.split())
 
 

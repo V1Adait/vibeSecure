@@ -182,3 +182,22 @@ def test_the_chat_handler_reaches_the_model_call_in_the_stored_graph(tmp_path: P
     assert "app/agent/loop.py::run_agent#llm_call:BaseChatModel.astream" in reached
     # langchain-core appears only in an annotation; the typed calls made it a used, classified package
     assert l1.inventory.package("pypi:langchain-core").state == "used"  # type: ignore[union-attr]
+
+
+def test_a_label_the_second_opinion_rejects_makes_no_node(graph: tuple[CodeGraph, Any]) -> None:
+    cg, inv = graph
+    labels = label_symbols(cg, inv, ALL, ctx(Scripted(labeller), decisions=Doubtful()))
+    ops = build_operations(cg, labels, {p.key: package_id(p.ecosystem, p.name) for p in inv.packages})
+    assert not [n for n in ops.nodes if n.attrs.get("operation") == "llm_call"]  # doubted: p=0.1
+    assert any("astream" in d and "llm_call" in d for d in ops.doubtful)
+    assert [n for n in ops.nodes if n.attrs.get("operation") == "db_read"]  # not high impact: kept
+
+
+def test_a_cached_high_impact_label_without_a_second_opinion_is_asked_again(graph: tuple[CodeGraph, Any], tmp_path: Path) -> None:
+    cg, inv = graph
+    cache = ContentHashCache(tmp_path / "c")
+    label_symbols(cg, inv, ALL, ctx(Scripted(labeller), cache))  # no decisions model: no second opinion
+    again = Scripted(labeller)
+    second = label_symbols(cg, inv, ALL, ctx(again, cache, decisions=Doubtful()))
+    assert again.requests and second.asked > 0  # llm_call and tool_binding are re-asked
+    cache.close()

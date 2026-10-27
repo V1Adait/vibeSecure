@@ -48,12 +48,18 @@ OWASP_ASI: dict[str, list[str]] = {
 }  # fmt: skip
 
 
+# A label the second opinion rejected (its confidence was lowered below this) makes no node: it is
+# listed as doubtful instead, so it is neither trusted nor silently dropped.
+MIN_LABEL_CONFIDENCE = 0.5
+
+
 @dataclass
 class OperationGraph:
     nodes: list[Node] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     by_operation: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     tools: int = 0
+    doubtful: list[str] = field(default_factory=list)  # "package: symbol (operation, why)"
 
 
 def _tail(symbol: str) -> str:
@@ -73,10 +79,16 @@ def build_operations(code_graph: CodeGraph | None, labels: LabelResult, package_
     if code_graph is None or not labels.labels:
         return out
     picked: list[tuple[ExternalCall, SymbolLabel]] = []
+    doubtful: set[str] = set()
     for ext in code_graph.externals:
         label = labels.get(ext)
-        if label is not None and label.operation in NODE_TYPES:
-            picked.append((ext, label))
+        if label is None or label.operation not in NODE_TYPES:
+            continue
+        if label.confidence < MIN_LABEL_CONFIDENCE:
+            doubtful.add(f"{label.package}: {label.symbol} ({label.operation}; {'; '.join(label.notes) or 'low confidence'})")
+            continue
+        picked.append((ext, label))
+    out.doubtful = sorted(doubtful)
     counter: dict[str, int] = defaultdict(int)
     tools_made: set[str] = set()
     for ext, label in sorted(picked, key=lambda p: (p[0].caller, p[0].start_byte, p[0].via)):

@@ -101,6 +101,10 @@ def print_l1(l1: L1Result) -> None:
     if ops.nodes:
         made = ", ".join(f"{v} {k}" for k, v in sorted(ops.by_operation.items(), key=lambda kv: -kv[1]))
         print(f"    harness nodes from them: {made}" + (f"; {ops.tools} tool(s)" if ops.tools else ""))
+    for d in ops.doubtful[:3]:
+        print(f"    doubtful, not mapped: {d}")
+    if len(ops.doubtful) > 3:
+        print(f"    ... and {len(ops.doubtful) - 3} more doubtful label(s)")
     print(f"  agent anatomy: {l1.harness.summary()}")
     for gap in l1.harness.gaps[:5]:
         print(f"    gap: {gap}")

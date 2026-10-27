@@ -268,9 +268,13 @@ def label_symbols(
         for (symbol, derived), calls in sorted(grouped[pkg].items()):
             hit = ctx.cache.get(_cache_key(pkg, version, symbol, derived), "symbol-label", PROMPT_VERSION) if ctx.cache else None
             if hit is not None:
-                result.labels[(pkg, symbol, derived)] = SymbolLabel.model_validate_json(hit)
-                result.cached += 1
-                continue
+                cached = SymbolLabel.model_validate_json(hit)
+                # A high-impact label cached without its second opinion (the call was skipped or
+                # failed) is asked again rather than trusted on one model's word.
+                if not (cached.operation in HIGH_IMPACT and cached.second_opinion is None and ctx.decisions is not None):
+                    result.labels[(pkg, symbol, derived)] = cached
+                    result.cached += 1
+                    continue
             pending.append(("", symbol, derived, calls))
         for i in range(0, len(pending), BATCH):
             chunk = [(f"S{n + 1}", s, d, c) for n, (_, s, d, c) in enumerate(pending[i : i + BATCH])]
