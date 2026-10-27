@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from vibesecure.l1.inventory import looks_generated
 from vibesecure.l1.slices import build_slice
 from vibesecure.model.adapter import ModelRequest, ModelResponse
-from vibesecure.model.budget import Budget, Usage
+from vibesecure.model.budget import Approval, Budget, Usage
 from vibesecure.model.structured import MAX_REQUEST_TOKENS, run_structured
 
 
@@ -67,8 +67,12 @@ def test_slices_cut_long_lines(tmp_path: Path) -> None:
     assert sl is not None and max(len(line) for line in sl.text.splitlines()) < 500 and "[line cut]" in sl.text
 
 
-def _priced() -> Budget:
-    return Budget()
+def recorder(asked: list[float], answer: bool) -> Approval:
+    def ask(spent: float, soft: float, hard: float) -> bool:
+        asked.append(spent)
+        return answer
+
+    return ask
 
 
 def spend(budget: Budget, n: int) -> int:
@@ -81,7 +85,7 @@ def spend(budget: Budget, n: int) -> int:
 
 def test_without_approval_the_soft_cap_stops_model_steps() -> None:
     asked: list[float] = []
-    budget = Budget(approval=lambda spent, soft, hard: asked.append(spent) or False)
+    budget = Budget(approval=recorder(asked, False))
     budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
     spend(budget, 10)
     assert budget.cost_usd <= 0.50 + 1e-9 and len(asked) == 1 and budget.skipped
@@ -90,7 +94,7 @@ def test_without_approval_the_soft_cap_stops_model_steps() -> None:
 
 def test_with_approval_it_continues_but_never_past_the_hard_cap() -> None:
     asked: list[float] = []
-    budget = Budget(approval=lambda spent, soft, hard: asked.append(spent) or True)
+    budget = Budget(approval=recorder(asked, True))
     budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
     spend(budget, 40)
     assert 0.50 < budget.cost_usd <= 2.00 + 1e-9 and len(asked) == 1  # asked once, not per call

@@ -26,7 +26,7 @@ def express(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteG
 
 def guards(l1: L1Result, route: str) -> list[tuple[str, str]]:
     edges = [g for g in l1.entry.guards if g.type == EdgeType.GUARDED_BY and g.attrs.get("route") == route]
-    return [(str(g.attrs["via"]), g.target) for g in sorted(edges, key=lambda g: int(g.attrs["order"]))]  # type: ignore[call-overload]
+    return [(str(g.attrs["via"]), g.target) for g in sorted(edges, key=lambda g: int(str(g.attrs["order"])))]
 
 
 def test_mounted_routes_get_their_full_path_and_handler(express: tuple[L1Result, SqliteGraphStore]) -> None:
