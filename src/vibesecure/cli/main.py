@@ -18,6 +18,10 @@ from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
+from vibesecure.graph.view import SecurityView, build_security_view
+from vibesecure.report.json_report import GRAPH_FILE, write_outputs
+from vibesecure.report.terminal import KINDS, format_node, format_paths, format_verdict, format_view
+from vibesecure.report.verdict import combined_verdict
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
@@ -29,7 +33,7 @@ EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
 
 
 def print_summary(result: L0Result) -> None:
-    print(f"\nVerdict: {result.verdict()}\n")
+    print(f"\nCode scanners (L0): {result.verdict()}\n")
     print("Tools:")
     for run in result.runs:
         mark = "ok " if run.status in RAN else "!! "
@@ -277,6 +281,7 @@ def scan(
             model_ran=l1.models.adapter is not None and bool(l1.labels.labels),
         )  # fmt: skip
         print(f"  [L2 checks: {perf_counter() - started:.0f}s]", file=sys.stderr, flush=True)
+        view: SecurityView = build_security_view(store)
     finally:
         store.close()
         cache.close()
@@ -284,7 +289,34 @@ def scan(
     print_l1(l1)
     print_l2(l2)
     print(f"  L0 scanners took {l0_seconds:.0f}s")
+    verdict = combined_verdict(result, l2)
+    written = write_outputs(out_dir, target, verdict, result, l1, l2, view)
+    print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
+          f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
+    print(format_verdict(verdict, [str(p) for p in written]))
     return exit_code(result.complete, len(result.project_findings), l2)
+
+
+def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind: str | None = None, as_json: bool = False) -> int:
+    """The security view of a finished scan, read from its graph.db (nothing is scanned again)."""
+    db = out_dir.resolve() / GRAPH_FILE
+    if not db.is_file():
+        print(f"error: no scan found in {out_dir} (no {GRAPH_FILE}); run `vibesecure scan <repo> --out {out_dir}` first", file=sys.stderr)
+        return EXIT_USAGE
+    store = SqliteGraphStore(db)
+    try:
+        view = build_security_view(store)
+    finally:
+        store.close()
+    if as_json:
+        print(view.model_dump_json(indent=2))
+    elif node:
+        print(format_node(view, node))
+    elif paths:
+        print(format_paths(view))
+    else:
+        print(format_view(view, kind))
+    return EXIT_CLEAN
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -300,7 +332,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     )  # fmt: skip
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
+    graph_parser = sub.add_parser("graph", help="show the security view of a finished scan (routes, inputs, agents, risky calls, findings)")
+    graph_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans", help="the scan's output directory")
+    graph_parser.add_argument("--node", help="show one node in full: its id or part of its label")
+    graph_parser.add_argument("--paths", action="store_true", help="show only the path of each finding")
+    graph_parser.add_argument("--kind", choices=KINDS, help="show only one section")
+    graph_parser.add_argument("--json", action="store_true", help="print the view as JSON")
     args = parser.parse_args(argv)
+    if args.command == "graph":
+        return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json)
     return scan(
         args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser,

@@ -1,0 +1,42 @@
+# The security view: the few nodes of the repo map that matter for security and AI agents.
+# Plain code between them is folded into "reaches" edges; repeated call sites, routes and inputs are
+# grouped; everything else stays in graph.db. Tune here, not in code.
+
+# Node types kept, the group (kind) each is shown in, the attributes worth showing, and how many
+# of one kind may be listed one by one before the rest become a group (max_detail).
+keep:
+  Endpoint:      {kind: entry,  attrs: [method, full_path, framework, side], max_detail: 12}
+  Middleware:    {kind: entry,  attrs: [convention, matcher]}
+  Source:        {kind: input,  attrs: [kind, trust, parameter, store]}
+  Agent:         {kind: ai,     attrs: [managed_by_library, symbol, package], max_detail: 25}
+  ControlLoop:   {kind: ai,     attrs: [bounded, step_limit, deferral, managed_by_library], max_detail: 25}
+  LLMCall:       {kind: ai,     attrs: [symbol, package, side], max_detail: 12}
+  Prompt:        {kind: ai,     attrs: [excerpt], max_detail: 12}
+  Tool:          {kind: ai,     attrs: [exposed_over, registered_by], max_detail: 30}
+  Memory:        {kind: ai,     attrs: [store, package], max_detail: 25}
+  ApprovalGate:  {kind: ai,     attrs: [kind, defers_to_a_person], max_detail: 25}
+  VectorStore:   {kind: ai,     attrs: [operation, symbol, package]}
+  MCPServer:     {kind: ai,     attrs: [transport, command, url_host, unpinned_package, role, operation, package]}
+  Operation:     {kind: sink,   attrs: [operation, symbol, package, side]}
+  Table:         {kind: data,   attrs: [kind, rls_enabled, rls_forced, policy_count, security_invoker, api_roles], max_detail: 30}
+  Policy:        {kind: data,   attrs: [command, roles, always_true]}
+  Credential:    {kind: secret, attrs: [kind, public_prefix, exposed_to_browser, values_committed],
+                  when: [secret_like, values_committed]}   # a public URL that reaches the browser is not a secret
+  Container:     {kind: infra,  attrs: [image, image_pin, runs_as_root, privileged, host_network, exposure, baked_secrets]}
+  CIWorkflow:    {kind: infra,  attrs: [triggers, permissions, unpinned_actions], max_detail: 4}
+  DeployTarget:  {kind: infra,  attrs: [platform]}
+  HarnessConfig: {kind: infra,  attrs: [kind, hooks, allow_rules, deny_rules]}
+
+# A labelled call site (a node with an `operation`) is kept only for these operations; reads of
+# files, logging, formatting, message building and client set-up are code detail.
+operations: [shell, code_exec, deserialize, db_write, db_read, file_write, http_request, mcp_client, mcp_server,
+             secret_read, auth_check, llm_call, agent_run, vector_write, vector_query, queue, embedding]
+
+# Policies are shown only when they matter on their own (always true, or part of a finding);
+# otherwise their count is on the table.
+policies_only_when: [always_true]
+
+# Packages are shown only when L0 found a vulnerability in them or they guard a route.
+max_detail: 6          # default for kinds without their own
+max_nodes: 250         # beyond this, groups are formed more eagerly until the view fits
+reach_depth: 8         # calls followed when folding plain code into a "reaches" edge
