@@ -65,3 +65,45 @@ def test_slices_cut_long_lines(tmp_path: Path) -> None:
     (tmp_path / "a.js").write_text("short\n" + "y" * 5000 + "\nend\n", encoding="utf-8")
     sl = build_slice(tmp_path, "a.js", 2, 2)
     assert sl is not None and max(len(line) for line in sl.text.splitlines()) < 500 and "[line cut]" in sl.text
+
+
+def _priced() -> Budget:
+    return Budget()
+
+
+def spend(budget: Budget, n: int) -> int:
+    """n sequential $0.10 calls; returns how many ran."""
+    adapter = Slow()
+    for _ in range(n):
+        run_structured(adapter, budget, kind="t", model="m", prefix="p", content="x" * 3000, output=Out)
+    return adapter.calls
+
+
+def test_without_approval_the_soft_cap_stops_model_steps() -> None:
+    asked: list[float] = []
+    budget = Budget(approval=lambda spent, soft, hard: asked.append(spent) or False)
+    budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
+    spend(budget, 10)
+    assert budget.cost_usd <= 0.50 + 1e-9 and len(asked) == 1 and budget.skipped
+    assert "not approved" in budget.summary()
+
+
+def test_with_approval_it_continues_but_never_past_the_hard_cap() -> None:
+    asked: list[float] = []
+    budget = Budget(approval=lambda spent, soft, hard: asked.append(spent) or True)
+    budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
+    spend(budget, 40)
+    assert 0.50 < budget.cost_usd <= 2.00 + 1e-9 and len(asked) == 1  # asked once, not per call
+    assert "approved" in budget.summary()
+
+
+def test_with_no_one_to_ask_the_soft_cap_is_where_it_stops() -> None:
+    budget = Budget()
+    budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
+    spend(budget, 10)
+    assert budget.cost_usd <= 0.50 + 1e-9
+
+
+def test_the_hard_cap_cannot_be_raised() -> None:
+    assert Budget(hard_cap_usd=50.0, max_cost_usd=10.0).hard_cap_usd == 2.00
+    assert Budget(max_cost_usd=10.0).soft_cap_usd == 2.00

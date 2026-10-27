@@ -16,6 +16,7 @@ from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
 from vibesecure.l1.registry import Fetch, http_fetch
+from vibesecure.model.budget import Approval, Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
@@ -138,6 +139,25 @@ def print_l1(l1: L1Result) -> None:
         print(f"  warning: {warning}")
 
 
+def soft_cap_approval(preapproved: bool) -> Approval:
+    """Asks at a terminal; anywhere else (CI, scripts) only an approval given up front counts."""
+
+    def ask(spent: float, soft: float, hard: float) -> bool:
+        if preapproved:
+            print(f"\nModel use passed the ${soft:.2f} soft cap; continuing up to ${hard:.2f} "
+                  "(approved with --approve-over-soft-cap).", file=sys.stderr)  # fmt: skip
+            return True
+        if not sys.stdin.isatty():
+            print(f"\nModel use reached the ${soft:.2f} soft cap; stopping model steps (no terminal to ask; "
+                  "pass --approve-over-soft-cap to allow up to the hard cap).", file=sys.stderr)  # fmt: skip
+            return False
+        answer = input(f"\nModel use has reached the ${soft:.2f} soft cap (${spent:.2f} spent). "
+                       f"Continue, up to the ${hard:.2f} hard cap? [y/N] ")  # fmt: skip
+        return answer.strip().lower() in ("y", "yes")
+
+    return ask
+
+
 def scan(
     target: Path,
     out_dir: Path,
@@ -147,6 +167,7 @@ def scan(
     models: ModelSetup | None = None,
     use_model: bool = True,
     metadata_fetch: Fetch | None = http_fetch,
+    approve_over_soft_cap: bool = False,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -165,6 +186,7 @@ def scan(
         l1 = run_l1(
             target, list_files(target), store, cache, l0=result,
             models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
+            budget=Budget(approval=soft_cap_approval(approve_over_soft_cap)),
         )  # fmt: skip
     finally:
         store.close()
@@ -184,8 +206,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     scan_parser.add_argument("--no-model", action="store_true", help="never call a model (deterministic mapping only)")
+    scan_parser.add_argument(
+        "--approve-over-soft-cap", action="store_true",
+        help="allow model use past the $0.50 soft cap without asking, up to the $2.00 hard cap",
+    )  # fmt: skip
     args = parser.parse_args(argv)
-    return scan(args.path, args.out, use_model=not args.no_model)
+    return scan(args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap)
 
 
 if __name__ == "__main__":

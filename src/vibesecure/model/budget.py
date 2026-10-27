@@ -1,15 +1,25 @@
-"""Hard token and cost budget for one scan.
+"""Token and cost budget for one scan: a soft cap that needs the user's approval to pass, and a
+hard cap that nothing passes.
 
-Exceeding it stops model steps; whatever was skipped is reported, never silently dropped.
+Reaching the soft cap ($0.50) pauses model steps and asks once whether to continue. Without a yes
+(declined, or no one to ask) model steps stop there. With a yes they continue up to the hard cap
+($2.00), which can be lowered but never raised. Whatever was skipped is reported, never dropped.
 """
 
 import threading
+from collections.abc import Callable
 
 from vibesecure.schema.evidence import Frozen
 
-DEFAULT_MAX_INPUT_TOKENS = 2_000_000
-DEFAULT_MAX_OUTPUT_TOKENS = 300_000
-DEFAULT_MAX_COST_USD = 0.50
+# Token ceilings sit above what the cost caps allow, so cost is what stops a scan.
+DEFAULT_MAX_INPUT_TOKENS = 20_000_000
+DEFAULT_MAX_OUTPUT_TOKENS = 3_000_000
+DEFAULT_SOFT_CAP_USD = 0.50
+HARD_CAP_USD = 2.00  # never exceeded, with or without approval
+DEFAULT_MAX_COST_USD = DEFAULT_SOFT_CAP_USD  # kept for callers that pass one cap only
+
+# Asked once when a call would go past the soft cap: (spent so far, soft cap, hard cap) -> go on?
+Approval = Callable[[float, float, float], bool]
 
 
 class Usage(Frozen):
@@ -43,11 +53,17 @@ class Budget:
         self,
         max_input_tokens: int = DEFAULT_MAX_INPUT_TOKENS,
         max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
-        max_cost_usd: float = DEFAULT_MAX_COST_USD,
+        max_cost_usd: float = DEFAULT_SOFT_CAP_USD,
+        hard_cap_usd: float = HARD_CAP_USD,
+        approval: Approval | None = None,
     ) -> None:
         self.max_input_tokens = max_input_tokens
         self.max_output_tokens = max_output_tokens
-        self.max_cost_usd = max_cost_usd
+        self.hard_cap_usd = min(hard_cap_usd, HARD_CAP_USD)
+        self.soft_cap_usd = min(max_cost_usd, self.hard_cap_usd)
+        self.approval = approval
+        self.over_soft: bool | None = None  # None: not asked yet; then the answer
+        self.max_cost_usd = self.soft_cap_usd  # the cap in force; raised to the hard cap on approval
         self.input_tokens = 0
         self.output_tokens = 0
         self.cost_usd = 0.0
@@ -72,9 +88,20 @@ class Budget:
             if (
                 self.input_tokens + h.input_tokens + estimated_input > self.max_input_tokens
                 or self.output_tokens + h.output_tokens + estimated_output > self.max_output_tokens
-                or self.cost_usd + h.cost_usd + cost > self.max_cost_usd
             ):
                 return None
+            projected = self.cost_usd + h.cost_usd + cost
+            if projected > self.hard_cap_usd:
+                return None
+            if projected > self.max_cost_usd:
+                if self.over_soft is None:
+                    # Asked once, under the lock: other calls wait for the answer instead of
+                    # each asking, or running past the soft cap while the question is open.
+                    self.over_soft = bool(self.approval and self.approval(self.cost_usd, self.soft_cap_usd, self.hard_cap_usd))
+                    if self.over_soft:
+                        self.max_cost_usd = self.hard_cap_usd
+                if projected > self.max_cost_usd:
+                    return None
             r = Reservation(input_tokens=estimated_input, output_tokens=estimated_output, cost_usd=cost)
             self._held = Reservation(input_tokens=h.input_tokens + estimated_input, output_tokens=h.output_tokens + estimated_output,
                                      cost_usd=h.cost_usd + cost)  # fmt: skip
@@ -126,8 +153,12 @@ class Budget:
     def summary(self) -> str:
         text = (
             f"{self.calls} model call(s), {self.input_tokens:,} input / {self.output_tokens:,} output tokens, "
-            f"${self.cost_usd:.4f} of ${self.max_cost_usd:.2f}"
+            f"${self.cost_usd:.4f} (soft cap ${self.soft_cap_usd:.2f}, hard cap ${self.hard_cap_usd:.2f})"
         )
+        if self.over_soft is True:
+            text += "; you approved going past the soft cap"
+        elif self.over_soft is False:
+            text += "; stopped at the soft cap (not approved to go past it)"
         if self.skipped:
             text += f"; {len(self.skipped)} item(s) skipped because the budget ran out"
         return text
