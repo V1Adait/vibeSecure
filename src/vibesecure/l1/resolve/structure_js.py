@@ -149,6 +149,29 @@ def _arguments(pf: ParsedFile, call: Node) -> tuple[Argument, ...]:
     return tuple(out)
 
 
+def _options(pf: ParsedFile, call: Node) -> tuple[Argument, ...]:
+    """The properties of the first object literal among a call's arguments, by key."""
+    args = call.child_by_field_name("arguments")
+    if args is None or args.type == "template_string":
+        return ()
+    obj = next((u for a in args.named_children if a.type != "comment" and (u := _unwrap(a)).type == "object"), None)
+    if obj is None:
+        return ()
+    out: list[Argument] = []
+    for prop in obj.named_children:
+        if prop.type == "pair":
+            key, value = _key(pf, prop.child_by_field_name("key")), prop.child_by_field_name("value")
+            if key is not None and value is not None:
+                out.append(Argument(key, _expr(pf, _unwrap(value))))
+        elif prop.type == "shorthand_property_identifier":
+            out.append(Argument(pf.text(prop), _expr(pf, prop)))
+        elif prop.type == "method_definition":  # `{ execute(args) { ... } }`
+            key = _key(pf, prop.child_by_field_name("name"))
+            if key is not None:
+                out.append(Argument(key, _expr(pf, prop)))
+    return tuple(out)
+
+
 def js_structure(pf: ParsedFile) -> FileStructure:
     file = pf.path
     module_id = f"{file}::<module>"
@@ -208,13 +231,17 @@ def js_structure(pf: ParsedFile) -> FileStructure:
                     base = _expr(pf, _unwrap(obj)) if obj is not None else None
                 calls.append(CallSite(
                     file, scope, node.start_point[0] + 1, node.end_point[0] + 1, node.start_byte, node.end_byte,
-                    _expr(pf, callee), name, base, _arguments(pf, node), construct=t == "new_expression",
+                    _expr(pf, callee), name, base, _arguments(pf, node), construct=t == "new_expression", options=_options(pf, node),
                 ))  # fmt: skip
         elif t == "variable_declarator":
             left, value = node.child_by_field_name("name"), node.child_by_field_name("value")
             if left is not None and value is not None:
                 _store(pf, left, _unwrap(value), scope, in_class, stores)
         elif t == "assignment_expression":
+            left, value = node.child_by_field_name("left"), node.child_by_field_name("right")
+            if left is not None and value is not None:
+                _store(pf, left, _unwrap(value), scope, in_class, stores)
+        elif t == "for_in_statement":  # `for (const m of messages)`: m holds what messages holds
             left, value = node.child_by_field_name("left"), node.child_by_field_name("right")
             if left is not None and value is not None:
                 _store(pf, left, _unwrap(value), scope, in_class, stores)

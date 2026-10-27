@@ -75,6 +75,13 @@ class CallSite:
     arguments: tuple[Argument, ...]
     decorator: bool = False  # `@d` applied to a definition: the call `d(f)`, made by us
     construct: bool = False  # `new X(...)` in TypeScript/JavaScript
+    # TypeScript/JavaScript: the properties of the first object literal among the arguments
+    # (`streamText({ system, messages })`), the way SDKs there take their keyword arguments.
+    options: tuple[Argument, ...] = ()
+
+    def named(self, name: str) -> Argument | None:
+        """The argument called `name`: a keyword argument, or a property of the options object."""
+        return next((a for a in (*self.arguments, *self.options) if a.keyword == name), None)
 
     @property
     def key(self) -> tuple[str, int, bool]:

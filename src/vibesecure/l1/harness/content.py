@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from tree_sitter import Node
 
+from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.l1.resolve.flow import ADDERS, FlowIndex
 from vibesecure.l1.resolve.structure import Definition
@@ -101,6 +102,10 @@ class ContentTracer:
         return out
 
     def _rules(self, file: str, scope: str, node: Node, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
+        if self.graph.parsed[file].language in JS_FAMILY:
+            from vibesecure.l1.harness import content_js  # lazily: content_js imports this module
+
+            return content_js.rules(self, file, scope, node, depth, active, budget)
         t = node.type
         if t in ("string", "concatenated_string"):
             out = {self._origin("text", file, scope, node, self._excerpt(file, node))}
@@ -137,9 +142,12 @@ class ContentTracer:
     # ------------------------------------------------------------------ calls
 
     def _call(self, file: str, scope: str, node: Node, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
-        fn = node.child_by_field_name("function")
+        fn = node.child_by_field_name("function") or node.child_by_field_name("constructor")
         args = node.child_by_field_name("arguments")
-        arg_nodes = [a for a in args.named_children if a.type != "comment"] if args is not None else []
+        if args is not None and args.type == "template_string":  # a tagged template: sql`...`
+            arg_nodes = [args]
+        else:
+            arg_nodes = [a for a in args.named_children if a.type != "comment"] if args is not None else []
         op = self.operations.get((file, node.end_byte))
         if op is not None:
             ext, operation = op
@@ -147,7 +155,7 @@ class ContentTracer:
                 return {self._origin("operation", file, scope, node, f"{operation}|{ext.symbol}")}
             # prompt_build, none, ...: data passes through (message objects, joins, list(...))
             out = self._each(file, scope, arg_nodes, depth, active, budget)
-            if fn is not None and fn.type == "attribute" and (obj := fn.child_by_field_name("object")) is not None:
+            if fn is not None and fn.type in ("attribute", "member_expression") and (obj := fn.child_by_field_name("object")) is not None:
                 out |= self._trace(file, scope, obj, depth + 1, active, budget)
             return out
         targets = self.ix.call_targets(file, node.end_byte)
@@ -171,7 +179,7 @@ class ContentTracer:
             return out
         # Unknown call, often a builtin or an unlabelled library: what goes in may come out.
         out = self._each(file, scope, arg_nodes, depth, active, budget)
-        if fn is not None and fn.type == "attribute" and (obj := fn.child_by_field_name("object")) is not None:
+        if fn is not None and fn.type in ("attribute", "member_expression") and (obj := fn.child_by_field_name("object")) is not None:
             out |= self._trace(file, scope, obj, depth + 1, active, budget)
         return out
 
@@ -187,6 +195,13 @@ class ContentTracer:
                     if left is not None and right is not None and self._text(file, left) == name:
                         return self._trace(file, scope, right, depth + 1, active, budget)
             parent = parent.parent
+        js = self.graph.parsed[file].language in JS_FAMILY
+        if js:
+            from vibesecure.l1.harness import content_js
+
+            receiver = content_js.callback_source(self, file, node, name)
+            if receiver is not None:
+                return self._trace(file, scope, receiver, depth + 1, active, budget)
         out: set[Origin] = set()
         d = self.defs.get(scope)
         first = True
@@ -197,6 +212,9 @@ class ContentTracer:
             is_param = d.kind == "function" and any(p.name == name for p in d.params)
             if is_param:
                 out |= self._param(d, name, depth, active, budget)
+            elif js and d.kind == "function" and (at := content_js.destructured(self, d, name)) is not None:
+                is_param = True
+                out |= content_js.destructured_param(self, d, name, at, depth, active, budget)
             out |= self._assigned(d, name, depth, active, budget)
             if d.kind == "module" or is_param or name in self.ix.structures[d.file].locals.get(d.id, frozenset()):
                 return out
@@ -291,7 +309,7 @@ class ContentTracer:
         if pf is None:
             return None
         node: Node | None = pf.root.descendant_for_byte_range(start, end)
-        while node is not None and node.parent is not None and (node.parent.start_byte, node.parent.end_byte) == (start, end) and node.parent.type not in ("expression_statement", "module", "block"):
+        while node is not None and node.parent is not None and (node.parent.start_byte, node.parent.end_byte) == (start, end) and node.parent.type not in ("expression_statement", "module", "block", "program", "statement_block"):
             node = node.parent
         return node if node is not None and (node.start_byte, node.end_byte) == (start, end) else None
 

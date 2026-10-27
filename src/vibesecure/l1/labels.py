@@ -35,7 +35,7 @@ from vibesecure.model.decisions import DecisionsAdapter, DecisionsRequest, YesNo
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 KIND = "label-symbols"
 BATCH = 20
 SITES_PER_SYMBOL = 2
@@ -103,7 +103,7 @@ Rules:
 1. Label what the library function does when called, judged from its name, the library and the call sites. If you are not sure it performs one of the operations, use "none".
 2. Constructors that only build a client are model_config for language or embedding model clients and none for any other client. Building message objects is prompt_build, not llm_call. Converting or parsing documents is file_read or none unless the call itself sends the content to a language model.
 3. returns_external_data is true when the call's result carries content from outside the program: model output, a web response, file contents, retrieved documents, rows from a database, a tool result.
-4. data_arguments lists the arguments that carry the prompt, messages, query, command, code, SQL, URL or path: keyword names as written at the call site, or positions "0", "1"... Empty when there are none.
+4. data_arguments lists the arguments that carry the prompt, messages, query, command, code, SQL, URL or path: keyword names as written at the call site (for a call that takes one options object, such as `f({{ system, messages }})`, the property names), or positions "0", "1"... Empty when there are none.
 5. confidence is a number from 0 to 1. Answer every symbol exactly once. Reply with JSON matching the schema and nothing else."""
 
 

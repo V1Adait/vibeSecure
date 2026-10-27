@@ -66,7 +66,8 @@ def build_harness(
         op_by_end[(ext.file, ext.end_byte)] = node.id
         op_index[node.id] = (op, ext.caller, ext.file, ext.start_byte)
     # Agents first: their tools are where prompt tracing stops (a tool's output is a tool result).
-    agents = build_agents(cg, op_index, endpoints, ctx)
+    op_tools = {n.id for n in operations.nodes if n.type.value == "Tool"}
+    agents = build_agents(cg, op_index, endpoints, ctx, known_tools=op_tools)
     res.nodes += agents.nodes
     res.edges += agents.edges
     res.counts.update({"agents": agents.agents, "tools": agents.tools, "gates": agents.gates, "approval_routes": agents.approval_routes})

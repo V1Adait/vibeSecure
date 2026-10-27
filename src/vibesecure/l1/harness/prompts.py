@@ -18,6 +18,7 @@ from typing import Any
 
 from vibesecure.l1.harness.content import ContentTracer, Origin
 from vibesecure.l1.labels import LabelResult
+from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
 from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
@@ -48,22 +49,53 @@ def _ev(file: str, line: int, start: int, end: int, method: str) -> Evidence:
     return Evidence(file=file, start_line=line, end_line=line, span=SyntaxSpan(node_type="expression", start_byte=start, end_byte=end), extraction_method=method)
 
 
-def _argument(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> tuple[int, int] | None:
-    """Span of the prompt argument of a call: a named data argument, else the first positional."""
+PROMPT_KEYS = ("system", "messages", "prompt", "input", "contents", "content", "query", "text")
+
+
+def _arguments(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> list[tuple[int, int]]:
+    """Spans of the arguments that carry a call's prompt: the labelled data arguments (a position,
+    a keyword, or an option of the options object), else a conventional keyword, else the first
+    positional argument unless that is an options object with none of them."""
     site = next((s for s in cg.sites if s.file == ext.file and s.end_byte == ext.end_byte and not s.decorator), None)
     if site is None:
-        return None
+        return []
     plain = [a for a in site.arguments if a.keyword is None]
+    picked = []
     for w in wanted:
-        if w.isdigit() and int(w) < len(plain):
-            return plain[int(w)].value.start_byte, plain[int(w)].value.end_byte
-        named = next((a for a in site.arguments if a.keyword == w), None)
-        if named is not None:
-            return named.value.start_byte, named.value.end_byte
-    for a in site.arguments:
-        if a.keyword in ("messages", "prompt", "input", "contents", "content", "query", "text"):
-            return a.value.start_byte, a.value.end_byte
-    return (plain[0].value.start_byte, plain[0].value.end_byte) if plain else None
+        arg = plain[int(w)] if w.isdigit() and int(w) < len(plain) else site.named(w)
+        if arg is not None and arg not in picked:
+            picked.append(arg)
+    if not picked:
+        picked = [a for a in (*site.arguments, *site.options) if a.keyword in PROMPT_KEYS]
+    if not picked and plain and not (site.options and plain[0].value.type == "object"):
+        picked = [plain[0]]
+    return [(a.value.start_byte, a.value.end_byte) for a in picked]
+
+
+TABLE_CALLS = frozenset({"from", "table", "collection"})
+
+
+def _chain_tables(cg: CodeGraph, ext: ExternalCall) -> set[str]:
+    """Tables named earlier in a method chain: `supabase.from("notes").select()` reads `notes`."""
+    pf = cg.parsed.get(ext.file)
+    if pf is None or pf.language not in JS_FAMILY:
+        return set()
+    node = pf.root.descendant_for_byte_range(ext.start_byte, ext.end_byte)
+    while node is not None and (node.start_byte, node.end_byte) != (ext.start_byte, ext.end_byte):
+        node = node.parent
+    names: set[str] = set()
+    while node is not None and node.type == "call_expression":
+        fn = node.child_by_field_name("function")
+        if fn is None or fn.type != "member_expression":
+            break
+        prop, obj = fn.child_by_field_name("property"), fn.child_by_field_name("object")
+        if prop is not None and pf.text(prop) in TABLE_CALLS:
+            args = node.child_by_field_name("arguments")
+            first = args.named_children[0] if args is not None and args.named_children else None
+            if first is not None and first.type == "string":
+                names.add(pf.text(first).strip("'\"` ").lower())
+        node = obj
+    return names
 
 
 def _store_names(tracer: ContentTracer, cg: CodeGraph, ext: ExternalCall, operation: str) -> set[str]:
@@ -71,8 +103,8 @@ def _store_names(tracer: ContentTracer, cg: CodeGraph, ext: ExternalCall, operat
     site = next((s for s in cg.sites if s.file == ext.file and s.end_byte == ext.end_byte and not s.decorator), None)
     if site is None:
         return set()
-    names: set[str] = set()
-    candidates = [a for a in site.arguments if a.keyword in (None, "collection_name", "query", "table", "path", "sql")][:2]
+    names: set[str] = _chain_tables(cg, ext)
+    candidates = [a for a in (*site.arguments, *site.options) if a.keyword in (None, "collection_name", "query", "table", "path", "sql")][:2]
     for a in candidates:
         for o in tracer.trace(ext.file, ext.caller, a.value.start_byte, a.value.end_byte):
             if o.kind != "text":
@@ -103,10 +135,10 @@ def build_prompts(
         label = labels.get(ext) if ext is not None else None
         if ext is None or label is None or label.operation not in ("llm_call", "agent_run", "embedding"):
             continue
-        span = _argument(cg, ext, label.data_arguments)
-        if span is None:
+        spans = _arguments(cg, ext, label.data_arguments)
+        if not spans:
             continue
-        origins = tracer.trace(file, ext.caller, span[0], span[1])
+        origins = frozenset().union(*(tracer.trace(file, ext.caller, a, b) for a, b in spans))
         for o in sorted(origins, key=lambda o: (o.file, o.start_byte)):
             if o.kind == "text" and len(o.detail.replace(" ", "")) >= MIN_PROMPT_CHARS and " " in o.detail.strip() and not _NOT_PROSE.match(o.detail):
                 key = (o.file, o.start_byte, o.end_byte)

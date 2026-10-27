@@ -27,7 +27,7 @@ from vibesecure.l1.parse import ParsedFile
 from vibesecure.l1.resolve.structure import CallSite, Definition, FileStructure, Store
 
 MAX_DEPTH = 8
-ADDERS = frozenset({"append", "add", "insert", "appendleft", "setdefault", "extend", "update"})
+ADDERS = frozenset({"append", "add", "insert", "appendleft", "setdefault", "extend", "update", "push", "unshift"})
 GETTERS = frozenset({"get", "pop", "setdefault"})
 
 Value = tuple[str, bool]  # (definition id, reached through a unique-name guess)
