@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.harness.agents import AgentContext, build_agents
 from vibesecure.l1.harness.content import ContentTracer
+from vibesecure.l1.harness.flows import Sink, build_flows
+from vibesecure.l1.harness.flows import config as flow_config
 from vibesecure.l1.harness.guards import build_guards
 from vibesecure.l1.harness.prompts import build_prompts
 from vibesecure.l1.labels import LabelResult
@@ -32,7 +34,7 @@ class HarnessResult:
         parts = [f"{c[k]} {label}" for k, label in (
             ("agents", "agent loop(s)"), ("tools", "tool(s)"), ("gates", "gate(s)"), ("approval_routes", "approval route(s)"),
             ("prompts", "prompt(s)"), ("context_edges", "context source link(s)"), ("memories", "memory store(s)"),
-            ("guarded_routes", "route(s) with dependencies"),
+            ("guarded_routes", "route(s) with dependencies"), ("sources", "untrusted source(s)"), ("flows", "untrusted flow(s)"),
         ) if c[k]]  # fmt: skip
         return ", ".join(parts) or "nothing found"
 
@@ -85,6 +87,21 @@ def build_harness(
         if op in ("llm_call", "agent_run") and nid not in fed:
             inputs = prompts.entry_inputs.get(nid)
             res.gaps.append(f"{nid}: prompt not traced" + (f" past parameter(s) {', '.join(inputs[:3])}" if inputs else ""))
+    # Untrusted data: sources traced back from every sink's data arguments.
+    sink_ops = set(flow_config().get("sink_operations", []))
+    sinks: list[Sink] = []
+    for n in operations.nodes:
+        span = n.evidence.span
+        call = by_span.get((n.evidence.file, span.start_byte, span.end_byte)) if span is not None and span.start_byte is not None and span.end_byte is not None else None
+        wanted = n.attrs.get("data_arguments")
+        if call is not None and n.attrs.get("operation") in sink_ops:
+            sinks.append(Sink(n.id, str(n.attrs["operation"]), call, tuple(str(a) for a in wanted) if isinstance(wanted, list) else ()))
+    tool_fns = {str(n.attrs["function"]): n.id for n in [*agents.nodes, *operations.nodes] if n.type.value == "Tool" and "function" in n.attrs}
+    # No tool stops here: tracing a sink's data into a tool's code must reach the tool's own parameters.
+    flows = build_flows(cg, sinks, op_by_end, endpoints, tool_fns, ContentTracer(cg, tracing))
+    res.nodes += flows.nodes
+    res.edges += flows.edges
+    res.counts.update({"sources": flows.sources, "flows": flows.flows, **{f"flows_{k}": v for k, v in flows.by_kind.items()}})
     # Inputs from parameters nobody passes: kept on the model call node for the untrusted-input stage.
     updated: list[Node] = []
     for node in operations.nodes:

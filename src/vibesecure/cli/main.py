@@ -111,6 +111,9 @@ def print_l1(l1: L1Result) -> None:
     if len(ops.doubtful) > 3:
         print(f"    ... and {len(ops.doubtful) - 3} more doubtful label(s)")
     print(f"  agent anatomy: {l1.harness.summary()}")
+    by_kind = {k.removeprefix("flows_").replace("_", " "): v for k, v in l1.harness.counts.items() if k.startswith("flows_")}
+    if by_kind:
+        print(f"    untrusted data reaches risky calls from: {', '.join(f'{v} {k}' for k, v in sorted(by_kind.items(), key=lambda kv: -kv[1]))}")
     for gap in l1.harness.gaps[:5]:
         print(f"    gap: {gap}")
     if len(l1.harness.gaps) > 5:

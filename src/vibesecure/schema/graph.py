@@ -19,6 +19,7 @@ class NodeType(StrEnum):
     TABLE = "Table"
     POLICY = "Policy"
     EXTERNAL_API = "ExternalAPI"
+    SOURCE = "Source"  # untrusted data entering the program: request input, tool input, model output, web content
     OPERATION = "Operation"  # a call that does something risky: shell, code execution, a database write, ...
     # AI
     AGENT = "Agent"

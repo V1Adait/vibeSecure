@@ -347,7 +347,7 @@ def link_entrypoints(store: GraphStore, entry: "EntryResult") -> int:
 # config nodes are not code in a file.
 _CODE_NODES = frozenset({
     NodeType.MODULE, NodeType.FUNCTION, NodeType.CLASS, NodeType.HANDLER, NodeType.MIDDLEWARE, NodeType.ENDPOINT,
-    NodeType.OPERATION, NodeType.LLM_CALL, NodeType.TOOL, NodeType.PROMPT, NodeType.MEMORY, NodeType.AGENT,
+    NodeType.OPERATION, NodeType.SOURCE, NodeType.LLM_CALL, NodeType.TOOL, NodeType.PROMPT, NodeType.MEMORY, NodeType.AGENT,
     NodeType.CONTROL_LOOP, NodeType.APPROVAL_GATE, NodeType.VECTOR_STORE, NodeType.CONTEXT_ASSEMBLY,
 })  # fmt: skip
 
