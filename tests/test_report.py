@@ -18,6 +18,8 @@ from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.engine import CheckRun
 from vibesecure.model.budget import Budget
 from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, VIEW_FILE, build_report, write_outputs
+from sarif_pydantic import Level, load
+from vibesecure.report.sarif import SARIF_FILE, build_sarif, write_sarif
 from vibesecure.report.verdict import INCOMPLETE, ISSUES_FOUND, NO_ISSUES, combined_verdict
 from vibesecure.report.terminal import format_node, format_paths, format_view
 
@@ -86,7 +88,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     out, l0, l1, l2 = scanned
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
     paths = write_outputs(out, ROUTES, combined_verdict(l0, l2), l0, l1, l2, view)
-    assert [p.name for p in paths] == [REPORT_FILE, VIEW_FILE, GRAPH_FILE]
+    assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, VIEW_FILE, GRAPH_FILE]
     report = json.loads((out / REPORT_FILE).read_text(encoding="utf-8"))
     assert report["format"] == "vibesecure.report/1" and report["verdict"]["status"] == "issues_found" and report["tool"]["name"] == "vibesecure"
     assert [f["check_id"] for f in report["findings"]] == ["route-without-auth", "route-without-auth"]
@@ -94,7 +96,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     assert first["layer"] == "l2" and first["fix_type"] == "generated" and first["needs_verification"] is True and first["evidence"]["span"]["start_byte"] is not None
     assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True}
     assert report["model_use"]["calls"] > 0 and report["model_use"]["cost_usd"] >= 0 and "label-symbols" in report["model_use"]["by_step"]
-    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "security_view": VIEW_FILE}
+    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE}
 
 
 def test_the_reports_are_the_same_for_the_same_scan(tmp_path: Path) -> None:
@@ -186,3 +188,38 @@ def test_formatting_helpers_work_on_a_view_directly(scanned: tuple[Path, L0Resul
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
     assert format_view(view).startswith("Security view:") and format_paths(view).startswith("FINDING PATHS (2)") and "GET /health" in format_view(view)
     assert "No node" in format_node(view, "zzz")
+
+
+# ------------------------------------------------------------------------------------------- SARIF
+
+
+def test_sarif_has_one_result_per_finding_with_the_stable_id_and_location(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
+    out, l0, _, l2 = scanned
+    write_sarif(out / SARIF_FILE, l0, l2)
+    raw = json.loads((out / SARIF_FILE).read_text(encoding="utf-8"))
+    assert raw["version"] == "2.1.0" and raw["$schema"].endswith("sarif-2.1.0.json")
+    run = load(out / SARIF_FILE).runs[0]  # reads back through the SARIF models
+    assert run.tool.driver.name == "vibesecure" and [r.id for r in run.tool.driver.rules or []] == ["route-without-auth"]
+    results = run.results or []
+    assert len(results) == 2 and {r.rule_id for r in results} == {"route-without-auth"}
+    first, ids = results[0], {f.id for f in l2.findings}
+    assert {r.partial_fingerprints["vibesecure/stableId/v1"] for r in results if r.partial_fingerprints} == ids
+    assert first.level == Level.ERROR and first.properties and first.properties["fixType"] == "generated" and first.properties["needsVerification"] is True
+    region = first.locations[0].physical_location.region  # type: ignore[index, union-attr]
+    assert region and region.start_line and region.byte_offset is not None and not first.locations[0].physical_location.artifact_location.uri.startswith("/")  # type: ignore[index, union-attr]
+
+
+def test_sarif_lists_suppressed_findings_as_suppressed_with_the_preventing_code(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
+    _, l0, _, l2 = scanned
+    sarif = build_sarif(l0, L2Result(findings=[], suppressed=[(l2.findings[0], "if (!user) return 401")], runs=l2.runs))
+    (result,) = sarif.runs[0].results or []
+    assert result.suppression and result.suppression.kind == "inSource" and "if (!user) return 401" in (result.suppression.justification or "")
+
+
+def test_sarif_is_the_same_for_the_same_scan_and_empty_when_nothing_was_found(tmp_path: Path) -> None:
+    texts = []
+    for name in ("a", "b"):
+        _, l0, _, l2 = (lambda o: (o, *scan_to(o)))(tmp_path / name)
+        texts.append(build_sarif(l0, l2).model_dump_json(by_alias=True, exclude_none=True))
+    assert texts[0] == texts[1]
+    assert build_sarif(l0_for(["a.ts"]), L2Result()).runs[0].results == []

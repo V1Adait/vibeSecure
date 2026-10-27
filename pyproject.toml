@@ -11,6 +11,7 @@ dependencies = [
     "pydantic>=2.14.1",
     "pygls==2.1.1",
     "pyyaml>=6.0.3",
+    "sarif-pydantic>=0.6.2",
     "tree-sitter>=0.26.0",
     "tree-sitter-javascript>=0.25.0",
     "tree-sitter-python>=0.25.0",
@@ -37,5 +38,5 @@ addopts = "-m 'not integration'"
 markers = ["integration: runs real scanner binaries from the cache (never downloads)"]
 
 [[tool.mypy.overrides]]
-module = ["networkx.*", "yaml.*"]
+module = ["networkx.*", "yaml.*", "sarif_pydantic.*"]
 ignore_missing_imports = true
