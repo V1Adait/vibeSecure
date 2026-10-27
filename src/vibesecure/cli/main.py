@@ -18,6 +18,7 @@ from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
+from vibesecure.l1.sql.pgbinary import ensure_pglast
 from vibesecure.model.budget import Approval, Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
@@ -130,6 +131,8 @@ def print_l1(l1: L1Result) -> None:
             print(f"    {len(guarded)} route(s) with middleware before them, {len(l1.entry.guards)} middleware link(s)")
     for gap in l1.entry.gaps[:3]:
         print(f"    gap: {gap}")
+    if l1.schema.files:
+        print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides
     if sides.files or sides.unknown:
         print(f"  where TS/JS code runs: {sides.summary()}")
@@ -199,6 +202,7 @@ def scan(
     metadata_fetch: Fetch | None = http_fetch,
     approve_over_soft_cap: bool = False,
     typescript_server: bool = False,
+    sql_parser: bool = False,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -219,6 +223,7 @@ def scan(
             models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
             budget=Budget(approval=soft_cap_approval(approve_over_soft_cap)),
             ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
+            pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
         )  # fmt: skip
     finally:
         store.close()
@@ -243,10 +248,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="allow model use past the $0.50 soft cap without asking, up to the $2.00 hard cap",
     )  # fmt: skip
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
+    scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
     args = parser.parse_args(argv)
     return scan(
         args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap,
-        typescript_server=not args.no_typescript_server,
+        typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser,
     )  # fmt: skip
 
 

@@ -14,6 +14,7 @@ from vibesecure.l1.harness.agents import AgentContext, build_agents
 from vibesecure.l1.harness.content import ContentTracer
 from vibesecure.l1.harness.flows import Callback, Sink, build_flows
 from vibesecure.l1.harness.flows import config as flow_config
+from vibesecure.l1.harness.prompts import _store_names
 from vibesecure.l1.harness.guards import build_guards
 from vibesecure.l1.harness.prompts import build_prompts
 from vibesecure.l1.labels import LabelResult
@@ -22,8 +23,19 @@ from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.schema.graph import Edge, Node
 
 
+@dataclass(frozen=True)
+class StoreAccess:
+    """A labelled database or vector-store call and the stores (tables, collections) it names."""
+
+    node_id: str
+    operation: str
+    names: tuple[str, ...]
+    file: str
+
+
 @dataclass
 class HarnessResult:
+    store_access: list[StoreAccess] = field(default_factory=list)
     nodes: list[Node] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     counts: Counter[str] = field(default_factory=Counter)
@@ -113,7 +125,13 @@ def build_harness(
             for fn in x.function_args:
                 callbacks.setdefault(fn, Callback(registered, callback_ops[lab.operation]["kind"], callback_ops[lab.operation]["trust"]))
     # No tool stops here: tracing a sink's data into a tool's code must reach the tool's own parameters.
-    flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, callbacks, browser_files, ContentTracer(cg, tracing))
+    flow_tracer = ContentTracer(cg, tracing)
+    flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, callbacks, browser_files, flow_tracer)
+    for access in [*sinks, *reads]:
+        if access.operation in ("db_read", "db_write", "vector_query", "vector_write"):
+            names = tuple(sorted(_store_names(flow_tracer, cg, access.call, access.operation)))
+            if names:
+                res.store_access.append(StoreAccess(access.node_id, access.operation, names, access.call.file))
     res.gaps += [f"untrusted flow: {g}" for g in flows.gaps]
     res.nodes += flows.nodes
     res.edges += flows.edges

@@ -1,0 +1,37 @@
+{
+  "version": "8.7",
+  "license": "GPL-3.0-or-later",
+  "python": "cp314",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://files.pythonhosted.org/packages/ad/20/4482ed6698f4b92e35cc409000160ed56c7967240a4f6cf2679b8d037525/pglast-8.7-cp314-cp314-win_amd64.whl",
+      "sha256": "fccddc3c69d57f8941201c8ebd3710d54987f38c4ca540007420208913e270ac",
+      "size": 1645190
+    },
+    "windows-aarch64": {
+      "url": "https://files.pythonhosted.org/packages/08/07/9f6ff1b85690724ad24271985e3048b6ec4363bb7c3a855b683b2ee9652e/pglast-8.7-cp314-cp314-win_arm64.whl",
+      "sha256": "37dba5d5fdd48c8b2baac80331d03aef772adf8bd087c912485c2ba4428bbca7",
+      "size": 1500714
+    },
+    "linux-x86_64": {
+      "url": "https://files.pythonhosted.org/packages/f9/5c/750042c8967e51e3c944bb9759e72ab3f57e5b2c5d421d05da34aa2c6b94/pglast-8.7-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "3dcb2684735037e552c3c6da624a310bdea04216076399b50d293391e5b84783",
+      "size": 8007547
+    },
+    "linux-aarch64": {
+      "url": "https://files.pythonhosted.org/packages/49/85/e137b52fed41cd51a2dd55409f07ff0ce209518da61a913ca75ee671f717/pglast-8.7-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+      "sha256": "d28dc7b364ad30afa4a60b61b9c92d93830c1f9f932f15649cd64d2ddce67bf4",
+      "size": 7758335
+    },
+    "darwin-x86_64": {
+      "url": "https://files.pythonhosted.org/packages/d2/aa/cb1c01bbdd2a1644efdf4465d72f200402b5dab4bf76669878f6752cc981/pglast-8.7-cp314-cp314-macosx_10_15_x86_64.whl",
+      "sha256": "bcee58ae3ee87b9372da7c5568178232cc75023f27d8c922372426450707b281",
+      "size": 1783670
+    },
+    "darwin-aarch64": {
+      "url": "https://files.pythonhosted.org/packages/a3/a7/5c783897615d4ce9401402990e082e40bb8728bd42f81d7e00d92e2d7c46/pglast-8.7-cp314-cp314-macosx_11_0_arm64.whl",
+      "sha256": "bfcf70429139d7ab34e00c0ab88227fe544a14e9fbd262cfc003b611a38472e5",
+      "size": 1706096
+    }
+  }
+}

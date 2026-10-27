@@ -17,9 +17,10 @@ from vibesecure.l1.entrypoints import EntryResult, build_entrypoints
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
+from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
 from vibesecure.l1.link import (
-    LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_sides, package_id,
+    LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
@@ -70,6 +71,7 @@ class L1Result:
     harness: HarnessResult = field(default_factory=HarnessResult)
     entry: EntryResult = field(default_factory=EntryResult)
     sides: SideResult = field(default_factory=SideResult)
+    schema: SchemaResult = field(default_factory=SchemaResult)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -116,6 +118,7 @@ def run_l1(
     fetch: Fetch | None = http_fetch,
     work_dir: Path | None = None,
     ts_server: Callable[[], Path | None] | None = None,
+    pglast: Callable[[], Path | None] | None = None,
 ) -> L1Result:
     models = models or model_setup()
     budget = budget or Budget()
@@ -145,6 +148,7 @@ def run_l1(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")))  # fmt: skip
     config = ingest(root, unvendored)
+    schema = read_schema(root, unvendored, pglast)
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
@@ -153,8 +157,9 @@ def run_l1(
         link_harness(store, harness)
         counts = link_config(store, config)
         link_sides(store, sides, config)
+        link_schema(store, schema, harness.store_access)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema,
     )  # fmt: skip

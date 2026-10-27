@@ -21,7 +21,8 @@ from vibesecure.l1.operations import OperationGraph
 
 if TYPE_CHECKING:
     from vibesecure.l1.entrypoints import EntryResult
-    from vibesecure.l1.harness import HarnessResult
+    from vibesecure.l1.harness import HarnessResult, StoreAccess
+    from vibesecure.l1.sql.read import SchemaResult
     from vibesecure.l1.sides import SideResult
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import Definition
@@ -329,7 +330,7 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_sides", "mapping_summary",
+    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
     "module_id", "package_id",
 ]
 
@@ -386,6 +387,54 @@ def link_operations(store: GraphStore, ops: OperationGraph) -> int:
     for edge in ops.edges:
         store.upsert_edge(edge)
     return len(ops.nodes)
+
+
+def link_schema(store: GraphStore, result: "SchemaResult", access: "list[StoreAccess]") -> dict[str, int]:
+    """Table and view nodes, their policies, and the code that queries each table."""
+    counts: dict[str, int] = defaultdict(int)
+    for t in result.schema.tables.values():
+        w = t.where
+        ev = Evidence(file=w.file, start_line=w.line, end_line=w.line, span=SyntaxSpan(node_type="statement", start_byte=w.start_byte, end_byte=w.end_byte),
+                      extraction_method="sql migration (pglast)")  # fmt: skip
+        reachable = [r for r in ("anon", "authenticated") if r not in t.revoked and "public" not in t.revoked] if t.schema == "public" else []
+        table_attrs: dict[str, Any] = {
+            "schema": t.schema, "kind": t.kind, "columns": t.columns[:60], "rls_enabled": t.rls_enabled, "rls_forced": t.rls_forced,
+            "policy_count": len(t.policies), "security_invoker": t.security_invoker, "api_roles": reachable,
+            "granted": sorted(t.granted), "revoked": sorted(t.revoked),
+        }  # fmt: skip
+        store.upsert_node(Node(id=f"table:{t.key}", type=NodeType.TABLE, name=t.key, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC, attrs=table_attrs))
+        counts["tables"] += 1
+        for p in t.policies.values():
+            pw = p.where
+            pev = Evidence(file=pw.file, start_line=pw.line, end_line=pw.line,
+                           span=SyntaxSpan(node_type="statement", start_byte=pw.start_byte, end_byte=pw.end_byte), extraction_method="sql migration (pglast)")  # fmt: skip
+
+            def describe(c: Any) -> Any:
+                return None if c is None else {"always_true": c.always_true, "functions": c.functions, "columns": c.columns, "subquery": c.subquery}
+
+            pid = f"policy:{t.key}/{p.name}"
+            policy_attrs: dict[str, Any] = {
+                "table": t.key, "command": p.command, "permissive": p.permissive, "roles": p.roles, "using": describe(p.using),
+                "with_check": describe(p.check), "text": p.text,
+                "always_true": bool((p.using and p.using.always_true) or (p.check and p.check.always_true)),
+            }  # fmt: skip
+            store.upsert_node(Node(id=pid, type=NodeType.POLICY, name=p.name, evidence=pev, confidence=1.0, resolved_by=ResolvedBy.STATIC, attrs=policy_attrs))
+            store.upsert_edge(Edge(source=f"table:{t.key}", target=pid, type=EdgeType.GUARDED_BY, evidence=pev, confidence=1.0,
+                                   resolved_by=ResolvedBy.STATIC, attrs={"command": p.command}))  # fmt: skip
+            counts["policies"] += 1
+    for a in access:
+        for name in a.names:
+            table = result.schema.find(name)
+            if table is None:
+                continue
+            node = store.get_node(a.node_id)
+            if node is None:
+                continue
+            kind = EdgeType.WRITES_TO if a.operation in ("db_write", "vector_write") else EdgeType.READS_FROM
+            store.upsert_edge(Edge(source=a.node_id, target=f"table:{table.key}", type=kind, evidence=node.evidence, confidence=0.9,
+                                   resolved_by=ResolvedBy.STATIC, attrs={"operation": a.operation, "table": table.key}))  # fmt: skip
+            counts["access"] += 1
+    return counts
 
 
 def link_config(store: GraphStore, cfg: ConfigIngest) -> dict[str, int]:
