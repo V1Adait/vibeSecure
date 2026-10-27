@@ -16,6 +16,7 @@ from typing import Any
 
 import yaml
 
+from vibesecure.l1.infra import IAC_SUFFIXES, ContainerDef, K8sSecret, is_dockerfile, looks_like_kubernetes, parse_dockerfile, parse_kubernetes
 from vibesecure.schema.evidence import Frozen
 
 _ENV_READ = [
@@ -28,6 +29,7 @@ _ENV_READ = [
 ]
 _ENV_FILE_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 _SECRET_LIKE = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|AUTH|DSN|SERVICE_ROLE|BEARER)", re.IGNORECASE)
+MAX_MANIFEST_CHARS = 1_000_000
 _SOURCE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 
 MCP_FILES = {".mcp.json", "mcp.json", "claude_desktop_config.json", "mcp_config.json"}
@@ -100,6 +102,9 @@ class ConfigIngest(Frozen):
     services: list[ComposeService] = []
     workflows: list[Workflow] = []
     deploy_targets: list[tuple[str, str]] = []  # (file, platform)
+    containers: list[ContainerDef] = []  # from Dockerfiles and Kubernetes manifests
+    k8s_secrets: list[K8sSecret] = []
+    iac_files: list[str] = []  # Terraform, Bicep...: not read here (Trivy covers them)
     warnings: list[str] = []
 
 
@@ -320,6 +325,9 @@ def ingest(root: Path, files: list[str]) -> ConfigIngest:
     services: list[ComposeService] = []
     workflows: list[Workflow] = []
     deploys: list[tuple[str, str]] = []
+    containers: list[ContainerDef] = []
+    k8s_secrets: list[K8sSecret] = []
+    iac: list[str] = []
     warnings: list[str] = []
     for rel in files:
         p = PurePosixPath(rel)
@@ -335,9 +343,21 @@ def ingest(root: Path, files: list[str]) -> ConfigIngest:
                 workflows.append(parse_workflow((root / rel).read_text(encoding="utf-8", errors="replace"), rel))
             if name in _DEPLOY_FILES:
                 deploys.append((rel, _DEPLOY_FILES[name]))
+            if is_dockerfile(p.name):
+                dockerfile = parse_dockerfile((root / rel).read_text(encoding="utf-8", errors="replace"), rel)
+                if dockerfile is not None:
+                    containers.append(dockerfile)
+            elif name.endswith((".yaml", ".yml")) and name not in _COMPOSE_NAMES and ".github" not in p.parts:
+                text = (root / rel).read_text(encoding="utf-8", errors="replace")[:MAX_MANIFEST_CHARS]
+                if looks_like_kubernetes(text):
+                    found, secrets = parse_kubernetes(text, rel)
+                    containers += found
+                    k8s_secrets += secrets
+            elif name.endswith(IAC_SUFFIXES):
+                iac.append(rel)
         except (OSError, ValueError, yaml.YAMLError, AttributeError, TypeError) as exc:
             warnings.append(f"{rel}: could not be read as config ({type(exc).__name__})")
     return result.model_copy(
         update={"mcp_servers": mcp, "harness": harness, "services": services, "workflows": workflows,
-                "deploy_targets": deploys, "warnings": warnings}  # fmt: skip
+                "deploy_targets": deploys, "containers": containers, "k8s_secrets": k8s_secrets, "iac_files": iac, "warnings": warnings}  # fmt: skip
     )

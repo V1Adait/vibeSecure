@@ -6,7 +6,7 @@ is `pkg:<ecosystem>/<name>`.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from typing import TYPE_CHECKING, Any
 
@@ -53,6 +53,7 @@ class LinkStats:
     call_edges: int = 0  # function -> function
     attached_findings: int = 0
     unattached_findings: int = 0
+    unattached: "list[Finding]" = field(default_factory=list)  # findings in files with no code node (config, lock files, IaC)
 
     def summary(self) -> str:
         return (
@@ -296,6 +297,7 @@ def _link(
         store.upsert_finding(finding)
         if target is None:
             stats.unattached_findings += 1
+            stats.unattached.append(finding)
             continue
         store.attach_finding(target, finding.id)
         stats.attached_findings += 1
@@ -330,7 +332,7 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
+    "LinkStats", "PackageState", "link", "attach_file_findings", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
     "module_id", "package_id",
 ]
 
@@ -437,6 +439,34 @@ def link_schema(store: GraphStore, result: "SchemaResult", access: "list[StoreAc
     return counts
 
 
+_CONFIG_NODES = (NodeType.CONTAINER, NodeType.CI_WORKFLOW, NodeType.DEPLOY_TARGET, NodeType.MCP_SERVER, NodeType.HARNESS_CONFIG)
+
+
+def attach_file_findings(store: GraphStore, unattached: "list[Finding]") -> dict[str, int]:
+    """A file node for every config file (it defines the containers, workflows... in it) and for
+    every other file that has a finding but no code node (an .env, a Terraform file, a lock file);
+    the findings L0 made there attach to it."""
+    counts: dict[str, int] = defaultdict(int)
+    defined: dict[str, list[str]] = defaultdict(list)
+    for node_type in _CONFIG_NODES:
+        for node in store.nodes(node_type):
+            defined[node.evidence.file].append(node.id)
+    files = set(defined) | {f.evidence.file for f in unattached}
+    for file in sorted(files):
+        mid = module_id(file)
+        if store.get_node(mid) is None:
+            store.upsert_node(Node(id=mid, type=NodeType.MODULE, name=file, evidence=_file_evidence(file, "file"), confidence=1.0,
+                                   resolved_by=ResolvedBy.STATIC, attrs={"kind": "file"}))  # fmt: skip
+            counts["file_nodes"] += 1
+        for nid in defined.get(file, ()):
+            store.upsert_edge(Edge(source=mid, target=nid, type=EdgeType.INVOKES, evidence=_file_evidence(file, "file"), confidence=1.0,
+                                   resolved_by=ResolvedBy.STATIC, attrs={"role": "defines"}))  # fmt: skip
+    for finding in unattached:
+        store.attach_finding(module_id(finding.evidence.file), finding.id)
+        counts["attached"] += 1
+    return dict(counts)
+
+
 def link_config(store: GraphStore, cfg: ConfigIngest) -> dict[str, int]:
     """Nodes and edges for env vars, MCP servers, harness files, containers, workflows, deploy targets."""
     counts: dict[str, int] = defaultdict(int)
@@ -499,6 +529,25 @@ def link_config(store: GraphStore, cfg: ConfigIngest) -> dict[str, int]:
             "mounts_docker_socket": svc.mounts_docker_socket, "host_mounts": svc.host_mounts})  # fmt: skip
         for env in svc.env_names:
             edge(cid, credential(env, svc.file), EdgeType.READS_FROM, svc.file)
+    for c in cfg.containers:
+        cid = f"{c.file}::container" if c.kind == "dockerfile" else f"{c.file}::k8s:{c.name}"
+        container_attrs: dict[str, Any] = {
+            "kind": c.kind, "workload": c.workload, "image": c.image, "image_pin": c.image_pin, "runs_as_root": c.runs_as_root, "user": c.user,
+            "ports": c.ports, "env_names": c.env_names, "secret_refs": c.secret_refs, "baked_secrets": c.baked_secrets, "privileged": c.privileged,
+            "allow_privilege_escalation": c.allow_privilege_escalation, "read_only_root_filesystem": c.read_only_root_filesystem,
+            "host_network": c.host_network, "host_mounts": c.host_mounts, "exposure": c.exposure, "flags": c.flags,
+        }  # fmt: skip
+        put(cid, NodeType.CONTAINER, c.name, c.file, container_attrs, c.line)
+        for env in c.env_names:
+            edge(cid, credential(env, c.file, secret_like=bool(env in c.baked_secrets)), EdgeType.READS_FROM, c.file, c.line)
+        for ref in c.secret_refs:
+            sid = f"k8s-secret:{c.namespace or 'default'}/{ref}"
+            if store.get_node(sid) is None:
+                put(sid, NodeType.CREDENTIAL, ref, c.file, {"kind": "k8s_secret", "defined_in_repo": False})
+            edge(cid, sid, EdgeType.READS_FROM, c.file, c.line)
+    for ks in cfg.k8s_secrets:
+        put(f"k8s-secret:{ks.namespace}/{ks.name}", NodeType.CREDENTIAL, ks.name, ks.file,
+            {"kind": "k8s_secret", "keys": ks.keys, "values_committed": ks.values_committed, "defined_in_repo": True})  # fmt: skip
     for wf in cfg.workflows:
         wid = f"{wf.file}::<workflow>"
         put(wid, NodeType.CI_WORKFLOW, wf.name, wf.file, {

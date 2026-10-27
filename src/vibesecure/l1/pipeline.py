@@ -20,7 +20,7 @@ from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
 from vibesecure.l1.link import (
-    LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
+    LinkStats, link, attach_file_findings, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
@@ -158,6 +158,7 @@ def run_l1(
         counts = link_config(store, config)
         link_sides(store, sides, config)
         link_schema(store, schema, harness.store_access)
+        attach_file_findings(store, stats.unattached)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,

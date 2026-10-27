@@ -131,6 +131,14 @@ def print_l1(l1: L1Result) -> None:
             print(f"    {len(guarded)} route(s) with middleware before them, {len(l1.entry.guards)} middleware link(s)")
     for gap in l1.entry.gaps[:3]:
         print(f"    gap: {gap}")
+    cfg = l1.config
+    if cfg.containers or cfg.services or cfg.workflows or cfg.iac_files:
+        docker = sum(1 for c in cfg.containers if c.kind == "dockerfile")
+        weak = sum(1 for c in cfg.containers if c.runs_as_root or c.privileged or c.host_network or c.baked_secrets) + sum(1 for x in cfg.services if x.privileged)
+        parts = [f"{docker} Dockerfile(s)", f"{len(cfg.containers) - docker} Kubernetes container(s)", f"{len(cfg.services)} compose service(s)", f"{len(cfg.workflows)} workflow(s)"]
+        print(f"  infrastructure: {', '.join(p for p in parts if not p.startswith('0 '))}"
+              + (f"; {weak} run as root, privileged, on the host network or with a secret baked in" if weak else "")
+              + (f"; {len(cfg.iac_files)} infrastructure-as-code file(s) listed only (scanned by Trivy, not read)" if cfg.iac_files else ""))  # fmt: skip
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides
