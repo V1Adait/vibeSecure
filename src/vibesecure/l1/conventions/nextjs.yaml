@@ -1,0 +1,23 @@
+# Next.js entry points by file layout. Enabled only when the scan finds the `next` package.
+name: nextjs
+enabled_by:
+  packages: ["npm:next"]
+endpoints:
+  - kind: app_route              # app/**/route.ts exporting HTTP-method functions
+    files: ["app/**/route.ts", "app/**/route.js", "app/**/route.tsx", "src/app/**/route.ts", "src/app/**/route.js"]
+    exports: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+    path_from: app
+  - kind: pages_api               # pages/api/**: the default export serves every method
+    files: ["pages/api/**/*.ts", "pages/api/**/*.js", "src/pages/api/**/*.ts", "src/pages/api/**/*.js"]
+    exports: [default]
+    method: ANY
+    path_from: pages
+    file_name_is_segment: true
+  - kind: server_action           # a file marked "use server": every exported function is callable
+    directive: use server
+    exports: ["*"]
+    method: POST
+    path: "action:{export}"
+middleware:
+  files: ["middleware.ts", "middleware.js", "src/middleware.ts", "src/middleware.js"]
+  export: middleware

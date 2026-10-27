@@ -1,0 +1,1 @@
+An Express API: global middleware, a router mounted behind an auth middleware, a public router with a rate-limited login, and a router-level middleware added after a route (which does not guard it). Nothing here is meant to run.

@@ -1,0 +1,10 @@
+# Supabase Edge Functions: one function per folder, served at /functions/v1/<folder>.
+name: supabase-functions
+enabled_by:
+  folders: ["supabase/functions"]
+endpoints:
+  - kind: edge_function
+    files: ["supabase/functions/*/index.ts", "supabase/functions/*/index.js"]
+    exports: [module]             # the file's top-level code registers the handler (Deno.serve)
+    method: ANY
+    path: "/functions/v1/{folder}"

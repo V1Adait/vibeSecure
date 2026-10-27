@@ -113,8 +113,16 @@ def print_l1(l1: L1Result) -> None:
         print(f"    ... and {len(l1.harness.gaps) - 5} more gap(s)")
     if l1.endpoints:
         unconfirmed = sum(1 for e in l1.endpoints if not e.confirmed)
-        note = f" ({unconfirmed} by shape only: the framework is not classified)" if unconfirmed else ""
-        print(f"  routes: {len(l1.endpoints)}{note}")
+        by_convention = sum(1 for e in l1.endpoints if e.convention)
+        notes = [f"{unconfirmed} by shape only: the framework is not classified"] if unconfirmed else []
+        if by_convention:
+            notes.append(f"{by_convention} from file layout ({', '.join(l1.entry.conventions)})")
+        print(f"  routes: {len(l1.endpoints)}" + (f" ({'; '.join(notes)})" if notes else ""))
+        guarded = {g.attrs.get("route") for g in l1.entry.guards if g.type.value == "guarded_by"}
+        if l1.entry.guards:
+            print(f"    {len(guarded)} route(s) with middleware before them, {len(l1.entry.guards)} middleware link(s)")
+    for gap in l1.entry.gaps[:3]:
+        print(f"    gap: {gap}")
     ai = _component_lines(l1, AI_CAPABILITIES)
     print("\nAI components found (packages the code uses; ? = the evidence is weaker):")
     print("\n".join(ai) if ai else "  none found")

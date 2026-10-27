@@ -36,6 +36,9 @@ class EndpointDef(Frozen):
     start_byte: int
     end_byte: int
     confirmed: bool = True  # the package is classified as an HTTP server (not only shaped like one)
+    handler_id: str | None = None  # the serving definition's node id, when it is not `file::handler`
+    mounted_at: str | None = None  # prefix the router is mounted at (`app.use("/api/auth", router)`)
+    convention: str | None = None  # set for routes known from file layout (Next.js, Supabase), not a call
 
     @property
     def node_id(self) -> str:

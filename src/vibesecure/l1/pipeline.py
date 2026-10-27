@@ -12,11 +12,12 @@ from vibesecure.l1.capabilities import AI_CAPABILITIES
 from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_inventory, mapping_coverage
 from vibesecure.l1.config import ConfigIngest, ingest
 from vibesecure.l1.endpoints import EndpointDef, find_endpoints
+from vibesecure.l1.entrypoints import EntryResult, build_entrypoints
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
-from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_harness, link_operations, package_id
+from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, package_id
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -63,6 +64,7 @@ class L1Result:
     labels: LabelResult = field(default_factory=LabelResult)
     operations: OperationGraph = field(default_factory=OperationGraph)
     harness: HarnessResult = field(default_factory=HarnessResult)
+    entry: EntryResult = field(default_factory=EntryResult)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -122,12 +124,15 @@ def run_l1(
     code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work")
     inventory = add_uses(inventory, typed_uses(code_graph, inventory))
     classified = classify_inventory(inventory, installed, ctx)
-    endpoints = find_endpoints(_server_sources(root, inventory), inventory, classified)
+    package_ids = {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages}
+    entry = build_entrypoints(code_graph, find_endpoints(_server_sources(root, inventory), inventory, classified),
+                              inventory, classified, package_ids)  # fmt: skip
+    endpoints = entry.endpoints
     labels = label_symbols(code_graph, inventory, classified, LabelContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
         decisions=models.decisions, decisions_model=models.decisions_model,
     ))  # fmt: skip
-    operations = build_operations(code_graph, labels, {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages})
+    operations = build_operations(code_graph, labels, package_ids)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
     ))  # fmt: skip
@@ -135,11 +140,12 @@ def run_l1(
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
+        link_entrypoints(store, entry)
         link_operations(store, operations)
         link_harness(store, harness)
         counts = link_config(store, config)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness,
+        labels=labels, operations=operations, harness=harness, entry=entry,
     )  # fmt: skip

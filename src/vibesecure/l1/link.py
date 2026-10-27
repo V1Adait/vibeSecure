@@ -20,6 +20,7 @@ from vibesecure.l1.manifests import normalise_pypi
 from vibesecure.l1.operations import OperationGraph
 
 if TYPE_CHECKING:
+    from vibesecure.l1.entrypoints import EntryResult
     from vibesecure.l1.harness import HarnessResult
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import Definition
@@ -327,9 +328,18 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_harness", "link_operations", "mapping_summary",
+    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "mapping_summary",
     "module_id", "package_id",
 ]
+
+
+def link_entrypoints(store: GraphStore, entry: "EntryResult") -> int:
+    """Middleware nodes and the guarded_by edges from route handlers to what runs before them."""
+    for node in entry.nodes:
+        store.upsert_node(node)
+    for edge in entry.guards:
+        store.upsert_edge(edge)
+    return len(entry.guards)
 
 
 def link_harness(store: GraphStore, harness: "HarnessResult") -> int:
@@ -435,10 +445,11 @@ def link_endpoints(store: GraphStore, endpoints: list[EndpointDef]) -> int:
             Node(id=ep.node_id, type=NodeType.ENDPOINT, name=f"{ep.method} {ep.path}", evidence=ev,
                  confidence=1.0 if ep.confirmed else 0.85, resolved_by=ResolvedBy.STATIC,
                  attrs={"method": ep.method, "path": ep.path, "framework": ep.package,
-                        "framework_classified": ep.confirmed})  # fmt: skip
+                        "framework_classified": ep.confirmed, "full_path": (ep.mounted_at or "") + ep.path,
+                        "convention": ep.convention})  # fmt: skip
         )
-        handler_id = f"{ep.file}::{ep.handler}"
-        if ep.handler != "<inline>":
+        handler_id = ep.handler_id or f"{ep.file}::{ep.handler}"
+        if ep.handler_id is not None or ep.handler != "<inline>":
             existing = store.get_node(handler_id)
             if existing is None:
                 store.upsert_node(
