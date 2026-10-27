@@ -13,6 +13,7 @@ name-based step, an attribute of an untyped object named like exactly one repo m
 `app.state.intake.process`), is marked `names` with confidence 0.5.
 """
 
+import builtins
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -20,12 +21,14 @@ from pathlib import Path, PurePosixPath
 
 from vibesecure.l0.coverage import classify
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path
-from vibesecure.l1.parse import ParsedFile, parse_source
+from vibesecure.l1.parse import JS_FAMILY, ParsedFile, language_for, parse_source
 from vibesecure.l1.usage import UseSite
 from vibesecure.l1.resolve.flow import FlowIndex, ValueFinder, build_store_index
+from vibesecure.l1.resolve.js import JsNames, read_aliases
 from vibesecure.l1.resolve.modules import partition, python_modules
 from vibesecure.l1.resolve.python import ClassFact, MypyFacts, Origin, Target, run_mypy
 from vibesecure.l1.resolve.structure import Argument, CallSite, Definition, Expr, FileStructure, Store, python_structure
+from vibesecure.l1.resolve.structure_js import js_structure
 
 CONFIDENCE: dict[str, float] = {
     "call": 0.95, "constructor": 0.95, "union": 0.9, "decorator": 0.9,  # mypy
@@ -36,6 +39,7 @@ CONFIDENCE: dict[str, float] = {
     "guess": 0.5,  # reached only through an attribute of an untyped object named like one repo member
 }  # fmt: skip
 STDLIB = "stdlib:python"
+_BUILTINS = frozenset(dir(builtins))  # the language's own names, not a list of libraries
 
 SiteKey = tuple[str, int, bool]
 Resolved = tuple[str, str, str, float]  # (callee def id, kind, method, confidence)
@@ -74,6 +78,7 @@ class ExternalCall:
 @dataclass
 class ResolveStats:
     python_files: int = 0
+    js_files: int = 0  # TypeScript and JavaScript, resolved by syntax and imports
     typed_files: int = 0
     test_files_skipped: int = 0
     excluded: dict[str, str] = field(default_factory=dict)
@@ -90,7 +95,8 @@ class ResolveStats:
         total = max(self.call_sites, 1)
         done = self.resolved_repo + self.resolved_external
         return (
-            f"{self.python_files} Python files ({self.typed_files} type-analysed, {self.test_files_skipped} test files left out), "
+            f"{self.python_files} Python files ({self.typed_files} type-analysed), {self.js_files} TypeScript/JavaScript files, "
+            f"{self.test_files_skipped} test files left out; "
             f"{self.call_sites} call sites: {self.resolved_repo} to repo code, {self.resolved_external} into packages or the "
             f"standard library, {self.call_sites - done} unresolved ({100 * done / total:.0f}% resolved)"
         )
@@ -102,6 +108,12 @@ class CodeGraph:
     edges: list[CallEdge]
     externals: list[ExternalCall]
     stats: ResolveStats
+    # Kept in memory for the stages built on the call graph (harness extraction), never stored.
+    structures: dict[str, FileStructure] = field(default_factory=dict)
+    parsed: dict[str, ParsedFile] = field(default_factory=dict)
+    flow: FlowIndex | None = None
+    site_targets: dict[SiteKey, list[str]] = field(default_factory=dict)
+    sites: list[CallSite] = field(default_factory=list)
 
     @cached_property
     def by_file(self) -> dict[str, list[Definition]]:
@@ -120,6 +132,7 @@ class _Resolver:
         facts: MypyFacts | None,
         inventory: Inventory,
         groups: list[list[str]],
+        aliases: list[tuple[str, list[str]]] | None = None,
     ) -> None:
         self.structures = structures
         self.parsed = parsed
@@ -147,6 +160,7 @@ class _Resolver:
         self.reason: dict[SiteKey, str] = {}
         self._classes()
         self._facts_index()
+        self.js = JsNames(self, set(structures), aliases or [])
 
     # ------------------------------------------------------------------ setup
 
@@ -222,6 +236,9 @@ class _Resolver:
 
     def resolve_direct(self) -> None:
         for site in self.sites:
+            if self.parsed[site.file].language in JS_FAMILY:
+                self.js.resolve(site)
+                continue
             if site.decorator:
                 self._decorator(site)
                 continue
@@ -239,6 +256,7 @@ class _Resolver:
                     self.reason[key] = "field" if fact.field else "variable" if fact.variable else f"untyped ({fact.why})"
             if key not in self.targets and key not in self.external:
                 self._by_names(site)
+        self.js.handed()
 
     def _decorator(self, site: CallSite) -> None:
         e = site.callee
@@ -357,7 +375,10 @@ class _Resolver:
             if r is not None:
                 self._from_binding(site, r, [], kind)
                 return
-            self.reason.setdefault(key, "builtin or unknown name")
+            if name in _BUILTINS:  # `@staticmethod`, `len(...)` where mypy gave no answer
+                self.external[key] = self._external(site, STDLIB, f"builtins.{name}", False, "names")
+                return
+            self.reason.setdefault(key, "unknown name")
             return
         if callee.type == "attribute" and name:
             chain = callee.text.split(".")
@@ -480,6 +501,7 @@ class _Resolver:
             typed_files=set(self.facts.files) if self.facts else set(), methods_by_name=dict(methods_by_name),
         )  # fmt: skip
         index.field_owners = self._field_owners(ValueFinder(index), stores)
+        self.index = index
         finder = ValueFinder(index)
         for _ in range(3):  # a callback resolved in one round can expose another in the next
             index.incoming, index.constructions = self._incoming()
@@ -487,7 +509,7 @@ class _Resolver:
             changed = False
             for site in self.sites:
                 key = site.key
-                if key in self.targets or key in self.external:
+                if key in self.targets or key in self.external or self.parsed[site.file].language != "python":
                     continue
                 how, found = finder.callee_values(site)
                 kind = "decorator" if site.decorator else how
@@ -501,6 +523,8 @@ class _Resolver:
         # Repo functions handed to packages: tools, route handlers, callbacks, dependencies.
         for key, ext in list(self.external.items()):
             site = self.site_at[key]
+            if self.parsed[site.file].language != "python":
+                continue  # handled by the TypeScript/JavaScript resolver
             handed: set[tuple[str, bool]] = set()
             for a in site.arguments:
                 if a.keyword not in ("*", "**"):
@@ -564,13 +588,19 @@ class _Resolver:
 
     def expand_dispatch(self) -> None:
         """A call to `Base.m` may run a subclass's `m`, and a call to a Protocol's method runs an
-        implementation's."""
+        implementation's. Not for `super().m()` or `Base.m(self)`, which name one class, nor for
+        constructors and other dunder methods, which are reached through a specific class."""
         for key, resolved in list(self.targets.items()):
+            site = self.site_at.get(key)
+            if site is not None and (site.callee.text.startswith("super(") or self._is_class_ref(site)):
+                continue
             extra: list[Resolved] = []
             have = {r[0] for r in resolved}
             for did, kind, method, _ in resolved:
                 d = self.defs.get(did)
                 if d is None or d.kind != "function" or not d.parent or kind == "constructor" or d.parent not in self.class_fact:
+                    continue
+                if d.name.startswith("__") and d.name.endswith("__"):
                     continue
                 for sub in sorted(self.subs.get(d.parent, ())):
                     m = self.methods.get(sub, {}).get(d.name)
@@ -607,7 +637,11 @@ class _Resolver:
                     stats.edges_by_kind["handed_to"] += 1
             else:
                 stats.unresolved[self.reason.get(key, "unknown")] += 1
-        return CodeGraph(self.defs, edges, externals, stats)
+        return CodeGraph(
+            self.defs, edges, externals, stats, structures=self.structures, parsed=self.parsed,
+            flow=getattr(self, "index", None), site_targets={k: [t[0] for t in v] for k, v in self.targets.items()},
+            sites=self.sites,
+        )  # fmt: skip
 
 
 def build_code_graph(
@@ -618,11 +652,13 @@ def build_code_graph(
     use_types: bool = True,
     timeout: float | None = None,
 ) -> CodeGraph:
-    """Call graph for the repo's Python files (tests and vendored code are left out)."""
+    """Call graph for the repo's Python, TypeScript and JavaScript files (tests and vendored code left out)."""
     stats = ResolveStats()
     sources: dict[str, bytes] = {}
+    js_sources: dict[str, bytes] = {}
     for rel in sorted(files):
-        if not rel.endswith(".py") or classify(rel)[0] == "vendored":
+        language = language_for(rel)
+        if language is None or classify(rel)[0] == "vendored" or rel.endswith(".pyi") or rel.endswith(".d.ts"):
             continue
         if is_test_path(rel):
             stats.test_files_skipped += 1
@@ -635,10 +671,10 @@ def build_code_graph(
         if len(data) > MAX_FILE_BYTES:
             stats.excluded[rel] = "too large"
             continue
-        sources[rel] = data
-    stats.python_files = len(sources)
-    parsed = {f: pf for f, data in sources.items() if (pf := parse_source(f, data)) is not None}
-    structures = {f: python_structure(pf) for f, pf in parsed.items()}
+        (sources if language == "python" else js_sources)[rel] = data
+    stats.python_files, stats.js_files = len(sources), len(js_sources)
+    parsed = {f: pf for f, data in {**sources, **js_sources}.items() if (pf := parse_source(f, data)) is not None}
+    structures = {f: python_structure(pf) if pf.language == "python" else js_structure(pf) for f, pf in parsed.items()}
     modules = python_modules(sources, (r.imp for r in inventory.imports))
     groups = partition(modules)
     facts: MypyFacts | None = None
@@ -650,7 +686,7 @@ def build_code_graph(
         stats.seconds_types = round(facts.seconds, 2)
         stats.mypy_version = facts.version
         stats.failures = facts.failures
-    resolver = _Resolver(structures, parsed, modules, facts, inventory, groups)
+    resolver = _Resolver(structures, parsed, modules, facts, inventory, groups, read_aliases(root, files) if js_sources else [])
     resolver.resolve_direct()
     resolver.resolve_flow()
     resolver.expand_dispatch()

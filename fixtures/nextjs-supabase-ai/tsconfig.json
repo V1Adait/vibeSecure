@@ -1,0 +1,4 @@
+{
+  // the "@/*" alias is what generated Next.js apps use
+  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./*"] }, "strict": true }
+}
