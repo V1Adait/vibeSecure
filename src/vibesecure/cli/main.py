@@ -1,7 +1,9 @@
 """CLI entry point. Every front door wraps this engine; no logic lives only in a front door."""
 
 import argparse
+import json
 import sys
+import webbrowser
 from collections import Counter
 from time import perf_counter
 from collections.abc import Sequence
@@ -18,8 +20,10 @@ from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
+from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
-from vibesecure.report.json_report import GRAPH_FILE, write_outputs
+from vibesecure.report.html import HTML_FILE, write_html
+from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, write_outputs
 from vibesecure.report.terminal import KINDS, format_node, format_paths, format_verdict, format_view
 from vibesecure.report.verdict import combined_verdict
 from vibesecure.l1.registry import Fetch, http_fetch
@@ -297,7 +301,17 @@ def scan(
     return exit_code(result.complete, len(result.project_findings), l2)
 
 
-def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind: str | None = None, as_json: bool = False) -> int:
+def _scanned_name(out_dir: Path) -> str:
+    """The name of the scanned folder, from report.json when there is one."""
+    try:
+        target = json.loads((out_dir / REPORT_FILE).read_text(encoding="utf-8"))["target"]
+        return Path(str(target)).name or str(target)
+    except (OSError, ValueError, KeyError):
+        return out_dir.resolve().name
+
+
+def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind: str | None = None, as_json: bool = False,
+               html: bool = False, open_page: bool = False) -> int:
     """The security view of a finished scan, read from its graph.db (nothing is scanned again)."""
     db = out_dir.resolve() / GRAPH_FILE
     if not db.is_file():
@@ -308,7 +322,12 @@ def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind
         view = build_security_view(store)
     finally:
         store.close()
-    if as_json:
+    if html or open_page:
+        page = write_html(out_dir.resolve() / HTML_FILE, build_atom_graph(view), _scanned_name(out_dir))
+        print(f"Graph page: {page}")
+        if open_page:
+            webbrowser.open(page.as_uri())
+    elif as_json:
         print(view.model_dump_json(indent=2))
     elif node:
         print(format_node(view, node))
@@ -338,9 +357,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     graph_parser.add_argument("--paths", action="store_true", help="show only the path of each finding")
     graph_parser.add_argument("--kind", choices=KINDS, help="show only one section")
     graph_parser.add_argument("--json", action="store_true", help="print the view as JSON")
+    graph_parser.add_argument("--html", action="store_true", help="write graph.html (the interactive graph) into the scan directory")
+    graph_parser.add_argument("--open", action="store_true", dest="open_page", help="write graph.html and open it in the browser")
     args = parser.parse_args(argv)
     if args.command == "graph":
-        return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json)
+        return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json, html=args.html, open_page=args.open_page)
     return scan(
         args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser,

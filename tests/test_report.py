@@ -19,6 +19,7 @@ from vibesecure.l2.engine import CheckRun
 from vibesecure.model.budget import Budget
 from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, VIEW_FILE, build_report, write_outputs
 from sarif_pydantic import Level, load
+from vibesecure.report.html import HTML_FILE
 from vibesecure.report.sarif import SARIF_FILE, build_sarif, write_sarif
 from vibesecure.report.verdict import INCOMPLETE, ISSUES_FOUND, NO_ISSUES, combined_verdict
 from vibesecure.report.terminal import format_node, format_paths, format_view
@@ -88,7 +89,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     out, l0, l1, l2 = scanned
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
     paths = write_outputs(out, ROUTES, combined_verdict(l0, l2), l0, l1, l2, view)
-    assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, VIEW_FILE, GRAPH_FILE]
+    assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, HTML_FILE, VIEW_FILE, GRAPH_FILE]
     report = json.loads((out / REPORT_FILE).read_text(encoding="utf-8"))
     assert report["format"] == "vibesecure.report/1" and report["verdict"]["status"] == "issues_found" and report["tool"]["name"] == "vibesecure"
     assert [f["check_id"] for f in report["findings"]] == ["route-without-auth", "route-without-auth"]
@@ -96,7 +97,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     assert first["layer"] == "l2" and first["fix_type"] == "generated" and first["needs_verification"] is True and first["evidence"]["span"]["start_byte"] is not None
     assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True}
     assert report["model_use"]["calls"] > 0 and report["model_use"]["cost_usd"] >= 0 and "label-symbols" in report["model_use"]["by_step"]
-    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE}
+    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE}
 
 
 def test_the_reports_are_the_same_for_the_same_scan(tmp_path: Path) -> None:

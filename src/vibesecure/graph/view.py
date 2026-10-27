@@ -41,6 +41,12 @@ OP_RANK = {
 }  # fmt: skip
 MAX_FINDINGS_SHOWN = 10
 SAMPLE = 5
+MAX_PARTS = 12
+
+
+def _resolved_by(nodes: list[Node]) -> str:
+    kinds = {n.resolved_by.value for n in nodes}
+    return "model" if "model" in kinds else "live" if "live" in kinds else "static"
 
 
 class ViewFinding(Frozen):
@@ -60,6 +66,9 @@ class ViewNode(Frozen):
     line: int = 0
     members: int = 1  # more than 1: a group of similar nodes
     sample: list[str] = []  # for a group, the first few member ids
+    parts: list[str] = []  # for a group, what the first members are ("label  (file:line)"), for a reader
+    confidence: float = 1.0  # the lowest of the members'
+    resolved_by: str = "static"  # "model" if any member was labelled by a model, else "live" if any was, else "static"
     attrs: dict[str, JsonValue] = {}
     findings: list[ViewFinding] = []
     finding_counts: dict[str, int] = {}
@@ -447,10 +456,13 @@ class _Builder:
                         common[name] = self.nodes[ids[0]].attrs[name]
                 common["files"] = len({self.nodes[i].evidence.file for i in ids})
                 nodes.append(ViewNode(id=vid, kind=self.kind[ids[0]], type=first.type.value, label=f"{label} ({len(ids)})", members=len(ids),
-                                      sample=ids[:SAMPLE], attrs=common, findings=shown, finding_counts=counts, worst=worst))  # fmt: skip
+                                      sample=ids[:SAMPLE], parts=[f"{self._label(self.nodes[i])}  ({self.nodes[i].evidence.file}:{self.nodes[i].evidence.start_line})" for i in ids[:MAX_PARTS]],
+                                      confidence=min(self.nodes[i].confidence for i in ids), resolved_by=_resolved_by([self.nodes[i] for i in ids]),
+                                      attrs=common, findings=shown, finding_counts=counts, worst=worst))  # fmt: skip
             else:
                 nodes.append(ViewNode(id=vid, kind=self.kind[vid], type=first.type.value, label=self._label(first), file=first.evidence.file,
-                                      line=first.evidence.start_line, attrs=self._attrs(first), findings=shown, finding_counts=counts, worst=worst))  # fmt: skip
+                                      line=first.evidence.start_line, confidence=first.confidence, resolved_by=first.resolved_by.value,
+                                      attrs=self._attrs(first), findings=shown, finding_counts=counts, worst=worst))  # fmt: skip
         # The same label twice (functions of one name in different files): say where each is.
         label_uses: dict[str, int] = defaultdict(int)
         for n in nodes:

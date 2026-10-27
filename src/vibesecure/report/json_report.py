@@ -4,6 +4,7 @@ report.json          the verdict, every finding (code scanners and checks), what
                      and why, which scanners and checks ran, coverage, model use and timings
 security-view.json   the security view of the repo map (graph/view.py): the few nodes and paths that
                      matter for security and AI agents
+graph.html           the interactive graph: atoms in molecules, one card per atom (graph/atoms.py, report/html.py)
 report.sarif         the same findings as SARIF 2.1.0 (sarif.py), for GitHub code scanning and other viewers
 graph.db             the whole repo map (SQLite), for tools and the `vibesecure graph` command
 
@@ -20,7 +21,9 @@ from vibesecure.l0.scan import L0Result
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2.engine import L2Result
 from vibesecure.report.verdict import ScanVerdict
+from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.report.common import ordered, tool_version
+from vibesecure.report.html import HTML_FILE, write_html
 from vibesecure.report.sarif import SARIF_FILE, write_sarif
 
 REPORT_FORMAT = "vibesecure.report/1"
@@ -55,7 +58,7 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
             "cost_usd": round(l1.budget.cost_usd, 6), "by_step": {k: {"calls": n, "cost_usd": round(c, 6)} for k, (n, c) in sorted(l1.budget.by_kind.items())},
             "soft_cap_usd": l1.budget.soft_cap_usd, "hard_cap_usd": l1.budget.hard_cap_usd, "skipped": len(l1.budget.skipped),
         },  # fmt: skip
-        "outputs": {"graph": GRAPH_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE},
+        "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE},
     }
 
 
@@ -68,4 +71,5 @@ def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Resul
     write_json(report, build_report(target, verdict, l0, l1, l2))
     write_json(view_path, view.model_dump(mode="json"))
     write_sarif(sarif, l0, l2)
-    return [report, sarif, view_path, out_dir / GRAPH_FILE]
+    page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target))
+    return [report, sarif, page, view_path, out_dir / GRAPH_FILE]
