@@ -75,8 +75,8 @@ BASE = {"app.py": APP, **dist_info("anthropic", "Client library for the Anthropi
 
 
 def both_views_agree(request: ModelRequest) -> dict[str, Any]:
-    if request.kind == "map-function":
-        return {"nodes": [], "edges": [], "confidence": 0.5}
+    if request.kind == "label-symbols":
+        return {"labels": []}
     assert "[[DATA use_sites" in request.code_slice
     return reply(claim("llm_client", "use_site", "U1", "anthropic.Anthropic()"))
 

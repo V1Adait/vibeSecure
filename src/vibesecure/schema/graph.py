@@ -19,6 +19,7 @@ class NodeType(StrEnum):
     TABLE = "Table"
     POLICY = "Policy"
     EXTERNAL_API = "ExternalAPI"
+    OPERATION = "Operation"  # a call that does something risky: shell, code execution, a database write, ...
     # AI
     AGENT = "Agent"
     LLM_CALL = "LLMCall"
