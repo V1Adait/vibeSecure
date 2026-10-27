@@ -7,6 +7,8 @@ from vibesecure.schema.evidence import Frozen
 
 REDACTED = "<redacted: a secret was detected on this line>"
 _MAX_LINES = 40
+_MAX_LINE_CHARS = 400  # a minified or hostile line must not fill a prompt
+_CUT = " [line cut]"
 
 
 class Slice(Frozen):
@@ -44,9 +46,13 @@ def build_slice(
     if end - start + 1 > _MAX_LINES:
         end = start + _MAX_LINES - 1
     flagged = (redact or {}).get(file, set())
-    kept = [REDACTED if n in flagged else lines[n - 1] for n in range(start, end + 1)]
+    kept = [REDACTED if n in flagged else _cap(lines[n - 1]) for n in range(start, end + 1)]
     numbered = "\n".join(f"{start + i:>5} | {line}" for i, line in enumerate(kept))
     return Slice(file=file, start_line=start, end_line=end, text="\n".join(kept), numbered=numbered)
+
+
+def _cap(line: str) -> str:
+    return line if len(line) <= _MAX_LINE_CHARS else line[:_MAX_LINE_CHARS] + _CUT
 
 
 def use_site_slice(root: Path, use: UseSite, redact: RedactMap | None = None) -> Slice | None:

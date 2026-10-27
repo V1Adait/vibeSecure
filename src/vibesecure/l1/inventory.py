@@ -24,6 +24,19 @@ from vibesecure.schema.evidence import Frozen
 
 ANALYSIS_VERSION = "1"
 MAX_FILE_BYTES = 1_000_000
+MINIFIED_LINE = 5_000  # no hand-written line is this long
+MINIFIED_AVERAGE = 300
+
+
+def looks_generated(data: bytes) -> bool:
+    """Minified or bundled code committed as source (`zxcvbn.js`, `libphonenumber.min.js`): one
+    very long line, or long lines throughout. It is a copied library, not the app's own code."""
+    if len(data) < 2_000:
+        return False
+    lines = data.split(b"\n")
+    return max(len(x) for x in lines) > MINIFIED_LINE or len(data) / len(lines) > MINIFIED_AVERAGE
+
+
 _STRING_VALUE = re.compile(r"^[A-Za-z0-9_.:/@\-]{3,64}$")
 
 NODE_BUILTINS = frozenset(
@@ -319,6 +332,9 @@ def build_inventory(
             continue
         if len(source) > MAX_FILE_BYTES:
             warnings.append(f"{rel}: skipped, larger than {MAX_FILE_BYTES // 1000} KB (minified or generated?)")
+            continue
+        if looks_generated(source):
+            warnings.append(f"{rel}: skipped, minified or bundled code")
             continue
         digest = hash_bytes(source)
         analysis: FileAnalysis | None = None

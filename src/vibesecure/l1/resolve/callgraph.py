@@ -20,7 +20,7 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 
 from vibesecure.l0.coverage import classify
-from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path
+from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path, looks_generated
 from vibesecure.l1.parse import JS_FAMILY, ParsedFile, language_for, parse_source
 from vibesecure.l1.usage import UseSite
 from vibesecure.l1.resolve.flow import FlowIndex, ValueFinder, build_store_index
@@ -670,6 +670,9 @@ def build_code_graph(
             continue
         if len(data) > MAX_FILE_BYTES:
             stats.excluded[rel] = "too large"
+            continue
+        if looks_generated(data):
+            stats.excluded[rel] = "minified or bundled code"
             continue
         (sources if language == "python" else js_sources)[rel] = data
     stats.python_files, stats.js_files = len(sources), len(js_sources)
