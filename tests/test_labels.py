@@ -28,10 +28,13 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "agent-callgraph"
 _SYMBOL = re.compile(r"^(S\d+) `([^`]+)`", re.MULTILINE)
 RULES = [("astream", "llm_call", True, ["0"]), ("bind_tools", "tool_binding", False, []),
          ("query_points", "vector_query", True, ["query"]), ("fetchrow", "db_read", True, ["0"]),
-         ("APIRouter.post", "route", False, []), ("APIRouter.get", "route", False, [])]  # fmt: skip
+         ("APIRouter.post", "route", False, []), ("APIRouter.get", "route", False, []),
+         ("Connection.fetch", "db_read", True, ["0"]), ("Connection.execute", "db_write", False, ["0"]),
+         ("SystemMessage", "prompt_build", False, ["content"]), ("HumanMessage", "prompt_build", False, ["content"]),
+         ("ToolMessage", "prompt_build", False, ["content"]), ("Logger.info", "log", False, [])]  # fmt: skip
 
 
-_SITE_LINE = re.compile(r"^U1 \|[^\n]*\n(?:[ \t]*\d+ \|[ \t]*\n)*[ \t]*\d+ \| (\S[^\n]{3,})$", re.MULTILINE)
+_SITE_LINE = re.compile(r"^U1 \|[^\n]*\n(?:[ \t]*\d+ \|[ \t]*\n)*[ \t]*\d+ \|[ \t]*(\S[^\n]{3,})$", re.MULTILINE)
 
 
 def labeller(request: ModelRequest) -> dict[str, Any]:
@@ -39,7 +42,8 @@ def labeller(request: ModelRequest) -> dict[str, Any]:
         # classification: back an llm_client claim with a quote of the first use site's first line
         line = _SITE_LINE.search(request.code_slice)
         quote = line.group(1).strip()[:20] if line else ""
-        caps = [{"tag": "llm_client", "proposed_tag": "", "why": "x", "evidence": [{"source": "use_site", "ref": "U1", "quote": quote}]}] if len(quote) >= 4 else []
+        tag = "http_server" if "package: fastapi" in request.code_slice else "llm_client"
+        caps = [{"tag": tag, "proposed_tag": "", "why": "x", "evidence": [{"source": "use_site", "ref": "U1", "quote": quote}]}] if len(quote) >= 4 else []
         return {"package_summary": "x", "capabilities": caps, "confidence": 0.9}
     out = []
     for sid, symbol in _SYMBOL.findall(request.code_slice):

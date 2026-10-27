@@ -31,7 +31,9 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> SqliteGraphStore:
     from vibesecure.l0.coverage import build_coverage
 
     files = list_files(FIXTURE)
-    l0 = L0Result(findings=[_finding("app/agent/tools.py", 27)], runs=[], coverage=build_coverage(files, []))
+    tools = (FIXTURE / "app" / "agent" / "tools.py").read_text(encoding="utf-8").splitlines()
+    line = 1 + next(i for i, l in enumerate(tools) if "return await spec.run(args)" in l)
+    l0 = L0Result(findings=[_finding("app/agent/tools.py", line)], runs=[], coverage=build_coverage(files, []))
     s = SqliteGraphStore()
     run_l1(FIXTURE, files, s, None, l0=l0, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None,
            work_dir=tmp_path_factory.mktemp("work"))  # fmt: skip
@@ -44,7 +46,8 @@ def test_routes_are_found_without_a_model_and_marked_unconfirmed(store: SqliteGr
     assert ep.attrs["framework_classified"] is False and ep.confidence < 1
     handler = store.get_node("app/api.py::chat")
     assert handler is not None and handler.type == NodeType.HANDLER  # the call graph's node, now a handler
-    assert handler.evidence.start_line == 20  # the definition's own extent, not the route line
+    lines = (FIXTURE / "app" / "api.py").read_text(encoding="utf-8").splitlines()
+    assert handler.evidence.start_line == 1 + next(i for i, l in enumerate(lines) if l.startswith("async def chat("))  # the definition, not the route
 
 
 def test_call_edges_say_how_they_were_found(store: SqliteGraphStore) -> None:

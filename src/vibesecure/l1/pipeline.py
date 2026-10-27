@@ -14,8 +14,9 @@ from vibesecure.l1.config import ConfigIngest, ingest
 from vibesecure.l1.endpoints import EndpointDef, find_endpoints
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
+from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
-from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_operations, package_id
+from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_harness, link_operations, package_id
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -61,6 +62,7 @@ class L1Result:
     config_counts: dict[str, int]
     labels: LabelResult = field(default_factory=LabelResult)
     operations: OperationGraph = field(default_factory=OperationGraph)
+    harness: HarnessResult = field(default_factory=HarnessResult)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -126,14 +128,18 @@ def run_l1(
         decisions=models.decisions, decisions_model=models.decisions_model,
     ))  # fmt: skip
     operations = build_operations(code_graph, labels, {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages})
+    harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
+        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
+    ))  # fmt: skip
     config = ingest(root, [f for f in files if classify(f)[0] != "vendored"])
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
         link_operations(store, operations)
+        link_harness(store, harness)
         counts = link_config(store, config)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations,
+        labels=labels, operations=operations, harness=harness,
     )  # fmt: skip

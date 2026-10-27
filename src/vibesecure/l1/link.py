@@ -8,7 +8,7 @@ is `pkg:<ecosystem>/<name>`.
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vibesecure.graph.store import GraphStore
 from vibesecure.l0.coverage import CoverageReport
@@ -18,6 +18,9 @@ from vibesecure.l1.config import ConfigIngest
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.manifests import normalise_pypi
 from vibesecure.l1.operations import OperationGraph
+
+if TYPE_CHECKING:
+    from vibesecure.l1.harness import HarnessResult
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import Definition
 from vibesecure.l1.usage import UseSite
@@ -324,9 +327,18 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_operations", "mapping_summary",
+    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_harness", "link_operations", "mapping_summary",
     "module_id", "package_id",
 ]
+
+
+def link_harness(store: GraphStore, harness: "HarnessResult") -> int:
+    """Agent loops, tools, gates, prompts, memory and route dependencies."""
+    for node in harness.nodes:
+        store.upsert_node(node)
+    for edge in harness.edges:
+        store.upsert_edge(edge)
+    return len(harness.nodes)
 
 
 def link_operations(store: GraphStore, ops: OperationGraph) -> int:

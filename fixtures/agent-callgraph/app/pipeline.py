@@ -1,9 +1,9 @@
 from collections.abc import Awaitable, Callable
 
-GenerateFn = Callable[[str], Awaitable[str]]
+GenerateFn = Callable[[list[object]], Awaitable[str]]
 
 
-async def run(turn: str, generate: GenerateFn | None) -> str:
+async def run(messages: list[object], generate: GenerateFn | None) -> str:
     if generate is None:
         return "no agent"
-    return await generate(turn)
+    return await generate(messages)

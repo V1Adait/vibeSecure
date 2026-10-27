@@ -6,7 +6,16 @@ from app import service
 from app.agent.runtime import AgentRuntime
 from app.deps import IndexerDep
 
-router = APIRouter()
+
+def require_api_key() -> None:
+    return None
+
+
+def get_current_user() -> str:
+    return "user"
+
+
+router = APIRouter(dependencies=[Depends(require_api_key)])
 AgentDep = Annotated[AgentRuntime | None, Depends(lambda: None)]
 
 
@@ -17,7 +26,7 @@ def _required(agent: AgentRuntime | None) -> AgentRuntime:
 
 
 @router.post("/chat")
-async def chat(message: str, agent: AgentDep) -> str:
+async def chat(message: str, agent: AgentDep, user: str = Depends(get_current_user)) -> str:
     turn = service.begin_turn(message)
     return await service.stream_turn(turn, agent)
 

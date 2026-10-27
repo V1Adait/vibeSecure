@@ -99,8 +99,8 @@ def test_route_decorators_carry_their_handler(fixture_graph: CodeGraph) -> None:
     routes = {x.function_args for x in fixture_graph.externals if x.via == "decorator" and x.package == "pypi:fastapi"}
     assert ("app/api.py::chat",) in routes
     assert ("app/api.py::health",) in routes
-    deps = [x for x in fixture_graph.externals if x.symbol == "fastapi.Depends" and x.function_args]
-    assert deps and deps[0].function_args == ("app/deps.py::get_indexer",)
+    deps = {x.function_args for x in fixture_graph.externals if x.symbol == "fastapi.Depends" and x.function_args}
+    assert ("app/deps.py::get_indexer",) in deps and ("app/api.py::get_current_user",) in deps
 
 
 def test_every_edge_says_how_it_was_found(fixture_graph: CodeGraph) -> None:
@@ -240,3 +240,18 @@ def test_partition_keeps_name_collisions_apart() -> None:
     assert len(builds) == 2
     for b in builds:
         assert len({modules[f] for f in b}) == len(b)
+
+
+def test_super_and_constructors_do_not_fan_out_to_subclasses(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "m.py").write_text(
+        "class Base:\n    def __init__(self) -> None:\n        self.n = self.name()\n\n    def name(self) -> str:\n        return 'b'\n\n\n"
+        "class A(Base):\n    def __init__(self) -> None:\n        super().__init__()\n\n    def name(self) -> str:\n        return 'a'\n\n\n"
+        "class B(Base):\n    def __init__(self) -> None:\n        super().__init__()\n",
+        encoding="utf-8",
+    )
+    pairs = _pairs(_graph(repo, tmp_path / "work"))
+    assert ("m.py::A.__init__", "m.py::Base.__init__") in pairs
+    assert ("m.py::A.__init__", "m.py::B.__init__") not in pairs  # super() names one class
+    assert ("m.py::Base.__init__", "m.py::A.name") in pairs  # a hook a subclass replaces does dispatch

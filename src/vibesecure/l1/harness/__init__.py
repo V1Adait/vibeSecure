@@ -1,0 +1,96 @@
+"""Agent anatomy: the AI parts a repo builds from its own code.
+
+Prompts and context (prompts.py), agent loops, tools, gates and approval routes (agents.py), and
+route dependencies (guards.py), assembled here. Every gap is counted: a model call whose prompt
+could not be traced, a loop the model could not judge. The report shows them; nothing missing is
+ever read as safe.
+"""
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+from vibesecure.l1.endpoints import EndpointDef
+from vibesecure.l1.harness.agents import AgentContext, build_agents
+from vibesecure.l1.harness.content import ContentTracer
+from vibesecure.l1.harness.guards import build_guards
+from vibesecure.l1.harness.prompts import build_prompts
+from vibesecure.l1.labels import LabelResult
+from vibesecure.l1.operations import OperationGraph
+from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
+from vibesecure.schema.graph import Edge, Node
+
+
+@dataclass
+class HarnessResult:
+    nodes: list[Node] = field(default_factory=list)
+    edges: list[Edge] = field(default_factory=list)
+    counts: Counter[str] = field(default_factory=Counter)
+    gaps: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        c = self.counts
+        parts = [f"{c[k]} {label}" for k, label in (
+            ("agents", "agent loop(s)"), ("tools", "tool(s)"), ("gates", "gate(s)"), ("approval_routes", "approval route(s)"),
+            ("prompts", "prompt(s)"), ("context_edges", "context source link(s)"), ("memories", "memory store(s)"),
+            ("guarded_routes", "route(s) with dependencies"),
+        ) if c[k]]  # fmt: skip
+        return ", ".join(parts) or "nothing found"
+
+
+def build_harness(
+    cg: CodeGraph | None,
+    labels: LabelResult,
+    operations: OperationGraph,
+    endpoints: list[EndpointDef],
+    ctx: AgentContext,
+) -> HarnessResult:
+    res = HarnessResult()
+    if cg is None or cg.flow is None:
+        return res
+    guards = build_guards(cg, endpoints)
+    res.edges += guards.edges
+    res.counts["guarded_routes"] = guards.routes_with_dependencies
+    if not operations.nodes:
+        return res
+    by_span: dict[tuple[str, int, int], ExternalCall] = {(x.file, x.start_byte, x.end_byte): x for x in cg.externals}
+    op_by_end: dict[tuple[str, int], str] = {}
+    op_index: dict[str, tuple[str, str, str, int]] = {}
+    for node in operations.nodes:
+        op = node.attrs.get("operation")
+        span = node.evidence.span
+        if not isinstance(op, str) or span is None or span.start_byte is None or span.end_byte is None:
+            continue
+        ext = by_span.get((node.evidence.file, span.start_byte, span.end_byte))
+        if ext is None:
+            continue
+        op_by_end[(ext.file, ext.end_byte)] = node.id
+        op_index[node.id] = (op, ext.caller, ext.file, ext.start_byte)
+    # Agents first: their tools are where prompt tracing stops (a tool's output is a tool result).
+    agents = build_agents(cg, op_index, endpoints, ctx)
+    res.nodes += agents.nodes
+    res.edges += agents.edges
+    res.counts.update({"agents": agents.agents, "tools": agents.tools, "gates": agents.gates, "approval_routes": agents.approval_routes})
+    res.gaps += [f"agent loop not judged: {u}" for u in agents.unresolved]
+    tools = {str(n.attrs["function"]): "tool_result" for n in [*agents.nodes, *operations.nodes] if n.type.value == "Tool" and "function" in n.attrs}
+    tracing: dict[tuple[str, int], tuple[ExternalCall, str]] = {(x.file, x.end_byte): (x, lab.operation) for x in cg.externals if x.via != "decorator" and (lab := labels.get(x)) is not None}
+    tracer = ContentTracer(cg, tracing, stops=tools)
+    prompts = build_prompts(cg, labels, op_by_end, tracer)
+    res.nodes += prompts.nodes
+    res.edges += prompts.edges
+    res.counts.update({"prompts": prompts.prompts, "context_edges": prompts.context_edges, "memories": prompts.memories})
+    # A model call nothing was traced into is a gap, not an empty prompt.
+    fed = {e.source for e in prompts.edges}
+    for nid, (op, caller, file, _start) in sorted(op_index.items()):
+        if op in ("llm_call", "agent_run") and nid not in fed:
+            inputs = prompts.entry_inputs.get(nid)
+            res.gaps.append(f"{nid}: prompt not traced" + (f" past parameter(s) {', '.join(inputs[:3])}" if inputs else ""))
+    # Inputs from parameters nobody passes: kept on the model call node for the untrusted-input stage.
+    updated: list[Node] = []
+    for node in operations.nodes:
+        if node.id in prompts.entry_inputs:
+            updated.append(node.model_copy(update={"attrs": {**node.attrs, "entry_inputs": sorted(set(prompts.entry_inputs[node.id]))[:20]}}))
+    res.nodes += updated
+    return res
+
+
+__all__ = ["AgentContext", "HarnessResult", "build_harness"]

@@ -23,5 +23,12 @@ class Registry:
         return sorted(self._specs)
 
 
+PENDING: list[tuple[str, dict[str, str]]] = []
+
+
+def save_pending(name: str, args: dict[str, str]) -> None:
+    PENDING.append((name, args))
+
+
 async def run_tool(spec: ToolSpec, args: dict[str, str]) -> str:
     return await spec.run(args)

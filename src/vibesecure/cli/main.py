@@ -101,6 +101,11 @@ def print_l1(l1: L1Result) -> None:
     if ops.nodes:
         made = ", ".join(f"{v} {k}" for k, v in sorted(ops.by_operation.items(), key=lambda kv: -kv[1]))
         print(f"    harness nodes from them: {made}" + (f"; {ops.tools} tool(s)" if ops.tools else ""))
+    print(f"  agent anatomy: {l1.harness.summary()}")
+    for gap in l1.harness.gaps[:5]:
+        print(f"    gap: {gap}")
+    if len(l1.harness.gaps) > 5:
+        print(f"    ... and {len(l1.harness.gaps) - 5} more gap(s)")
     if l1.endpoints:
         unconfirmed = sum(1 for e in l1.endpoints if not e.confirmed)
         note = f" ({unconfirmed} by shape only: the framework is not classified)" if unconfirmed else ""

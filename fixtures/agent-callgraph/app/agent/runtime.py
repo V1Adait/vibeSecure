@@ -10,8 +10,8 @@ class AgentRuntime:
         self.llm = llm
 
     def generator(self, turn: str):  # no return annotation: the closure is found from the return
-        async def generate(text: str) -> str:
+        async def generate(messages: list[object]) -> str:
             deps = AgentDeps(llm=self.llm, registry=self.registry)  # type: ignore[arg-type]
-            return await run_agent(deps, text)
+            return await run_agent(deps, messages)
 
         return generate
