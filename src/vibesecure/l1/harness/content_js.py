@@ -173,6 +173,17 @@ def _property(t: "ContentTracer", file: str, obj: Node, key: str) -> Node | None
 
 
 def destructured_param(t: "ContentTracer", func: Definition, name: str, at: tuple[int, str | None], depth: int, active: Active, budget: "_Budget") -> set[Origin]:
+    memo_key = (func.id, f"{name}@{at[0]}:{at[1]}")
+    if memo_key in t._param_memo:
+        return set(t._param_memo[memo_key])
+    cuts = budget.cuts
+    found = _destructured_param(t, func, name, at, depth, active, budget)
+    if budget.cuts == cuts:
+        t._param_memo[memo_key] = frozenset(found)
+    return found
+
+
+def _destructured_param(t: "ContentTracer", func: Definition, name: str, at: tuple[int, str | None], depth: int, active: Active, budget: "_Budget") -> set[Origin]:
     index, key = at
     sites = t.ix.incoming.get(func.id, [])
     if not sites:

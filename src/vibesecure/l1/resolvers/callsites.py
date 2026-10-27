@@ -37,10 +37,14 @@ items keys values entries sort sorted reverse copy discard
 map filter reduce forEach some every includes indexOf findIndex flat flatMap shift slice splice concat
 toString toLowerCase toUpperCase trim padStart padEnd charAt substring then catch finally resolve reject bind call apply
 __init__ __enter__ __exit__ log debug info warn warning error exception print
+startsWith endsWith subarray replaceAll repeat charCodeAt codePointAt toISOString toJSON toLocaleString matchAll lastIndexOf trimStart trimEnd at fill
+isSymbolicLink isDirectory isFile isFIFO toFixed toPrecision localeCompare normalize
 """.split())  # fmt: skip
+# Number accessors of Buffer, DataView and typed arrays (`readUInt32LE`, `getFloat64`, `writeBigInt64BE`...).
+_NUMERIC_ACCESSOR = re.compile(r"^(read|write|get|set)(Big)?(U?Int|Float|Double)\d*(LE|BE)?$")
 # Names that are a dictionary method on one value and an HTTP or database call on another
 # (`cache.get(k)`, `client.get(url)`): kept, but ranked after everything else.
-AMBIGUOUS = frozenset("get set setdefault update add remove pop insert find push clear count index".split())
+AMBIGUOUS = frozenset("get set setdefault update add remove pop insert find push clear count index delete has test exec close".split())
 _IMPORT = re.compile(r"^\s*(import\s|from\s+\S+\s+import\s|(const|let|var)\s+.*=\s*require\(|.*\bimport\()")
 
 PREFIX = f"""You label calls in a repository's code for a security review of an application that may contain AI agents.
@@ -82,7 +86,7 @@ class CallsiteResult:
 
 def _eligible(u: Unresolved, names: set[str]) -> bool:
     site = u.site
-    if site.callee_name is None or site.callee_name in NEVER or site.callee_name in names:
+    if site.callee_name is None or site.callee_name in NEVER or _NUMERIC_ACCESSOR.match(site.callee_name) or site.callee_name in names:
         return False  # no name to judge by; a generic method; or a repo function (the dispatch resolver's)
     return "test" not in PurePosixPath(site.file).parts and (bool(site.arguments) or site.callee_base is not None)
 

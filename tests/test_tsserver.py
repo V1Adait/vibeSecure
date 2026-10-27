@@ -10,6 +10,7 @@ import io
 import json
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -57,16 +58,29 @@ def test_the_server_places_typed_receivers_and_this_fields(tmp_path: Path, monke
     assert ("src/app.ts::viaParameter", "src/service.ts::Service.run", "types") in got  # a typed parameter
     assert ("src/service.ts::Service.run", "src/service.ts::Repo.find", "types") in got  # `this.repo.find()`
     assert not any(c == "src/service.ts::Service.run" and m == "types" for c, _, m in without)  # the baseline could not
-    assert cg.stats.ts_version == "7.0.2" and cg.stats.ts_resolved == 3 and cg.stats.ts_queries == 4
+    assert cg.stats.ts_version == "7.0.2" and cg.stats.ts_resolved == 3 and cg.stats.ts_queries == 3  # `callback()` names no repo function: not asked
     assert not any(e.caller == "src/app.ts::neverResolvable" for e in cg.edges)  # a callback parameter stays unresolved
 
 
 def test_an_answer_that_is_a_parameter_is_not_the_function(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # `callback()` on line 13: the server points at the parameter `callback` on neverResolvable's header line
-    assert any((a["file"], a["line"], a["character"]) == ("src/app.ts", 12, 2) for a in RECORDED)  # it was queried
-    ask = replay({("src/app.ts", 12, 2): [Location("src/app.ts", 11, 32)]})
+    # `svc.run(id)` (line 5) is asked about; the server is made to point at the parameter `callback` on
+    # neverResolvable's header line instead of at `run`. A parameter on a function's first line is not that function.
+    assert any((a["file"], a["line"], a["character"]) == ("src/app.ts", 4, 13) for a in RECORDED)  # it was queried
+    ask = replay({("src/app.ts", 4, 13): [Location("src/app.ts", 11, 32)]})
     cg = graph(tmp_path, monkeypatch, ask)
-    assert not any(e.caller == "src/app.ts::neverResolvable" for e in cg.edges)
+    assert not any(e.caller == "src/app.ts::handler" and e.method == "types" for e in cg.edges)
+    assert not any(e.callee == "src/app.ts::neverResolvable" for e in cg.edges)
+
+
+def test_names_that_no_repo_function_has_are_not_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[Any] = []
+
+    def ask(exe: Path, root: Path, texts: dict[str, str], queries: list[Any]) -> ServerAnswers:
+        asked.extend(queries)
+        return ServerAnswers(version="7.0.2")
+
+    graph(tmp_path, monkeypatch, ask)
+    assert asked and all(q.file in ("src/app.ts", "src/service.ts") for q in asked) and len(asked) == 3  # `callback()` is left out
 
 
 def test_without_a_server_nothing_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,3 +170,28 @@ def test_unpack_skips_links_and_absolute_names(tmp_path: Path) -> None:
     archive.write_bytes(buf.getvalue())
     _unpack(archive, tmp_path / "out")
     assert not [f for f in (tmp_path / "out").rglob("*") if f.is_file()]  # no link target, no absolute path
+
+
+def test_a_server_that_cannot_start_is_a_note_not_a_crash(tmp_path: Path) -> None:
+    from vibesecure.l1.resolve.tsserver import ask_definitions
+
+    (tmp_path / "a.ts").write_text("foo();\n", encoding="utf-8")
+    answers = ask_definitions(tmp_path / "no-such-server.exe", tmp_path, {"a.ts": "foo();\n"}, [Query("a.ts", 0, 0)])
+    assert answers.locations == {} and answers.failures and "stopped" in answers.failures[0]
+
+
+def test_answers_are_keyed_to_the_questions_as_asked_even_though_they_are_sent_in_file_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.l1.resolve import tsserver
+
+    seen: list[Query] = []
+
+    async def fake_run(exe: Path, root: Path, texts: dict[str, str], queries: list[Query], out: ServerAnswers) -> None:
+        seen.extend(queries)
+        out.version = "x"
+        out.locations = {i: [Location("src/service.ts", q.line, 0)] for i, q in enumerate(queries)}
+
+    monkeypatch.setattr(tsserver, "_run", fake_run)
+    asked = [Query("b.ts", 7, 0), Query("a.ts", 3, 0), Query("a.ts", 1, 0)]
+    out = tsserver.ask_definitions(tmp_path / "x", tmp_path, {}, asked)
+    assert [(q.file, q.line) for q in seen] == [("a.ts", 1), ("a.ts", 3), ("b.ts", 7)]  # file order for the server
+    assert {i: locs[0].line for i, locs in out.locations.items()} == {0: 7, 1: 3, 2: 1}  # but answers belong to the original indexes

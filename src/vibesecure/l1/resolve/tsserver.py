@@ -18,9 +18,8 @@ from lsprotocol import types as lsp
 from pygls.lsp.client import LanguageClient
 from pygls.uris import to_fs_path
 
-MAX_QUERIES = 4000
+MAX_QUERIES = 20_000  # a question takes about 4 ms once the project is loaded
 INIT_TIMEOUT = 60.0
-REQUEST_TIMEOUT = 30.0
 TOTAL_TIMEOUT = 300.0
 CONCURRENCY = 32
 
@@ -97,11 +96,13 @@ async def _run(exe: Path, root: Path, texts: dict[str, str], queries: list[Query
 
             async def ask(i: int, q: Query) -> None:
                 async with gate:
+                    # No timeout per question: the first ones wait while the server loads the project, and
+                    # cancelling one makes its late answer an error. One limit for the whole batch instead.
                     try:
-                        result = await asyncio.wait_for(client.text_document_definition_async(lsp.DefinitionParams(
-                            lsp.TextDocumentIdentifier((root / q.file).as_uri()), lsp.Position(q.line, q.character))), REQUEST_TIMEOUT)  # fmt: skip
-                    except (TimeoutError, asyncio.TimeoutError):
-                        out.failures.append(f"{q.file}:{q.line + 1}: no answer in time")
+                        result = await client.text_document_definition_async(lsp.DefinitionParams(
+                            lsp.TextDocumentIdentifier((root / q.file).as_uri()), lsp.Position(q.line, q.character)))  # fmt: skip
+                    except Exception as exc:  # the server refusing one question must not lose the others
+                        out.failures.append(f"{q.file}:{q.line + 1}: {type(exc).__name__}")
                         return
                 targets = _targets(result)
                 found = [Location(rel, pos.line, pos.character) for uri, pos in targets if (rel := _relative(root, uri)) is not None and "node_modules/" not in rel]
@@ -122,9 +123,16 @@ def ask_definitions(exe: Path, root: Path, texts: dict[str, str], queries: list[
     out = ServerAnswers()
     if not queries:
         return out
-    logging.getLogger("pygls").setLevel(logging.ERROR)
+    for noisy in ("pygls", "pygls.protocol.json_rpc"):
+        logging.getLogger(noisy).setLevel(logging.CRITICAL)  # late answers to abandoned questions are logged as errors
+    # Same order as the files, so the server works through one document at a time.
+    ordered = sorted(range(len(queries[:MAX_QUERIES])), key=lambda i: (queries[i].file, queries[i].line, queries[i].character))
     try:
-        asyncio.run(_run(exe, root.resolve(), texts, queries[:MAX_QUERIES], out))
-    except (OSError, RuntimeError, TimeoutError, asyncio.TimeoutError) as exc:
+        sub = ServerAnswers()
+        asyncio.run(_run(exe, root.resolve(), texts, [queries[i] for i in ordered], sub))
+        out.version, out.failures = sub.version, sub.failures
+        out.locations = {ordered[j]: locs for j, locs in sub.locations.items()}
+        out.outside = {ordered[j] for j in sub.outside}
+    except Exception as exc:  # nothing here is required: any failure leaves the baseline result
         out.failures.append(f"typescript server stopped: {type(exc).__name__}: {exc}"[:200])
     return out

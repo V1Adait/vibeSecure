@@ -56,7 +56,7 @@ def _arguments(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> list[tupl
     """Spans of the arguments that carry a call's prompt: the labelled data arguments (a position,
     a keyword, or an option of the options object), else a conventional keyword, else the first
     positional argument unless that is an options object with none of them."""
-    site = next((s for s in cg.sites if s.file == ext.file and s.end_byte == ext.end_byte and not s.decorator), None)
+    site = cg.site_index.get((ext.file, ext.end_byte))
     if site is None:
         return []
     plain = [a for a in site.arguments if a.keyword is None]
@@ -100,7 +100,16 @@ def _chain_tables(cg: CodeGraph, ext: ExternalCall) -> set[str]:
 
 def _store_names(tracer: ContentTracer, cg: CodeGraph, ext: ExternalCall, operation: str) -> set[str]:
     """Tables, collections or paths a read or write names, from its first argument's text."""
-    site = next((s for s in cg.sites if s.file == ext.file and s.end_byte == ext.end_byte and not s.decorator), None)
+    key = (ext.file, ext.end_byte, operation)
+    if key in tracer.names_cache:
+        return set(tracer.names_cache[key])
+    names = _store_names_uncached(tracer, cg, ext, operation)
+    tracer.names_cache[key] = frozenset(names)
+    return names
+
+
+def _store_names_uncached(tracer: ContentTracer, cg: CodeGraph, ext: ExternalCall, operation: str) -> set[str]:
+    site = cg.site_index.get((ext.file, ext.end_byte))
     if site is None:
         return set()
     names: set[str] = _chain_tables(cg, ext)

@@ -18,7 +18,7 @@ from tree_sitter import Node
 from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.l1.resolve.flow import ADDERS, FlowIndex
-from vibesecure.l1.resolve.structure import Definition
+from vibesecure.l1.resolve.structure import CallSite, Definition
 
 MAX_DEPTH = 60  # syntax steps: a prompt built five functions away is easily 30 deep
 MAX_VISITS = 4000  # what really bounds the work
@@ -54,12 +54,22 @@ class ContentTracer:
     # the prompt as a tool result (the indirect-injection path), whatever the tool did inside.
     stops: dict[str, str] = field(default_factory=dict)  # function id -> origin kind ("tool_result")
     _memo: dict[tuple[str, int, int, str], frozenset[Origin]] = field(default_factory=dict)
+    names_cache: dict[tuple[str, int, str], frozenset[str]] = field(default_factory=dict)  # store names per labelled call
     last_cuts: int = 0  # branches the latest trace() had to cut (a cycle, depth or visit limit): its result is partial
 
     def __post_init__(self) -> None:
         assert self.graph.flow is not None
         self.ix: FlowIndex = self.graph.flow
         self.defs = self.graph.definitions
+        # `messages.append(x)`, `parts.push(x)`: looked up by (file, function, container text) instead of
+        # scanning every such call in the repo for each name traced (that was most of the run time).
+        self._adders: dict[tuple[str, str, str], list[CallSite]] = {}
+        # What reaches a parameter does not depend on which reference to it asked: explore its callers once.
+        self._param_memo: dict[tuple[str, str], frozenset[Origin]] = {}
+        for verb in ADDERS:
+            for c in self.ix.calls_by_verb.get(verb, ()):
+                if c.callee_base is not None:
+                    self._adders.setdefault((c.file, c.caller, c.callee_base.text), []).append(c)
 
     # ------------------------------------------------------------------ entry
 
@@ -234,16 +244,24 @@ class ContentTracer:
                 if value is not None:
                     out |= self._trace(s.file, d.id, value, depth + 1, active, budget)
         # `messages.append(x)`, `parts.extend(...)` on that local list
-        for verb in ADDERS:
-            for c in self.ix.calls_by_verb.get(verb, ()):
-                if c.file == d.file and c.caller == d.id and c.callee_base is not None and c.callee_base.text == name:
-                    for a in c.arguments:
-                        an = self._node(c.file, a.value.start_byte, a.value.end_byte)
-                        if an is not None:
-                            out |= self._trace(c.file, d.id, an, depth + 1, active, budget)
+        for c in self._adders.get((d.file, d.id, name), ()):
+            for a in c.arguments:
+                an = self._node(c.file, a.value.start_byte, a.value.end_byte)
+                if an is not None:
+                    out |= self._trace(c.file, d.id, an, depth + 1, active, budget)
         return out
 
     def _param(self, func: Definition, name: str, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
+        key = (func.id, name)
+        if key in self._param_memo:
+            return set(self._param_memo[key])
+        cuts = budget.cuts
+        found = self._param_uncached(func, name, depth, active, budget)
+        if budget.cuts == cuts:  # complete (no cycle or limit cut a branch): safe to reuse from anywhere
+            self._param_memo[key] = frozenset(found)
+        return found
+
+    def _param_uncached(self, func: Definition, name: str, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
         sites = self.ix.incoming.get(func.id, [])
         if not sites:
             return {Origin("parameter", func.file, func.start_byte, func.start_byte, func.start_line, func.id, f"{func.id}:{name}")}

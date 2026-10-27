@@ -126,3 +126,13 @@ def test_ids_do_not_change_when_lines_are_added_above(tmp_path: Path) -> None:
     f.write_text("# new comment\n\n\n" + f.read_text(encoding="utf-8"), encoding="utf-8")
     _, store, _ = scan(tmp_path / "w", root=copy)
     assert store.get_node(SAVE) is not None
+
+
+def test_buffer_string_and_number_accessor_methods_are_never_sent() -> None:
+    from vibesecure.l1.resolvers.callsites import AMBIGUOUS, NEVER, _NUMERIC_ACCESSOR
+
+    for name in ("readUInt32LE", "readBigUInt64LE", "writeUInt16BE", "getFloat64", "setInt8", "readDoubleLE"):
+        assert _NUMERIC_ACCESSOR.match(name), name
+    for name in ("readFile", "getUser", "setHeader", "write", "readline"):
+        assert not _NUMERIC_ACCESSOR.match(name), name  # real operations are not filtered
+    assert {"startsWith", "endsWith", "subarray", "replaceAll", "charCodeAt", "isDirectory"} <= NEVER and {"has", "delete", "test"} <= AMBIGUOUS

@@ -32,7 +32,8 @@ from vibesecure.l1.resolve.modules import partition, python_modules
 from vibesecure.l1.resolve.python import ClassFact, MypyFacts, Origin, Target, run_mypy
 from vibesecure.l1.resolve.structure import Argument, CallSite, Definition, Expr, FileStructure, Store, python_structure
 from vibesecure.l1.resolve.structure_js import js_structure
-from vibesecure.l1.resolve.tsserver import Query, ServerAnswers, ask_definitions, utf16_column
+from vibesecure.l1.timing import PhaseClock
+from vibesecure.l1.resolve.tsserver import MAX_QUERIES, Query, ServerAnswers, ask_definitions, utf16_column
 
 CONFIDENCE: dict[str, float] = {
     "call": 0.95, "constructor": 0.95, "union": 0.9, "decorator": 0.9,  # mypy
@@ -95,8 +96,10 @@ class ResolveStats:
     seconds_types: float = 0.0
     mypy_version: str = ""
     ts_version: str = ""  # the TypeScript language server, when it answered
+    timings: dict[str, float] = field(default_factory=dict)  # seconds per step of the build
     ts_queries: int = 0
     ts_resolved: int = 0
+    ts_failed: int = 0  # questions the server did not answer
     failures: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
@@ -132,6 +135,11 @@ class CodeGraph:
     sites: list[CallSite] = field(default_factory=list)
     js_names: "JsNames | None" = None  # TypeScript/JavaScript name resolution, for later stages
     unresolved: list[Unresolved] = field(default_factory=list)
+
+    @cached_property
+    def site_index(self) -> dict[tuple[str, int], CallSite]:
+        """The call that ends at (file, byte), not counting decorator applications."""
+        return {(s.file, s.end_byte): s for s in self.sites if not s.decorator}
 
     @cached_property
     def by_file(self) -> dict[str, list[Definition]]:
@@ -508,8 +516,13 @@ class _Resolver:
         of the called name, and keep answers that land on a function or class header in the repo."""
         pending: list[tuple[CallSite, Query]] = []
         texts: dict[str, str] = {}
+        # A call by name can only reach a repo function of that name. Asking about `array.push()` or
+        # `str.startsWith()` is wasted: the answer is never in the repo.
+        names = {d.name for d in self.defs.values() if d.kind in ("function", "class")}
         for site in self.sites:
             if site.key in self.targets or site.key in self.external or site.decorator:
+                continue
+            if site.callee_name is not None and site.callee_name not in names:
                 continue
             pf = self.parsed[site.file]
             if pf.language not in JS_FAMILY:
@@ -525,9 +538,10 @@ class _Resolver:
             pending.append((site, Query(site.file, name.start_point[0], utf16_column(line_text, name.start_point[1]))))
         if not pending:
             return
-        stats.ts_queries = min(len(pending), 4000)
+        stats.ts_queries = min(len(pending), MAX_QUERIES)
         answers = (ask or ask_definitions)(exe, root, {f: texts[f] for f in {q.file for _, q in pending}}, [q for _, q in pending])
         stats.ts_version = answers.version
+        stats.ts_failed = len(answers.failures)
         stats.failures.extend(answers.failures[:3])
         for i, locations in answers.locations.items():
             site = pending[i][0]
@@ -732,6 +746,7 @@ def build_code_graph(
 ) -> CodeGraph:
     """Call graph for the repo's Python, TypeScript and JavaScript files (tests and vendored code left out)."""
     stats = ResolveStats()
+    clock = PhaseClock()
     sources: dict[str, bytes] = {}
     js_sources: dict[str, bytes] = {}
     for rel in sorted(files):
@@ -754,8 +769,10 @@ def build_code_graph(
             continue
         (sources if language == "python" else js_sources)[rel] = data
     stats.python_files, stats.js_files = len(sources), len(js_sources)
+    clock.mark("read files")
     parsed = {f: pf for f, data in {**sources, **js_sources}.items() if (pf := parse_source(f, data)) is not None}
     structures = {f: python_structure(pf) if pf.language == "python" else js_structure(pf) for f, pf in parsed.items()}
+    clock.mark("parse and structure")
     modules = python_modules(sources, (r.imp for r in inventory.imports))
     groups = partition(modules)
     facts: MypyFacts | None = None
@@ -767,8 +784,10 @@ def build_code_graph(
         stats.seconds_types = round(facts.seconds, 2)
         stats.mypy_version = facts.version
         stats.failures = facts.failures
+    clock.mark("mypy")
     resolver = _Resolver(structures, parsed, modules, facts, inventory, groups, read_aliases(root, files) if js_sources else [])
     resolver.resolve_direct()
+    clock.mark("resolve by names and imports")
     if js_sources and ts_server is not None:
         try:
             exe = ts_server()
@@ -777,9 +796,13 @@ def build_code_graph(
             stats.failures.append(f"typescript server unavailable, names only: {exc}"[:200])
         if exe is not None:
             resolver.resolve_with_server(exe, root, stats)
+    clock.mark("TypeScript server")
     resolver.resolve_flow()
     resolver.expand_dispatch()
-    return resolver.result(stats)
+    clock.mark("flow and dispatch")
+    out = resolver.result(stats)
+    stats.timings = dict(clock.seconds)
+    return out
 
 
 def typed_uses(code_graph: CodeGraph, inventory: Inventory) -> list[UseSite]:

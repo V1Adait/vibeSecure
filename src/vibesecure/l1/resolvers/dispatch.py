@@ -64,24 +64,38 @@ class DispatchResult:
         self.notes = self.notes or []
 
 
-def _candidates(cg: CodeGraph, site_file: str, site_caller: str, registered: set[str]) -> list[Definition]:
-    """Repo functions the call could plausibly reach: same file, same folder, registered or handed over."""
-    folder = PurePosixPath(site_file).parent
-    scored: list[tuple[int, str, Definition]] = []
-    for d in cg.definitions.values():
-        if d.kind != "function" or d.id == site_caller or (d.name.startswith("__") and d.name.endswith("__")):
-            continue
-        score = 0
-        if d.file == site_file:
-            score += 3
-        elif PurePosixPath(d.file).parent == folder:
-            score += 2
-        if d.id in registered:
-            score += 3
-        if score:
-            scored.append((-score, d.id, d))
-    scored.sort(key=lambda t: (t[0], t[1]))
-    return [d for _, _, d in scored[:CANDIDATES_PER_SITE]]
+class _Pool:
+    """Candidate repo functions per call, from lookups built once (walking every definition for every
+    call was a large share of the run time on a big repo)."""
+
+    def __init__(self, cg: CodeGraph, registered: set[str]) -> None:
+        self.by_file = cg.by_file
+        self.files_in: dict[PurePosixPath, list[str]] = defaultdict(list)
+        for f in self.by_file:
+            self.files_in[PurePosixPath(f).parent].append(f)
+        self.registered = [cg.definitions[i] for i in sorted(registered) if i in cg.definitions]
+
+    def candidates(self, site_file: str, site_caller: str) -> list[Definition]:
+        """Repo functions the call could plausibly reach: same file, same folder, registered or handed over."""
+        score: dict[str, int] = {}
+        found: dict[str, Definition] = {}
+
+        def add(d: Definition, points: int) -> None:
+            if d.kind != "function" or d.id == site_caller or (d.name.startswith("__") and d.name.endswith("__")):
+                return
+            score[d.id] = score.get(d.id, 0) + points
+            found[d.id] = d
+
+        for d in self.by_file.get(site_file, ()):
+            add(d, 3)
+        for f in self.files_in.get(PurePosixPath(site_file).parent, ()):
+            if f != site_file:
+                for d in self.by_file[f]:
+                    add(d, 2)
+        for d in self.registered:
+            add(d, 3)
+        ordered = sorted(score, key=lambda i: (-score[i], i))
+        return [found[i] for i in ordered[:CANDIDATES_PER_SITE]]
 
 
 def _worth_asking(cg: CodeGraph, u: Unresolved, names: set[str]) -> bool:
@@ -108,6 +122,7 @@ def resolve_dispatch(cg: CodeGraph, ctx: AgentContext, reachable: set[str] | Non
     res.skipped = max(0, len(pending) - MAX_SITES)
     pending = pending[:MAX_SITES]
     registered = {d.id for d in cg.definitions.values() if d.decorators} | {e.callee for e in cg.edges if e.kind == "handed_to"}
+    pool = _Pool(cg, registered)
     by_file: dict[str, list[Unresolved]] = defaultdict(list)
     for u in pending:
         by_file[u.site.file].append(u)
@@ -125,7 +140,7 @@ def resolve_dispatch(cg: CodeGraph, ctx: AgentContext, reachable: set[str] | Non
                 if sl is None:
                     continue
                 sid = f"D{i}"
-                cands = _candidates(cg, file, u.site.caller, registered)
+                cands = pool.candidates(file, u.site.caller)
                 text = [f"{sid} | {file}:{u.site.start_line} | calls {u.site.callee.text[:80]}\n{sl.numbered}"]
                 shown[sid], allowed[sid] = sl.text, {}
                 for d in cands:

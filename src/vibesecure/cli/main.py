@@ -3,6 +3,7 @@
 import argparse
 import sys
 from collections import Counter
+from time import perf_counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
 from vibesecure.l1.registry import Fetch, http_fetch
+from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
 from vibesecure.l1.sql.pgbinary import ensure_pglast
 from vibesecure.model.budget import Approval, Budget
@@ -99,7 +101,7 @@ def print_l1(l1: L1Result) -> None:
             first = next(iter(st.excluded.items()))
             print(f"    {len(st.excluded)} file(s) mapped by names only (e.g. {first[0]}: {first[1]})")
         if st.ts_queries:
-            print(f"    TypeScript {st.ts_version or 'server'}: {st.ts_resolved} of {st.ts_queries} unplaced TS/JS calls resolved")
+            print(f"    TypeScript {st.ts_version or 'server'}: {st.ts_resolved} of {st.ts_queries} unplaced TS/JS calls resolved" + (f", {st.ts_failed} unanswered" if st.ts_failed else ""))
         for failure in st.failures[:1]:
             print(f"    type analysis failed, names only: {failure}")
     print(f"  library calls: {label_summary(l1.labels)}")
@@ -131,6 +133,10 @@ def print_l1(l1: L1Result) -> None:
             print(f"    {len(guarded)} route(s) with middleware before them, {len(l1.entry.guards)} middleware link(s)")
     for gap in l1.entry.gaps[:3]:
         print(f"    gap: {gap}")
+    if l1.timings:
+        print(f"  time by phase: {PhaseClock(l1.timings).summary()}")
+        if l1.code_graph is not None and l1.code_graph.stats.timings:
+            print(f"    inside the call graph: {PhaseClock(l1.code_graph.stats.timings).summary()}")
     cfg = l1.config
     if cfg.containers or cfg.services or cfg.workflows or cfg.iac_files:
         docker = sum(1 for c in cfg.containers if c.kind == "dockerfile")
@@ -232,19 +238,24 @@ def scan(
     store = SqliteGraphStore(out_dir / "graph.db")
     cache = ContentHashCache(out_dir / "cache")
     try:
+        print(f"Scanning {len(list_files(target))} files: running the L0 scanners first...", file=sys.stderr, flush=True)
+        started = perf_counter()
         result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+        l0_seconds = perf_counter() - started
         l1 = run_l1(
             target, list_files(target), store, cache, l0=result,
             models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
             budget=Budget(approval=soft_cap_approval(approve_over_soft_cap)),
             ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
             pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
+            progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True),
         )  # fmt: skip
     finally:
         store.close()
         cache.close()
     print_summary(result)
     print_l1(l1)
+    print(f"  L0 scanners took {l0_seconds:.0f}s")
     if not result.complete:
         return EXIT_INCOMPLETE
     worst = max((SEVERITY_RANK[f.severity] for f in result.project_findings), default=-1)

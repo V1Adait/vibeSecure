@@ -85,7 +85,7 @@ def config() -> dict[str, Any]:
 
 
 def _site(cg: CodeGraph, ext: ExternalCall) -> CallSite | None:
-    return next((s for s in cg.sites if s.file == ext.file and s.end_byte == ext.end_byte and not s.decorator), None)
+    return cg.site_index.get((ext.file, ext.end_byte))
 
 
 def _sink_spans(cg: CodeGraph, sink: Sink) -> list[tuple[int, int]]:

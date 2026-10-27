@@ -30,6 +30,7 @@ from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
 from vibesecure.l1.sides import SideResult, build_sides
+from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.slices import RedactMap, redaction_map
 from vibesecure.model.adapter import KEY_ENV_VAR, ModelAdapter, ModelUnavailable, OpenRouterAdapter
 from vibesecure.model.budget import Budget
@@ -78,6 +79,7 @@ class L1Result:
     schema: SchemaResult = field(default_factory=SchemaResult)
     ledger: Ledger = field(default_factory=Ledger)
     residue: ResidueResult = field(default_factory=ResidueResult)
+    timings: dict[str, float] = field(default_factory=dict)  # seconds per phase
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -125,11 +127,14 @@ def run_l1(
     work_dir: Path | None = None,
     ts_server: Callable[[], Path | None] | None = None,
     pglast: Callable[[], Path | None] | None = None,
+    progress: Callable[[str, float], None] | None = None,
 ) -> L1Result:
+    clock = PhaseClock(on_done=progress)
     models = models or model_setup()
     budget = budget or Budget()
     inventory = build_inventory(root, files, cache)
     installed = read_installed(root, files)
+    clock.mark("inventory")
     ctx = ClassifyContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, fetch=fetch,
         redact=_redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model,
@@ -138,28 +143,37 @@ def run_l1(
     # syntax pass cannot see, and classification needs them as evidence.
     code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work", ts_server=ts_server)
     inventory = add_uses(inventory, typed_uses(code_graph, inventory))
+    clock.mark("call graph")
     classified = classify_inventory(inventory, installed, ctx)
+    clock.mark("classify packages")
     package_ids = {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages}
     entry = build_entrypoints(code_graph, find_endpoints(_server_sources(root, inventory), inventory, classified),
                               inventory, classified, package_ids)  # fmt: skip
     endpoints = entry.endpoints
+    clock.mark("routes")
     residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact), endpoints)
+    clock.mark("dynamic calls (model)")
     unvendored = [f for f in files if classify(f)[0] != "vendored"]
     sides = build_sides(root, unvendored, code_graph, inventory, endpoints)
+    clock.mark("browser vs server")
     label_ctx = LabelContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
         decisions=models.decisions, decisions_model=models.decisions_model,
     )  # fmt: skip
     labels = label_symbols(code_graph, inventory, classified, label_ctx)
+    clock.mark("label library calls (model)")
     label_gaps(residue, code_graph, labels, label_ctx, endpoints)
+    clock.mark("label unexplained calls (model)")
     operations = build_operations(code_graph, labels, package_ids)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
         config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"])  # fmt: skip
+    clock.mark("agents, prompts, flows")
     config = ingest(root, unvendored)
     schema = read_schema(root, unvendored, pglast)
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
+    clock.mark("config, SQL, ledger")
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
@@ -170,8 +184,9 @@ def run_l1(
         link_sides(store, sides, config)
         link_schema(store, schema, harness.store_access)
         attach_file_findings(store, stats.unattached)
+    clock.mark("store graph")
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds),
     )  # fmt: skip
