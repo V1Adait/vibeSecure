@@ -114,6 +114,7 @@ class CodeGraph:
     flow: FlowIndex | None = None
     site_targets: dict[SiteKey, list[str]] = field(default_factory=dict)
     sites: list[CallSite] = field(default_factory=list)
+    js_names: "JsNames | None" = None  # TypeScript/JavaScript name resolution, for later stages
 
     @cached_property
     def by_file(self) -> dict[str, list[Definition]]:
@@ -640,7 +641,7 @@ class _Resolver:
         return CodeGraph(
             self.defs, edges, externals, stats, structures=self.structures, parsed=self.parsed,
             flow=getattr(self, "index", None), site_targets={k: [t[0] for t in v] for k, v in self.targets.items()},
-            sites=self.sites,
+            sites=self.sites, js_names=self.js,
         )  # fmt: skip
 
 

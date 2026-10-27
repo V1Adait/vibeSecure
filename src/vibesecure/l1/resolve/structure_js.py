@@ -66,6 +66,20 @@ def _own_name(pf: ParsedFile, node: Node) -> str | None:
             left = parent.child_by_field_name("left")
             if left is not None and left.type == "member_expression":
                 return _key(pf, left.child_by_field_name("property"))
+        if parent is not None and parent.type == "arguments":
+            # `router.post("/login", limiter, async (req, res) => ...)`: a function handed to a call
+            # whose first argument is a literal (a route, an event name) is named after both, so a
+            # route's handler and its middleware are definitions of their own.
+            # Functions handed to `.use(...)` (middleware) are named the same way.
+            args = [a for a in parent.named_children if a.type != "comment"]
+            call = parent.parent
+            fn = call.child_by_field_name("function") if call is not None and call.type == "call_expression" else None
+            prop = fn.child_by_field_name("property") if fn is not None and fn.type == "member_expression" else None
+            is_use = prop is not None and pf.text(prop) == "use"
+            if args and fn is not None and (args[0].type == "string" or is_use):
+                literal = pf.text(args[0]).strip("'\"`")[:60] if args[0].type == "string" else ""
+                index = next(i for i, a in enumerate(args) if a.id == node.id)
+                return f"{_squash(pf.text(fn))}{' ' + literal if literal else ''}#{index}"
         name = node.child_by_field_name("name")  # `const f = function named() {}`
         return pf.text(name) if name is not None else None
     return None
@@ -156,6 +170,11 @@ def js_structure(pf: ParsedFile) -> FileStructure:
             if qual is not None:
                 did = f"{file}::{qual}"
                 is_class = t in CLASSES
+                if did in seen and "#" in qual:  # two `app.use((req, res, next) => ...)` in one file
+                    n = 2
+                    while f"{did}~{n}" in seen:
+                        n += 1
+                    did, qual = f"{did}~{n}", f"{qual}~{n}"
                 if did not in seen:
                     seen.add(did)
                     definitions.append(Definition(

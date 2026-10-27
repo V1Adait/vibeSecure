@@ -135,6 +135,26 @@ class JsNames:
         did = f"{file}::{name}"
         return did if did in self.r.defs else None
 
+    def value(self, file: str, scope: str, name: str, at: int) -> Ref | None:
+        """What a name used at byte `at` refers to (for stages built on the call graph)."""
+        return self._value(file, scope, name, at, 0)
+
+    def variable(self, file: str, name: str, depth: int = 0) -> tuple[str, str] | None:
+        """The module-level variable a name stands for, following imports: (file, name). Identity,
+        not value: two routers made by the same call are still two routers."""
+        if depth > 6:
+            return None
+        if self.module_store(file, name) is not None:
+            return file, name
+        r = self.r._binding(file, name)
+        if r is None or r.origin != "in_repo":
+            return None
+        target = self.target_file(file, r.imp.specifier)
+        if target is None or not r.imp.imported_name:
+            return None
+        real = self.default_name(target) if r.imp.imported_name == "default" else r.imp.imported_name
+        return self.variable(target, real, depth + 1) if real else None
+
     def module_store(self, file: str, name: str) -> Store | None:
         fs = self.r.structures.get(file)
         for s in fs.stores if fs is not None else ():
