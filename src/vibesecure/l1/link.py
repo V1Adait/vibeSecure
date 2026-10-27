@@ -17,7 +17,7 @@ from vibesecure.l1.inventory import Inventory, PackageRecord, PackageState
 from vibesecure.l1.config import ConfigIngest
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.manifests import normalise_pypi
-from vibesecure.l1.mapping import FunctionMap
+from vibesecure.l1.operations import OperationGraph
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import Definition
 from vibesecure.l1.usage import UseSite
@@ -324,49 +324,18 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_mapping", "mapping_summary",
+    "LinkStats", "PackageState", "link", "link_config", "link_endpoints", "link_operations", "mapping_summary",
     "module_id", "package_id",
 ]
 
 
-def link_mapping(store: GraphStore, maps: list[FunctionMap]) -> tuple[int, int]:
-    """Write the nodes and edges the model mapped inside functions. Returns (nodes, edges)."""
-    nodes = edges = 0
-    for m in maps:
-        if not m.nodes:
-            continue
-        container = module_id(m.file) if m.symbol == "<module>" else m.function_id
-        if store.get_node(container) is None:
-            first = m.nodes[0].evidence
-            store.upsert_node(
-                Node(
-                    id=container, type=NodeType.MODULE if m.symbol == "<module>" else NodeType.FUNCTION,
-                    name=m.symbol if m.symbol != "<module>" else m.file,
-                    evidence=_evidence(m.file, first.start_line, first.end_line, first.start_byte, first.end_byte, "mapped function"),
-                    confidence=1.0, resolved_by=ResolvedBy.STATIC,
-                )
-            )  # fmt: skip
-        for node in m.nodes:
-            ev = _evidence(m.file, node.evidence.start_line, node.evidence.end_line, node.evidence.start_byte, node.evidence.end_byte, "model:map-function")
-            attrs: dict[str, Any] = {**node.attributes, "function": m.function_id, "anchored_to": list(node.anchored_to)}
-            store.upsert_node(
-                Node(id=node.id, type=node.type, name=node.label, evidence=ev, confidence=node.confidence,
-                     resolved_by=ResolvedBy.MODEL, attrs=attrs)  # fmt: skip
-            )
-            store.upsert_edge(
-                Edge(source=container, target=node.id, type=EdgeType.INVOKES, evidence=ev,
-                     confidence=node.confidence, resolved_by=ResolvedBy.MODEL)  # fmt: skip
-            )
-            nodes += 1
-            edges += 1
-        for edge in m.edges:
-            ev = _evidence(m.file, edge.evidence.start_line, edge.evidence.end_line, edge.evidence.start_byte, edge.evidence.end_byte, "model:map-function")
-            store.upsert_edge(
-                Edge(source=edge.source, target=edge.target, type=edge.type, evidence=ev,
-                     confidence=edge.confidence, resolved_by=ResolvedBy.MODEL)  # fmt: skip
-            )
-            edges += 1
-    return nodes, edges
+def link_operations(store: GraphStore, ops: OperationGraph) -> int:
+    """Nodes for labelled library calls (model calls, tools, shell, database writes, ...)."""
+    for node in ops.nodes:
+        store.upsert_node(node)
+    for edge in ops.edges:
+        store.upsert_edge(edge)
+    return len(ops.nodes)
 
 
 def link_config(store: GraphStore, cfg: ConfigIngest) -> dict[str, int]:

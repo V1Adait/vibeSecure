@@ -13,11 +13,12 @@ from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_
 from vibesecure.l1.config import ConfigIngest, ingest
 from vibesecure.l1.endpoints import EndpointDef, find_endpoints
 from vibesecure.l1.installed import read_installed
-from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, build_inventory
-from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_mapping
-from vibesecure.l1.mapping import FunctionMap, map_functions
+from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
+from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
+from vibesecure.l1.link import LinkStats, link, link_config, link_endpoints, link_operations, package_id
+from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
-from vibesecure.l1.resolve import CodeGraph, build_code_graph
+from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
 from vibesecure.l1.slices import RedactMap, redaction_map
 from vibesecure.model.adapter import KEY_ENV_VAR, ModelAdapter, ModelUnavailable, OpenRouterAdapter
 from vibesecure.model.budget import Budget
@@ -56,11 +57,10 @@ class L1Result:
     link: LinkStats
     budget: Budget
     models: ModelSetup
-    maps: list[FunctionMap]
     config: ConfigIngest
     config_counts: dict[str, int]
-    mapped_nodes: int = 0
-    mapped_edges: int = 0
+    labels: LabelResult = field(default_factory=LabelResult)
+    operations: OperationGraph = field(default_factory=OperationGraph)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -115,18 +115,25 @@ def run_l1(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, fetch=fetch,
         redact=_redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model,
     )  # fmt: skip
-    classified = classify_inventory(inventory, installed, ctx)
+    # The call graph first: calls it attributes to packages through types are real uses that the
+    # syntax pass cannot see, and classification needs them as evidence.
     code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work")
+    inventory = add_uses(inventory, typed_uses(code_graph, inventory))
+    classified = classify_inventory(inventory, installed, ctx)
     endpoints = find_endpoints(_server_sources(root, inventory), inventory, classified)
-    maps = map_functions(inventory, classified, ctx)
+    labels = label_symbols(code_graph, inventory, classified, LabelContext(
+        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
+        decisions=models.decisions, decisions_model=models.decisions_model,
+    ))  # fmt: skip
+    operations = build_operations(code_graph, labels, {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages})
     config = ingest(root, [f for f in files if classify(f)[0] != "vendored"])
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
         link_endpoints(store, endpoints)
-        nodes, edges = link_mapping(store, maps)
+        link_operations(store, operations)
         counts = link_config(store, config)
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
-        maps=maps, config=config, config_counts=counts, mapped_nodes=nodes, mapped_edges=edges,
-        code_graph=code_graph, endpoints=endpoints,
+        config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
+        labels=labels, operations=operations,
     )  # fmt: skip

@@ -13,6 +13,7 @@ from vibesecure.l0.scan import L0Result, run_l0
 from vibesecure.l0.types import RAN
 from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
 from vibesecure.l1.inventory import PackageState
+from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.schema.finding import SEVERITY_RANK
@@ -95,6 +96,11 @@ def print_l1(l1: L1Result) -> None:
             print(f"    {len(st.excluded)} file(s) mapped by names only (e.g. {first[0]}: {first[1]})")
         for failure in st.failures[:1]:
             print(f"    type analysis failed, names only: {failure}")
+    print(f"  library calls: {label_summary(l1.labels)}")
+    ops = l1.operations
+    if ops.nodes:
+        made = ", ".join(f"{v} {k}" for k, v in sorted(ops.by_operation.items(), key=lambda kv: -kv[1]))
+        print(f"    harness nodes from them: {made}" + (f"; {ops.tools} tool(s)" if ops.tools else ""))
     if l1.endpoints:
         unconfirmed = sum(1 for e in l1.endpoints if not e.confirmed)
         note = f" ({unconfirmed} by shape only: the framework is not classified)" if unconfirmed else ""
