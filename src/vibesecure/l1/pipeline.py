@@ -1,6 +1,7 @@
 """Run all of L1 on a repo: inventory, classification, link and store."""
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -114,6 +115,7 @@ def run_l1(
     budget: Budget | None = None,
     fetch: Fetch | None = http_fetch,
     work_dir: Path | None = None,
+    ts_server: Callable[[], Path | None] | None = None,
 ) -> L1Result:
     models = models or model_setup()
     budget = budget or Budget()
@@ -125,7 +127,7 @@ def run_l1(
     )  # fmt: skip
     # The call graph first: calls it attributes to packages through types are real uses that the
     # syntax pass cannot see, and classification needs them as evidence.
-    code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work")
+    code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work", ts_server=ts_server)
     inventory = add_uses(inventory, typed_uses(code_graph, inventory))
     classified = classify_inventory(inventory, installed, ctx)
     package_ids = {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages}

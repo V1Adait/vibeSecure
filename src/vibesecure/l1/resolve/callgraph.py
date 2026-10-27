@@ -14,11 +14,14 @@ name-based step, an attribute of an untyped object named like exactly one repo m
 """
 
 import builtins
+import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path, PurePosixPath
 
+from vibesecure.l0.binaries import BinaryError
 from vibesecure.l0.coverage import classify
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path, looks_generated
 from vibesecure.l1.parse import JS_FAMILY, ParsedFile, language_for, parse_source
@@ -29,6 +32,7 @@ from vibesecure.l1.resolve.modules import partition, python_modules
 from vibesecure.l1.resolve.python import ClassFact, MypyFacts, Origin, Target, run_mypy
 from vibesecure.l1.resolve.structure import Argument, CallSite, Definition, Expr, FileStructure, Store, python_structure
 from vibesecure.l1.resolve.structure_js import js_structure
+from vibesecure.l1.resolve.tsserver import Query, ServerAnswers, ask_definitions, utf16_column
 
 CONFIDENCE: dict[str, float] = {
     "call": 0.95, "constructor": 0.95, "union": 0.9, "decorator": 0.9,  # mypy
@@ -36,6 +40,7 @@ CONFIDENCE: dict[str, float] = {
     "implementation": 0.75, "override": 0.7,  # dynamic dispatch on a resolved method
     "name_call": 0.7, "name_constructor": 0.7, "name_decorator": 0.7,  # baseline
     "handed_to": 0.6,  # a repo function given to a package, which may call it
+    "server": 0.9,  # TypeScript language server definition
     "guess": 0.5,  # reached only through an attribute of an untyped object named like one repo member
 }  # fmt: skip
 STDLIB = "stdlib:python"
@@ -89,6 +94,9 @@ class ResolveStats:
     edges_by_kind: Counter[str] = field(default_factory=Counter)
     seconds_types: float = 0.0
     mypy_version: str = ""
+    ts_version: str = ""  # the TypeScript language server, when it answered
+    ts_queries: int = 0
+    ts_resolved: int = 0
     failures: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
@@ -484,6 +492,63 @@ class _Resolver:
                 return found
         return None
 
+    # ------------------------------------------------------------------ pass 1b: language server
+
+    def resolve_with_server(self, exe: Path, root: Path, stats: ResolveStats, ask: Callable[[Path, Path, dict[str, str], list[Query]], ServerAnswers] | None = None) -> None:
+        """JS/TS calls the syntax pass could not place: ask the TypeScript server for the definition
+        of the called name, and keep answers that land on a function or class header in the repo."""
+        pending: list[tuple[CallSite, Query]] = []
+        texts: dict[str, str] = {}
+        for site in self.sites:
+            if site.key in self.targets or site.key in self.external or site.decorator:
+                continue
+            pf = self.parsed[site.file]
+            if pf.language not in JS_FAMILY:
+                continue
+            callee = pf.root.descendant_for_byte_range(site.callee.start_byte, site.callee.end_byte)
+            while callee is not None and (callee.start_byte, callee.end_byte) != (site.callee.start_byte, site.callee.end_byte) and callee.parent is not None:
+                callee = callee.parent
+            name = callee.child_by_field_name("property") if callee is not None and callee.type == "member_expression" else callee
+            if name is None or name.type not in ("identifier", "property_identifier"):
+                continue
+            text = texts.setdefault(site.file, pf.source.decode("utf-8", errors="replace"))
+            line_text = text.splitlines()[name.start_point[0]] if name.start_point[0] < len(text.splitlines()) else ""
+            pending.append((site, Query(site.file, name.start_point[0], utf16_column(line_text, name.start_point[1]))))
+        if not pending:
+            return
+        stats.ts_queries = min(len(pending), 4000)
+        answers = (ask or ask_definitions)(exe, root, {f: texts[f] for f in {q.file for _, q in pending}}, [q for _, q in pending])
+        stats.ts_version = answers.version
+        stats.failures.extend(answers.failures[:3])
+        for i, locations in answers.locations.items():
+            site = pending[i][0]
+            found: list[Resolved] = []
+            for loc in locations[:5]:
+                d = self._header_at(loc.file, loc.line + 1, loc.character)
+                if d is not None:
+                    kind = "constructor" if d.kind == "class" else "call"
+                    found.append((d.id, kind, "types", CONFIDENCE["server"]))
+            if found:
+                self.targets[site.key] = found
+                self.reason.pop(site.key, None)
+                stats.ts_resolved += 1
+
+    def _header_at(self, file: str, line: int, character: int) -> Definition | None:
+        """The function or class whose own name is written at this position (not a parameter or a
+        variable that happens to sit on the same line)."""
+        fs, pf = self.structures.get(file), self.parsed.get(file)
+        if fs is None or pf is None:
+            return None
+        lines = pf.source.decode("utf-8", errors="replace").splitlines()
+        if line > len(lines):
+            return None
+        tail = lines[line - 1].encode("utf-16-le")[2 * character :].decode("utf-16-le", errors="ignore")
+        word = re.match(r"[\w$]+", tail)
+        if word is None:
+            return None
+        here = [d for d in fs.definitions if d.kind in ("function", "class") and d.start_line == line and d.name == word.group(0)]
+        return min(here, key=lambda d: d.end_byte - d.start_byte) if here else None
+
     # ------------------------------------------------------------------ pass 2: flow
 
     def resolve_flow(self) -> None:
@@ -652,6 +717,7 @@ def build_code_graph(
     work_dir: Path,
     use_types: bool = True,
     timeout: float | None = None,
+    ts_server: Callable[[], Path | None] | None = None,
 ) -> CodeGraph:
     """Call graph for the repo's Python, TypeScript and JavaScript files (tests and vendored code left out)."""
     stats = ResolveStats()
@@ -692,6 +758,14 @@ def build_code_graph(
         stats.failures = facts.failures
     resolver = _Resolver(structures, parsed, modules, facts, inventory, groups, read_aliases(root, files) if js_sources else [])
     resolver.resolve_direct()
+    if js_sources and ts_server is not None:
+        try:
+            exe = ts_server()
+        except BinaryError as exc:
+            exe = None
+            stats.failures.append(f"typescript server unavailable, names only: {exc}"[:200])
+        if exe is not None:
+            resolver.resolve_with_server(exe, root, stats)
     resolver.resolve_flow()
     resolver.expand_dispatch()
     return resolver.result(stats)

@@ -17,6 +17,7 @@ from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, run_l1
 from vibesecure.l1.registry import Fetch, http_fetch
+from vibesecure.l1.resolve.tsbinary import ensure_tsserver
 from vibesecure.model.budget import Approval, Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
@@ -89,13 +90,15 @@ def print_l1(l1: L1Result) -> None:
     hint = "  (set OPENROUTER_API_KEY for the rest)" if l1.models.adapter is None and needed else ""
     print(f"  packages classified: {done}/{needed} that the code uses{hint}")
     cg = l1.code_graph
-    if cg is not None and cg.stats.python_files:
+    if cg is not None and (cg.stats.python_files or cg.stats.js_files):
         st = cg.stats
         print(f"  call graph: {st.summary()}")
         print(f"    edges by how they were found: {', '.join(f'{v} {k}' for k, v in st.edges_by_kind.most_common())}")
         if st.excluded:
             first = next(iter(st.excluded.items()))
             print(f"    {len(st.excluded)} file(s) mapped by names only (e.g. {first[0]}: {first[1]})")
+        if st.ts_queries:
+            print(f"    TypeScript {st.ts_version or 'server'}: {st.ts_resolved} of {st.ts_queries} unplaced TS/JS calls resolved")
         for failure in st.failures[:1]:
             print(f"    type analysis failed, names only: {failure}")
     print(f"  library calls: {label_summary(l1.labels)}")
@@ -192,6 +195,7 @@ def scan(
     use_model: bool = True,
     metadata_fetch: Fetch | None = http_fetch,
     approve_over_soft_cap: bool = False,
+    typescript_server: bool = False,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -211,6 +215,7 @@ def scan(
             target, list_files(target), store, cache, l0=result,
             models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
             budget=Budget(approval=soft_cap_approval(approve_over_soft_cap)),
+            ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
         )  # fmt: skip
     finally:
         store.close()
@@ -234,8 +239,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--approve-over-soft-cap", action="store_true",
         help="allow model use past the $0.50 soft cap without asking, up to the $2.00 hard cap",
     )  # fmt: skip
+    scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     args = parser.parse_args(argv)
-    return scan(args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap)
+    return scan(
+        args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap,
+        typescript_server=not args.no_typescript_server,
+    )  # fmt: skip
 
 
 if __name__ == "__main__":
