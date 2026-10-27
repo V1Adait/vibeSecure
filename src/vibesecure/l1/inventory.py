@@ -276,6 +276,28 @@ def _resolve_all(resolver: _Resolver, analyses: list[FileAnalysis]) -> list[Reso
     return out
 
 
+def add_uses(inventory: Inventory, extra: list[UseSite]) -> Inventory:
+    """Use sites found later by the call graph, e.g. `deps.llm.astream(...)` where `llm` is a
+    dataclass field annotated with an imported class. The syntax pass sees that import only in an
+    annotation; the call is a real use, so the package becomes `used` and its calls can be quoted."""
+    index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
+    have = {(u.file, u.start_byte) for u in inventory.uses}
+    new = [u for u in extra if (u.file, u.start_byte) not in have and (u.file, u.binding) in index]
+    if not new:
+        return inventory
+    added = Counter(index[(u.file, u.binding)] for u in new)
+    packages = []
+    for p in inventory.packages:
+        n = added.get(p.key, 0)
+        if n:
+            kinds = dict(p.use_kinds)
+            kinds["call"] = kinds.get("call", 0) + n
+            p = p.model_copy(update={"state": PackageState.USED, "use_count": p.use_count + n, "use_kinds": kinds})
+        packages.append(p)
+    uses = sorted([*inventory.uses, *new], key=lambda u: (u.file, u.start_byte, u.via))
+    return inventory.model_copy(update={"packages": packages, "uses": uses})
+
+
 # --------------------------------------------------------------------------------------- build
 
 

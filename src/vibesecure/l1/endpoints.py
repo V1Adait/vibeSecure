@@ -7,7 +7,8 @@ list of frameworks; which packages count as HTTP servers comes from classificati
 
 Without a model nothing is classified. A package then still makes routes when the code itself
 shows registration, not a request: the verb call decorates a function, or is handed a handler.
-`client.get("/users")` on an HTTP client does neither. Such routes are marked unconfirmed.
+`client.get("/users")` on an HTTP client does neither. Such routes are marked unconfirmed. The same
+shape is required of classified servers too: a misclassified client must not produce routes.
 """
 
 from collections.abc import Iterable
@@ -138,8 +139,8 @@ def find_endpoints(
             continue
         verb = (use.chain or "").rsplit(".", 1)[-1].lower()
         confirmed = key in servers
-        if not confirmed and not _registers(pf, call):
-            continue
+        if not _registers(pf, call):
+            continue  # a request (`client.get("/users")`), even on a package tagged as a server
         methods = [verb.upper()] if verb not in ("route", "all") else (_flask_methods(pf, call) or ["ANY"])
         handler = _handler(pf, call)
         for method in methods:

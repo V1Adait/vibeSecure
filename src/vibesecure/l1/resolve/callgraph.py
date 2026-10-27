@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from vibesecure.l0.coverage import classify
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path
 from vibesecure.l1.parse import ParsedFile, parse_source
+from vibesecure.l1.usage import UseSite
 from vibesecure.l1.resolve.flow import FlowIndex, ValueFinder, build_store_index
 from vibesecure.l1.resolve.modules import partition, python_modules
 from vibesecure.l1.resolve.python import ClassFact, MypyFacts, Origin, Target, run_mypy
@@ -271,7 +272,16 @@ class _Resolver:
 
     def _from_origin(self, site: CallSite, origin: Origin) -> None:
         module, local = self._split_module(origin.name)
-        package, base = self._binding_path(self._file_for(module, site.file), local)
+        file = self._file_for(module, site.file)
+        package, base = self._binding_path(file, local)
+        if package is None and file is not None:
+            # An import inside a function is named after where it sits
+            # (`Bm25Encoder.SparseTextEmbedding`): the binding is the first part the file imports.
+            parts = local.split(".")
+            for i in range(1, len(parts)):
+                if self._binding(file, parts[i]) is not None:
+                    package, base = self._binding_path(file, ".".join(parts[i:]))
+                    break
         self.external[site.key] = self._external(site, package, base + "".join(origin.chain), origin.derived, "types")
 
     def _split_module(self, name: str) -> tuple[str, str]:
@@ -647,4 +657,26 @@ def build_code_graph(
     return resolver.result(stats)
 
 
-__all__ = ["CallEdge", "CodeGraph", "ExternalCall", "ResolveStats", "build_code_graph"]
+def typed_uses(code_graph: CodeGraph, inventory: Inventory) -> list[UseSite]:
+    """Package calls the call graph found, as inventory use sites (bound to an import of that
+    package in the calling file), so classification can quote them."""
+    bindings: dict[tuple[str, str], int] = {}
+    for r in inventory.imports:
+        if r.origin == "third_party" and r.package and r.ecosystem:
+            key = (r.imp.file, f"{r.ecosystem}:{r.package}")
+            if key not in bindings or not r.imp.lazy:
+                bindings[key] = r.index
+    out: list[UseSite] = []
+    for x in code_graph.externals:
+        index = bindings.get((x.file, x.package or ""))
+        if index is None:
+            continue
+        out.append(UseSite(
+            file=x.file, binding=index, name=x.symbol.rsplit(".", 1)[-1], kind="call", via="instance",
+            chain=x.symbol, symbol=x.caller.split("::", 1)[1], start_line=x.start_line, end_line=x.end_line,
+            start_byte=x.start_byte, end_byte=x.end_byte,
+        ))  # fmt: skip
+    return out
+
+
+__all__ = ["CallEdge", "CodeGraph", "ExternalCall", "ResolveStats", "build_code_graph", "typed_uses"]
