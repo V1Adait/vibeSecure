@@ -59,6 +59,10 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
             "cost_usd": round(l1.budget.cost_usd, 6), "by_step": {k: {"calls": n, "cost_usd": round(c, 6)} for k, (n, c) in sorted(l1.budget.by_kind.items())},
             "soft_cap_usd": l1.budget.soft_cap_usd, "hard_cap_usd": l1.budget.hard_cap_usd, "skipped": len(l1.budget.skipped),
         },  # fmt: skip
+        "components": [{"root": c.root, "kind": c.kind, "name": c.name, "languages": c.languages, "files": c.files, "manifests": c.manifests}
+                       for c in l1.components],
+        "dependency_tree": {"locked_packages": len(l1.dependencies), "direct": sum(d.direct for d in l1.dependencies.values()),
+                            "dev_only": sum(d.dev for d in l1.dependencies.values()), "note": l0.dependency_note},
         "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},
     }
 

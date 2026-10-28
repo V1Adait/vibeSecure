@@ -99,6 +99,12 @@ def print_l1(l1: L1Result) -> None:
     print("\nRepo map")
     print(f"  models: {l1.models.note}")
     print(f"  {inv.files_analysed} source files analysed; {l1.link.summary()}")
+    comps = ", ".join(f"{c.root} ({c.kind}{': ' + '/'.join(c.languages) if c.languages else ''}, {c.files} files)" for c in l1.components if c.files)
+    print(f"  components: {comps or 'none'}")
+    deps = l1.dependencies
+    if deps:
+        print(f"  dependency tree: {len(deps)} locked package(s), {sum(d.direct for d in deps.values())} direct, "
+              f"{sum(d.dev for d in deps.values())} only needed for development")  # fmt: skip
     print(f"  package registry: {l1.registry.summary()}")
     for f in l1.registry.findings[:10]:
         print(f"    [{f.severity.value}] {f.title} ({f.evidence.file}:{f.evidence.start_line})")

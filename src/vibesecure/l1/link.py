@@ -16,6 +16,8 @@ from vibesecure.l1.classify import ClassifiedPackage
 from vibesecure.l1.inventory import Inventory, PackageRecord, PackageState
 from vibesecure.l1.config import ConfigIngest
 from vibesecure.l1.endpoints import EndpointDef
+from vibesecure.l1.components import Component, component_of, ordered_roots
+from vibesecure.l1.dependencies import PackageDeps
 from vibesecure.l1.manifests import normalise_pypi
 from vibesecure.l1.operations import OperationGraph
 
@@ -150,9 +152,10 @@ def link(
     findings: list[Finding],
     coverage: CoverageReport | None = None,
     code_graph: CodeGraph | None = None,
+    dependencies: dict[str, PackageDeps] | None = None,
 ) -> LinkStats:
     with store.batch():
-        return _link(store, inventory, classified, findings, coverage, code_graph)
+        return _link(store, inventory, classified, findings, coverage, code_graph, dependencies or {})
 
 
 def _link(
@@ -162,6 +165,7 @@ def _link(
     findings: list[Finding],
     coverage: CoverageReport | None,
     code_graph: CodeGraph | None,
+    dependencies: dict[str, PackageDeps],
 ) -> LinkStats:
     stats = LinkStats()
     by_class = {c.key: c for c in classified}
@@ -179,7 +183,7 @@ def _link(
                 evidence=_file_evidence(pkg.declared[0].source if pkg.declared else (pkg.import_files[0] if pkg.import_files else "."), "inventory"),
                 confidence=confidence,
                 resolved_by=ResolvedBy.MODEL if cls is not None and cls.status in ("classified", "conflicting") else ResolvedBy.STATIC,
-                attrs=_package_attrs(pkg, cls),
+                attrs={**_package_attrs(pkg, cls), **(dependencies[pkg.key].attrs() if pkg.key in dependencies else {})},
             )
         )  # fmt: skip
         stats.packages += 1
@@ -290,6 +294,17 @@ def _link(
             name = normalise_pypi(pkg_name) if eco.lower() in ("pypi", "python") else pkg_name
             eco_key = "pypi" if eco.lower() in ("pypi", "python") else "npm"
             target = pkg_ids.get(f"{eco_key}:{name}")
+            deps = dependencies.get(f"{eco_key}:{name}")
+            if target is None and deps is not None:
+                # A package the code never names, locked because another one needs it: its node
+                # carries the chain that pulls it in, so the finding says where a fix starts.
+                target = package_id(eco_key, name)
+                store.upsert_node(Node(
+                    id=target, type=NodeType.PACKAGE, name=name, evidence=_file_evidence(deps.lockfiles[0], "dependency tree"),
+                    confidence=0.95, resolved_by=ResolvedBy.STATIC, attrs={"ecosystem": eco_key, "state": "transitive", **deps.attrs()},
+                ))  # fmt: skip
+                pkg_ids[f"{eco_key}:{name}"] = target
+                stats.packages += 1
         if target is None:
             target = _innermost(code_graph, finding.evidence.file, finding.evidence.start_line)
         if target is None and store.get_node(module_id(finding.evidence.file)) is not None:
@@ -332,7 +347,7 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "attach_file_findings", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
+    "LinkStats", "PackageState", "link", "attach_file_findings", "link_components", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
     "module_id", "package_id",
 ]
 
@@ -588,3 +603,28 @@ def link_endpoints(store: GraphStore, endpoints: list[EndpointDef]) -> int:
                 Edge(source=ep.node_id, target=handler_id, type=EdgeType.INVOKES, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC)
             )
     return len(endpoints)
+
+
+def _component_attrs(c: Component) -> dict[str, Any]:
+    return {"root": c.root, "kind": c.kind, "name": c.name, "manifests": c.manifests, "languages": c.languages, "files": c.files}
+
+
+def link_components(store: GraphStore, components: list[Component]) -> int:
+    """One node per component, and the `component` attribute on every node with a file."""
+    for c in components:
+        store.upsert_node(Node(
+            id=c.id, type=NodeType.COMPONENT, name=c.name or c.root, evidence=_file_evidence(c.manifests[0] if c.manifests else ".", "components"),
+            confidence=1.0, resolved_by=ResolvedBy.STATIC,
+            attrs=_component_attrs(c),
+        ))  # fmt: skip
+    roots = ordered_roots(components)
+    updated = 0
+    for node in list(store.nodes()):
+        if node.type == NodeType.COMPONENT:
+            continue
+        comp = component_of(node.evidence.file, roots)
+        if node.attrs.get("component") != comp:
+            store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "component": comp}}))
+            updated += 1
+    return updated
+

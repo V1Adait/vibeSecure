@@ -22,11 +22,14 @@ from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
 from vibesecure.l1.link import (
-    LinkStats, link, attach_file_findings, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
+    LinkStats, link, attach_file_findings, link_components, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.registry_check import RegistryResult, check_registry
+from vibesecure.l1.components import Component, find_components
+from vibesecure.l1.dependencies import PackageDeps, dependency_facts
+from vibesecure.l1.manifests import read_declared
 from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -82,6 +85,8 @@ class L1Result:
     residue: ResidueResult = field(default_factory=ResidueResult)
     timings: dict[str, float] = field(default_factory=dict)  # seconds per phase
     registry: RegistryResult = field(default_factory=RegistryResult)  # do the packages asked for exist (hallucinated names)
+    components: list[Component] = field(default_factory=list)  # the apps, services and packages in the repo
+    dependencies: dict[str, PackageDeps] = field(default_factory=dict)  # package key -> direct, dev, versions, pulled in by
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -148,6 +153,8 @@ def run_l1(
     clock.mark("call graph")
     classified = classify_inventory(inventory, installed, ctx)
     registry = check_registry(root, files, inventory, fetch, cache)
+    components = find_components(root, files)
+    dependencies = dependency_facts(l0.dependencies if l0 else [], read_declared(root, files)[0], {c.name for c in components if c.name})
     clock.mark("classify packages")
     package_ids = {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages}
     entry = build_entrypoints(code_graph, find_endpoints(_server_sources(root, inventory), inventory, classified),
@@ -178,7 +185,7 @@ def run_l1(
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
     clock.mark("config, SQL, ledger")
     with store.batch():
-        stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph)
+        stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph, dependencies)
         link_endpoints(store, endpoints)
         link_entrypoints(store, entry)
         link_operations(store, operations)
@@ -191,9 +198,10 @@ def run_l1(
             store.upsert_finding(finding)
             if store.get_node(finding.node_ids[0]) is not None:
                 store.attach_finding(finding.node_ids[0], finding.id)
+        link_components(store, components)
     clock.mark("store graph")
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies,
     )  # fmt: skip

@@ -18,6 +18,7 @@ from vibesecure.l0.binaries import (
 from vibesecure.l0.actionlint import run_actionlint
 from vibesecure.l0.bandit import bandit_version, run_bandit
 from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files
+from vibesecure.l0.dependencies import DependencyFact, run_trivy_sbom
 from vibesecure.l0.gitleaks import run_gitleaks
 from vibesecure.l0.grype import run_grype
 from vibesecure.l0.normaliser import normalise
@@ -38,6 +39,8 @@ class L0Result(Frozen):
     findings: list[Finding]
     runs: list[ToolRun]
     coverage: CoverageReport
+    dependencies: list[DependencyFact] = []  # the locked dependency tree (Trivy), for L1
+    dependency_note: str = ""  # why there is no dependency tree, when there is none
 
     @property
     def complete(self) -> bool:
@@ -135,9 +138,19 @@ def run_l0(
         outcomes = list(pool.map(one, TOOLS))
     runs = [run for run, _ in outcomes]
     raw = [f for _, found in outcomes for f in found]
+    # The dependency tree comes from one more Trivy run, after the others so the binary is in place.
+    deps: list[DependencyFact] = []
+    note = "trivy did not run, so the dependency tree was not read"
+    if next((r for r in runs if r.tool == "trivy"), None) is not None and next(r for r in runs if r.tool == "trivy").status in RAN:
+        try:
+            deps, note = run_trivy_sbom(ensure_binary("trivy", cache_dir, fetch=fetch, pins=pins), target, work_dir / "trivy-sbom", cache_dir, timeout)
+        except (BinaryError, OSError) as exc:
+            note = f"the dependency tree was not read: {exc}"
 
     return L0Result(
         findings=[_mark_vendored(f) for f in normalise(raw)],
         runs=runs,
         coverage=build_coverage(files, runs),
+        dependencies=deps,
+        dependency_note=note,
     )

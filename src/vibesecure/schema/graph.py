@@ -15,6 +15,7 @@ class NodeType(StrEnum):
     FUNCTION = "Function"
     CLASS = "Class"  # a class definition; constructor calls point at it
     MODULE = "Module"  # a source file; the source end of an `imports` edge
+    COMPONENT = "Component"  # an app, service or package of the repo: a folder with its own manifest (decided 2026-10-28, P1)
     DATASTORE = "Datastore"
     TABLE = "Table"
     POLICY = "Policy"
