@@ -37,7 +37,7 @@ from vibesecure.model.decisions import (
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"  # 2: the vocabulary gained defences and concurrency (2026-10-28)
 KIND = "classify-package"
 MAX_SITES = 8
 MAX_RECHECKS = 4

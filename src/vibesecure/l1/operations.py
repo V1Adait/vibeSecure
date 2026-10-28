@@ -27,6 +27,7 @@ NODE_TYPES: dict[str, NodeType] = {
     **{op: NodeType.OPERATION for op in (
         "embedding", "tool_binding", "tool_definition", "code_exec", "shell", "deserialize", "http_request",
         "db_read", "db_write", "file_read", "file_write", "secret_read", "auth_check", "queue",
+        "validate", "sanitise", "authorize", "rate_limit", "sandbox", "crypto", "spawn_task", "lock", "atomic_op",
     )},
 }  # fmt: skip
 # How the operation node relates to the package it calls.
@@ -100,8 +101,14 @@ def build_operations(code_graph: CodeGraph | None, labels: LabelResult, package_
             "operation": label.operation, "symbol": ext.symbol, "package": label.package,
             "derived": ext.derived, "via": ext.via, "returns_external_data": label.returns_external_data,
             "data_arguments": list(label.data_arguments), "label_confidence": label.confidence,
-            "owasp_asi": OWASP_ASI.get(label.operation, []), "labelled_by": label.model,
+            "owasp_asi": OWASP_ASI.get(label.operation, []),
+            "labelled_by": f"knowledge pack ({label.knowledge_status})" if label.source == "knowledge" else label.model,
+            "failure": label.failure,
         }  # fmt: skip
+        if label.neutralises:
+            attrs["neutralises"] = list(label.neutralises)
+        if label.unsafe_args:
+            attrs["unsafe_args"] = [a.model_dump() for a in label.unsafe_args]
         if label.second_opinion is not None:
             attrs["second_opinion"] = label.second_opinion
         if label.notes:
@@ -112,14 +119,15 @@ def build_operations(code_graph: CodeGraph | None, labels: LabelResult, package_
             attrs["role"] = "client" if label.operation == "mcp_client" else "server"
         ev = _evidence(ext, f"labelled library call ({ext.method})")
         confidence = round(min(1.0, label.confidence) * sure, 3)
+        by = ResolvedBy.STATIC if label.source == "knowledge" else ResolvedBy.MODEL
         out.nodes.append(
             Node(id=node_id, type=NODE_TYPES[label.operation], name=_tail(ext.symbol), evidence=ev,
-                 confidence=confidence, resolved_by=ResolvedBy.MODEL, attrs=attrs)  # fmt: skip
+                 confidence=confidence, resolved_by=by, attrs=attrs)  # fmt: skip
         )
         out.by_operation[label.operation] += 1
         out.edges.append(
             Edge(source=ext.caller, target=node_id, type=EdgeType.INVOKES, evidence=ev, confidence=confidence,
-                 resolved_by=ResolvedBy.MODEL, attrs={"operation": label.operation})  # fmt: skip
+                 resolved_by=by, attrs={"operation": label.operation})  # fmt: skip
         )
         pkg = package_ids.get(ext.package or "")
         if pkg is not None:

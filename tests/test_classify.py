@@ -7,6 +7,7 @@ from typing import Any
 from tests.test_inventory import make_repo
 from vibesecure.cache.content_hash_cache import ContentHashCache
 from vibesecure.l0.coverage import list_files
+from vibesecure.l1.capabilities import Capability
 from vibesecure.l1.classify import (
     PREFIX,
     ClassifyContext,
@@ -273,7 +274,7 @@ def test_second_opinion_asks_one_yes_no_question_per_capability_with_the_content
     decisions = ScriptedDecisions({"llm_client": 0.97})
     run_with_decisions(tmp_path, decisions)
     request = decisions.requests[0]
-    assert len(request.questions) == 25 and "other" not in request.questions
+    assert set(request.questions) == {c.value for c in Capability if c is not Capability.OTHER}  # follows the vocabulary (32 since the defence side was added)
     assert all(q.type == "noul" for q in request.questions.values())
     assert "[[DATA use_sites" in request.state and "ignore them" in request.questions["shell"].instructions
 

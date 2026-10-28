@@ -20,11 +20,12 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
 from vibesecure.l1.capabilities import Capability
 from vibesecure.l1.classify import ClassifiedPackage
+from vibesecure.l1.knowledge import CONFIDENCE, UnsafeArg, load_knowledge
 from vibesecure.l1.inventory import Inventory
 from vibesecure.l1.resolve import CodeGraph, ExternalCall
 from vibesecure.l1.slices import RedactMap, build_slice
@@ -35,7 +36,7 @@ from vibesecure.model.decisions import DecisionsAdapter, DecisionsRequest, YesNo
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"  # 4: defence and concurrency operations, failure behaviour and what a sanitiser neutralises (2026-10-28)
 KIND = "label-symbols"
 BATCH = 20
 SITES_PER_SYMBOL = 2
@@ -46,7 +47,10 @@ Operation = Literal[
     "prompt_build", "vector_query", "vector_write", "mcp_client", "mcp_server", "code_exec",
     "shell", "deserialize", "http_request", "db_read", "db_write", "file_read", "file_write",
     "secret_read", "auth_check", "route", "dependency", "queue", "log", "none",
+    "validate", "sanitise", "authorize", "rate_limit", "sandbox", "crypto", "spawn_task", "lock", "atomic_op",
 ]  # fmt: skip
+Failure = Literal["raises", "returns_false", "returns_nothing", "unknown"]
+Neutralises = Literal["sql", "html", "shell", "path", "filename", "url", "prompt", "other"]
 
 DEFINITIONS: dict[str, str] = {
     "llm_call": "sends a prompt or messages to a language model and gets its output back (chat, completion, generate, invoke, stream)",
@@ -74,7 +78,16 @@ DEFINITIONS: dict[str, str] = {
     "dependency": "declares a dependency that a web framework runs before a handler (dependency injection)",
     "queue": "publishes or consumes a message, event or background job",
     "log": "writes a log line, trace or metric",
-    "none": "none of the above: data handling, formatting, validation, typing, utilities",
+    "validate": "checks that data has the expected shape, type or range and rejects or reports what does not: schema validation, input validation",
+    "sanitise": "cleans or escapes data so it is safe in a particular context: HTML escaping, SQL or shell quoting, path or file name cleaning (say which in neutralises)",
+    "authorize": "decides whether an already identified caller may do a specific thing: a role, permission, ownership or policy check (checking who the caller is is auth_check)",
+    "rate_limit": "limits how often or how much a caller, key or action may be used: rate limiting, quotas, throttling, spend or token limits",
+    "sandbox": "runs untrusted code or commands inside a restricted environment: a container, a VM, a permission-limited interpreter",
+    "crypto": "cryptographic work: hashing, encrypting, signing, verifying signatures, secure random numbers, constant-time comparison",
+    "spawn_task": "starts work that runs concurrently with the caller: a thread, a process, an async task or a background job",
+    "lock": "creates or takes a lock, semaphore or other mutual-exclusion guard",
+    "atomic_op": "an operation made to be atomic: a database transaction, a compare-and-swap, an atomic increment or an upsert meant to avoid a race",
+    "none": "none of the above: data handling, formatting, typing, utilities",
 }
 
 # Labels that, if wrong, would create or hide a serious finding: they get a second opinion.
@@ -104,7 +117,9 @@ Rules:
 2. Constructors that only build a client are model_config for language or embedding model clients and none for any other client. Building message objects is prompt_build, not llm_call. Converting or parsing documents is file_read or none unless the call itself sends the content to a language model.
 3. returns_external_data is true when the call's result carries content from outside the program: model output, a web response, file contents, retrieved documents, rows from a database, a tool result.
 4. data_arguments lists the arguments that carry the prompt, messages, query, command, code, SQL, URL or path: keyword names as written at the call site (for a call that takes one options object, such as `f({{ system, messages }})`, the property names), or positions "0", "1"... Empty when there are none.
-5. confidence is a number from 0 to 1. Answer every symbol exactly once. Reply with JSON matching the schema and nothing else."""
+5. failure says what the call does when it fails, or when a check does not pass: "raises" (throws or rejects), "returns_false" (returns a boolean, an error value or a result object that the caller must inspect, so ignoring it does not stop anything), "returns_nothing" (returns None, null or undefined), or "unknown". This matters most for checks: a verification that only returns false protects nothing unless the caller acts on it.
+6. neutralises is filled only for sanitise and validate: what the call makes safe, from sql, html, shell, path, filename, url, prompt, other. Empty otherwise.
+7. confidence is a number from 0 to 1. Answer every symbol exactly once. Reply with JSON matching the schema and nothing else."""
 
 
 class SymbolLabelOut(Frozen):
@@ -113,6 +128,8 @@ class SymbolLabelOut(Frozen):
     returns_external_data: bool
     data_arguments: list[str]
     confidence: float
+    failure: Failure = "unknown"  # defaults keep answers recorded before these fields existed valid
+    neutralises: list[Neutralises] = []
 
 
 class LabelsOut(Frozen):
@@ -130,12 +147,18 @@ class SymbolLabel(Frozen):
     model: str = ""
     second_opinion: float | None = None  # decisions-model probability that the operation is right
     notes: list[str] = []
+    failure: Failure = "unknown"
+    neutralises: list[Neutralises] = []
+    unsafe_args: list[UnsafeArg] = []  # arguments that make the call unsafe (knowledge packs)
+    source: Literal["model", "knowledge"] = "model"
+    knowledge_status: str = ""  # drafted or reviewed, for a label from a knowledge pack
 
 
 @dataclass
 class LabelResult:
     labels: dict[tuple[str, str, bool], SymbolLabel] = field(default_factory=dict)
     asked: int = 0  # symbols sent to the model (cache misses)
+    from_knowledge: int = 0  # symbols labelled from a knowledge pack, with no model
     cached: int = 0
     unresolved: list[str] = field(default_factory=list)  # "package: symbol (why)"
     skipped_packages: list[str] = field(default_factory=list)  # classified with nothing worth labelling
@@ -246,17 +269,30 @@ def label_symbols(
     result = LabelResult()
     if code_graph is None or not code_graph.externals:
         return result
-    adapter = ctx.adapter
-    if adapter is None:
-        result.note = "library calls not labelled: no model"
-        return result
-    by_key = {c.key: c for c in classified}
-    versions = {p.key: (p.versions[-1] if p.versions else "") for p in inventory.packages}
     grouped: dict[str, dict[tuple[str, bool], list[ExternalCall]]] = defaultdict(lambda: defaultdict(list))
     for ext in code_graph.externals:
         pkg = label_package(ext)
         if pkg:
             grouped[pkg][(ext.symbol, ext.derived)].append(ext)
+    # Reviewed knowledge first: a call a pack covers is labelled without a model, so this works with no key.
+    kb = load_knowledge(frozenset(get_args(Operation)))
+    for pkg in sorted(grouped):
+        for symbol, derived in sorted(grouped[pkg]):
+            entry = kb.match(pkg, symbol)
+            if entry is not None:
+                result.labels[(pkg, symbol, derived)] = SymbolLabel(
+                    package=pkg, symbol=symbol, derived=derived, operation=entry.operation,  # type: ignore[arg-type]
+                    returns_external_data=entry.returns_external_data, data_arguments=list(entry.data_arguments),
+                    confidence=CONFIDENCE[entry.status], failure=entry.failure, neutralises=list(entry.neutralises),
+                    unsafe_args=list(entry.unsafe_args), source="knowledge", knowledge_status=entry.status, notes=[entry.why],
+                )  # fmt: skip
+                result.from_knowledge += 1
+    adapter = ctx.adapter
+    if adapter is None:
+        result.note = "the rest of the library calls are not labelled: no model"
+        return result
+    by_key = {c.key: c for c in classified}
+    versions = {p.key: (p.versions[-1] if p.versions else "") for p in inventory.packages}
 
     todo: list[tuple[str, str, list[tuple[str, str, bool, list[ExternalCall]]]]] = []
     for pkg in sorted(grouped):
@@ -266,6 +302,8 @@ def label_symbols(
         version = versions.get(pkg, "")
         pending: list[tuple[str, str, bool, list[ExternalCall]]] = []
         for (symbol, derived), calls in sorted(grouped[pkg].items()):
+            if (pkg, symbol, derived) in result.labels:  # a knowledge pack already answered
+                continue
             hit = ctx.cache.get(_cache_key(pkg, version, symbol, derived), "symbol-label", PROMPT_VERSION) if ctx.cache else None
             if hit is not None:
                 cached = SymbolLabel.model_validate_json(hit)
@@ -302,6 +340,7 @@ def label_symbols(
                 package=pkg, symbol=symbol, derived=derived, operation=a.operation,
                 returns_external_data=a.returns_external_data, data_arguments=args,
                 confidence=max(0.0, min(1.0, a.confidence)), model=ctx.model, notes=notes,
+                failure=a.failure, neutralises=a.neutralises if a.operation in ("sanitise", "validate") else [],
             )  # fmt: skip
             label = _second_opinion(ctx, label, site_text.get(sid, ""))
             if ctx.cache is not None:
@@ -321,7 +360,7 @@ def label_symbols(
 
 
 def summary(result: LabelResult) -> str:
-    if result.note:
+    if result.note and not result.labels:
         return result.note
     ops: dict[str, int] = defaultdict(int)
     for label in result.labels.values():
@@ -329,8 +368,10 @@ def summary(result: LabelResult) -> str:
     shown = ", ".join(f"{v} {k}" for k, v in sorted(ops.items(), key=lambda kv: -kv[1]) if k != "none")
     return (
         f"{len(result.labels)} library functions labelled ({result.asked} asked, {result.cached} from cache"
+        + (f", {result.from_knowledge} from knowledge packs" if result.from_knowledge else "")
         + (f", {len(result.unresolved)} unresolved" if result.unresolved else "")
         + f"): {shown or 'nothing security-relevant'}"
+        + (f"; {result.note}" if result.note else "")
     )
 
 

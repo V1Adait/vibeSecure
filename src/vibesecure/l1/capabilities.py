@@ -37,6 +37,14 @@ class Capability(StrEnum):
     DESERIALIZATION = "deserialization"
     SCHEDULER = "scheduler"
     OBSERVABILITY = "observability"
+    # Defences and concurrency (decided 2026-10-28, D5)
+    VALIDATION = "validation"
+    SANITISATION = "sanitisation"
+    AUTHORIZATION = "authorization"
+    RATE_LIMITING = "rate_limiting"
+    SANDBOXING = "sandboxing"
+    CRYPTOGRAPHY = "cryptography"
+    CONCURRENCY = "concurrency"
     # Anything else: the model names it in `proposed_tag`
     OTHER = "other"
 
@@ -67,6 +75,13 @@ DEFINITIONS: dict[Capability, str] = {
     Capability.DESERIALIZATION: "turns external bytes or text into objects in ways that can execute code (pickle, unsafe yaml)",
     Capability.SCHEDULER: "runs periodic or delayed jobs",
     Capability.OBSERVABILITY: "logging, tracing, metrics or telemetry",
+    Capability.VALIDATION: "checks that data has the expected shape, type or range and rejects what does not: schema and input validation",
+    Capability.SANITISATION: "cleans or escapes data for a context: HTML sanitising, escaping, quoting, path and file name cleaning",
+    Capability.AUTHORIZATION: "decides what an identified caller may do: roles, permissions, policies, ownership checks",
+    Capability.RATE_LIMITING: "limits how often or how much something may be used: rate limits, quotas, throttling, spend limits",
+    Capability.SANDBOXING: "runs untrusted code or commands in a restricted environment: containers, VMs, permission-limited runtimes",
+    Capability.CRYPTOGRAPHY: "hashing, encryption, signing, signature checks, secure random numbers",
+    Capability.CONCURRENCY: "runs work concurrently or guards shared state: threads, processes, tasks, locks, atomic operations",
     Capability.OTHER: "none of the above: put a short snake_case name in proposed_tag",
 }
 

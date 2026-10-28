@@ -1,0 +1,173 @@
+# Library knowledge: Python (see l1/knowledge.py for the format).
+# Every entry is `drafted`: written by a model, to be checked by a person before it becomes `reviewed`.
+# Symbols are the names the call graph emits: the standard library appears under the module that
+# defines a function (`_pickle.loads`, `asyncio.tasks.create_task`), not always the one imported.
+version: 1
+entries:
+  # ---- running commands
+  - ecosystem: python-stdlib
+    symbols: [subprocess.run, subprocess.call, subprocess.Popen]
+    operation: shell
+    failure: returns_false
+    data_arguments: ["0", args]
+    unsafe_args:
+      - {arg: shell, when: "true", why: "the command is run through a shell, so any untrusted part of it can inject commands"}
+    why: Runs a command; a command that fails does not raise unless check=True, the caller must inspect the result.
+  - ecosystem: python-stdlib
+    symbols: [subprocess.check_call, subprocess.check_output]
+    operation: shell
+    failure: raises
+    data_arguments: ["0", args]
+    unsafe_args:
+      - {arg: shell, when: "true", why: "the command is run through a shell, so any untrusted part of it can inject commands"}
+    why: Runs a command and raises CalledProcessError when it exits with a failure status.
+  - ecosystem: python-stdlib
+    symbols: [os.system, os.popen, subprocess.getoutput, subprocess.getstatusoutput]
+    operation: shell
+    failure: returns_false
+    data_arguments: ["0", command, cmd]
+    unsafe_args:
+      - {arg: "0", when: always, why: "the command string is always run through a shell"}
+    why: Runs a command string through a shell and returns its status or output instead of raising.
+  # ---- running code
+  - ecosystem: python-stdlib
+    symbols: [builtins.eval, builtins.exec]
+    operation: code_exec
+    failure: raises
+    data_arguments: ["0"]
+    unsafe_args:
+      - {arg: "0", when: always, why: "the text is run as Python code with the program's own rights"}
+    why: Evaluates or executes the given text as Python code; exceptions from that code propagate.
+  # ---- deserialisation
+  - ecosystem: python-stdlib
+    symbols: [pickle.load, pickle.loads, _pickle.load, _pickle.loads, marshal.load, marshal.loads]
+    operation: deserialize
+    failure: raises
+    data_arguments: ["0"]
+    unsafe_args:
+      - {arg: "0", when: always, why: "loading untrusted data can run arbitrary code"}
+    why: Rebuilds objects from bytes in a way that can run code while loading; malformed data raises.
+  - ecosystem: pypi
+    packages: [pyyaml, yaml]
+    symbols: [yaml.load, yaml.load_all]
+    operation: deserialize
+    failure: raises
+    data_arguments: ["0", stream]
+    unsafe_args:
+      - arg: Loader
+        when: not
+        values: [SafeLoader, CSafeLoader, BaseLoader, yaml.SafeLoader, yaml.CSafeLoader, yaml.BaseLoader]
+        why: any other loader can construct arbitrary Python objects (PyYAML 5 loads without a Loader as FullLoader; PyYAML 6 raises TypeError)
+    why: Parses YAML; with a loader that is not a safe one it can construct arbitrary Python objects.
+  - ecosystem: pypi
+    packages: [pyyaml, yaml]
+    symbols: [yaml.unsafe_load, yaml.unsafe_load_all]
+    operation: deserialize
+    failure: raises
+    data_arguments: ["0", stream]
+    unsafe_args:
+      - {arg: "0", when: always, why: "the unsafe loader constructs arbitrary Python objects"}
+    why: Parses YAML with the unsafe loader, which can construct arbitrary Python objects.
+  # ---- sanitising
+  - ecosystem: python-stdlib
+    symbols: [html.escape]
+    operation: sanitise
+    neutralises: [html]
+    why: Escapes &, <, > (and quotes by default) so text is safe inside HTML text and quoted attributes; it never fails.
+  - ecosystem: python-stdlib
+    symbols: [shlex.quote]
+    operation: sanitise
+    neutralises: [shell]
+    why: Quotes one string so a POSIX shell reads it as a single literal word; it never fails.
+  - ecosystem: pypi
+    packages: [markupsafe]
+    symbols: [markupsafe.escape]
+    operation: sanitise
+    neutralises: [html]
+    why: Escapes text for HTML and marks the result safe so it is not escaped twice.
+  - ecosystem: pypi
+    packages: [bleach]
+    symbols: [bleach.clean]
+    operation: sanitise
+    neutralises: [html]
+    why: Removes or escapes HTML tags and attributes that are not on an allow list.
+  - ecosystem: pypi
+    packages: [werkzeug]
+    symbols: [werkzeug.utils.secure_filename]
+    operation: sanitise
+    neutralises: [filename, path]
+    why: Reduces a client-supplied file name to a safe one without path separators; it can return an empty string.
+  # ---- identity and cryptography
+  - ecosystem: pypi
+    packages: [pyjwt, jwt]
+    symbols: [jwt.decode]
+    operation: auth_check
+    failure: raises
+    data_arguments: ["0", jwt]
+    unsafe_args:
+      - {arg: options, when: mentions, values: [verify_signature], why: "the signature is not checked, so any forged token is accepted"}
+      - {arg: verify, when: "false", why: "the signature is not checked, so any forged token is accepted (PyJWT 1.x)"}
+    why: Verifies a token's signature and claims and raises an exception when it is invalid or expired.
+  - ecosystem: pypi
+    packages: [bcrypt]
+    symbols: [bcrypt.checkpw]
+    operation: auth_check
+    failure: returns_false
+    why: Compares a password with its hash and returns a boolean; it does not raise on a wrong password, the caller must act on the result.
+  - ecosystem: python-stdlib
+    symbols: [hmac.compare_digest, _hashlib.compare_digest]
+    operation: crypto
+    failure: returns_false
+    why: Compares two values in constant time and returns a boolean; it does not raise when they differ.
+  - ecosystem: python-stdlib
+    symbols: [secrets.token_hex, secrets.token_urlsafe, secrets.token_bytes]
+    operation: crypto
+    why: Generates a random token from the operating system's cryptographic source.
+  # ---- environment
+  - ecosystem: python-stdlib
+    symbols: [os.getenv, os._Environ.get]
+    operation: secret_read
+    failure: returns_nothing
+    data_arguments: ["0"]
+    why: Reads an environment variable and returns None, or the default, when it is not set.
+  # ---- network
+  - ecosystem: pypi
+    packages: [requests]
+    symbols:
+      - requests.get
+      - requests.post
+      - requests.put
+      - requests.patch
+      - requests.delete
+      - requests.head
+      - requests.options
+      - requests.request
+      - requests.Session().get
+      - requests.Session().post
+      - requests.Session().put
+      - requests.Session().patch
+      - requests.Session().delete
+      - requests.Session().head
+      - requests.Session().request
+    operation: http_request
+    failure: raises
+    returns_external_data: true
+    data_arguments: ["0", url]
+    unsafe_args:
+      - {arg: verify, when: "false", why: "the server's TLS certificate is not checked"}
+    why: Sends an HTTP request; connection errors raise, but an error status such as 404 or 500 does not unless raise_for_status is called.
+  # ---- concurrency
+  - ecosystem: python-stdlib
+    symbols:
+      - asyncio.tasks.create_task
+      - asyncio.tasks.ensure_future
+      - asyncio.tasks.gather
+      - asyncio.threads.to_thread
+      - threading.Thread.start
+      - concurrent.futures._base.Executor.submit
+    operation: spawn_task
+    why: Starts work that runs concurrently with the caller, as a task, a thread or a pool job.
+  - ecosystem: python-stdlib
+    symbols: [asyncio.locks.Lock, _thread.lock]
+    operation: lock
+    why: Creates a lock that guards shared state against concurrent use.
