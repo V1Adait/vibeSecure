@@ -30,8 +30,9 @@ from vibesecure.schema.finding import Finding, FixType, Severity
 
 TOOL = "bandit"
 # B101 (assert_used) flags every `assert`, nearly all of them in tests: a code-quality note, not a
-# security finding, and on a real repo it buries the rest.
-SKIPPED_CHECKS = ("B101",)
+# security finding, and on a real repo it buries the rest. B311 (the `random` module) fires on every
+# use of random numbers, almost none of them security tokens (decided 2026-10-28, D16).
+SKIPPED_CHECKS = ("B101", "B311")
 # Bandit's own default excludes, plus third-party and generated directories (reported as vendored).
 EXCLUDES = (".svn", "CVS", ".bzr", ".hg", ".git", ".tox", ".eggs", "*.egg", *sorted(VENDORED_DIRS))
 

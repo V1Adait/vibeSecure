@@ -1,6 +1,7 @@
 """Run one model call with strict schema output, a budget check, and retry-once-then-unresolved."""
 
 import copy
+from time import perf_counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -87,6 +88,7 @@ def run_structured[T: BaseModel](
             request = request.model_copy(
                 update={"code_slice": content + f"\n\nYour previous reply was not valid ({last_error}). Reply with valid JSON only."}
             )
+        started = perf_counter()
         try:
             response = adapter.complete(request)
         except ModelUnavailable:
@@ -95,7 +97,7 @@ def run_structured[T: BaseModel](
         except ModelCallFailed as exc:
             budget.settle(hold, None)
             return Structured(None, f"call_failed: {exc}")
-        budget.settle(hold, response.usage, kind)
+        budget.settle(hold, response.usage, kind, perf_counter() - started)
         try:
             value = output.model_validate_json(response.raw_json)
             if cache is not None:  # only answers that passed validation are worth reusing

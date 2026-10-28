@@ -75,12 +75,13 @@ def test_vendored_directories_are_not_scanned_and_no_python_means_nothing_to_sca
     assert run_bandit("test", empty, python_files(empty), tmp_path / "w3")[0].status == ToolStatus.NOTHING_TO_SCAN
 
 
-def test_asserts_are_not_reported(tmp_path: Path) -> None:
+def test_asserts_and_plain_random_numbers_are_not_reported(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "test_x.py").write_text("def test_a(x):\n    assert x\n")
+    (repo / "dice.py").write_text("import random\n\n\ndef roll():\n    return random.randint(1, 6)\n")
     _, scanned, found = scan(repo, tmp_path / "w")
-    assert scanned == ["test_x.py"] and found == {}
+    assert scanned == ["dice.py", "test_x.py"] and found == {}  # B101 and B311 are skipped (D16)
 
 
 def test_parser_reports_unparsable_files_and_maps_severity_and_cwe(tmp_path: Path) -> None:

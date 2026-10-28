@@ -1,9 +1,9 @@
-"""Token and cost budget for one scan: a soft cap that needs the user's approval to pass, and a
-hard cap that nothing passes.
+"""Token and cost budget for one scan.
 
-Reaching the soft cap ($0.50) pauses model steps and asks once whether to continue. Without a yes
-(declined, or no one to ask) model steps stop there. With a yes they continue up to the hard cap
-($2.00), which can be lowered but never raised. Whatever was skipped is reported, never dropped.
+The default cap is $2.00 and nothing passes it; it can be lowered, never raised. It is a safety
+limit, not a target: steps spend what they need. There is no approval step by default. A lower
+soft cap with an `approval` callback is still supported, for a front end that lets the user set
+their own cap. Whatever was skipped is reported, never dropped.
 """
 
 import threading
@@ -14,7 +14,7 @@ from vibesecure.schema.evidence import Frozen
 # Token ceilings sit above what the cost caps allow, so cost is what stops a scan.
 DEFAULT_MAX_INPUT_TOKENS = 20_000_000
 DEFAULT_MAX_OUTPUT_TOKENS = 3_000_000
-DEFAULT_SOFT_CAP_USD = 0.50
+DEFAULT_SOFT_CAP_USD = 2.00  # the same as the hard cap: no approval step unless a lower soft cap is passed in
 HARD_CAP_USD = 2.00  # never exceeded, with or without approval
 DEFAULT_MAX_COST_USD = DEFAULT_SOFT_CAP_USD  # kept for callers that pass one cap only
 
@@ -69,6 +69,7 @@ class Budget:
         self.cost_usd = 0.0
         self.calls = 0
         self.by_kind: dict[str, tuple[int, float]] = {}  # kind of call -> (calls, cost in USD)
+        self.seconds_by_kind: dict[str, float] = {}  # kind of call -> seconds spent waiting on the model (summed over workers)
         self.skipped: list[str] = []
         self._held = Reservation(input_tokens=0, output_tokens=0, cost_usd=0.0)
         self._priced_units = 0.0  # input + 4 x output tokens of calls that reported a cost
@@ -108,9 +109,11 @@ class Budget:
                                      cost_usd=h.cost_usd + cost)  # fmt: skip
             return r
 
-    def settle(self, reservation: Reservation, usage: Usage | None, kind: str = "") -> None:
-        """Release the hold and, when the call happened, record what it really used."""
+    def settle(self, reservation: Reservation, usage: Usage | None, kind: str = "", seconds: float = 0.0) -> None:
+        """Release the hold and, when the call happened, record what it really used and how long it took."""
         with self._lock:
+            if usage is not None and kind:
+                self.seconds_by_kind[kind] = self.seconds_by_kind.get(kind, 0.0) + seconds
             h = self._held
             self._held = Reservation(input_tokens=h.input_tokens - reservation.input_tokens,
                                      output_tokens=h.output_tokens - reservation.output_tokens,
@@ -157,7 +160,9 @@ class Budget:
     def summary(self) -> str:
         text = (
             f"{self.calls} model call(s), {self.input_tokens:,} input / {self.output_tokens:,} output tokens, "
-            f"${self.cost_usd:.4f} (soft cap ${self.soft_cap_usd:.2f}, hard cap ${self.hard_cap_usd:.2f})"
+            f"${self.cost_usd:.4f} (cap ${self.hard_cap_usd:.2f})"
+            if self.soft_cap_usd >= self.hard_cap_usd
+            else f"${self.cost_usd:.4f} (soft cap ${self.soft_cap_usd:.2f}, hard cap ${self.hard_cap_usd:.2f})"
         )
         if self.over_soft is True:
             text += "; you approved going past the soft cap"

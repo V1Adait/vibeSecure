@@ -27,7 +27,8 @@ from vibesecure.report.html import HTML_FILE, write_html
 from vibesecure.report.sarif import SARIF_FILE, write_sarif
 
 REPORT_FORMAT = "vibesecure.report/1"
-REPORT_FILE, VIEW_FILE, GRAPH_FILE = "report.json", "security-view.json", "graph.db"
+STATS_FORMAT = "vibesecure.run-stats/1"
+REPORT_FILE, VIEW_FILE, GRAPH_FILE, STATS_FILE = "report.json", "security-view.json", "graph.db", "run-stats.json"
 
 
 def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result) -> dict[str, Any]:
@@ -58,18 +59,42 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
             "cost_usd": round(l1.budget.cost_usd, 6), "by_step": {k: {"calls": n, "cost_usd": round(c, 6)} for k, (n, c) in sorted(l1.budget.by_kind.items())},
             "soft_cap_usd": l1.budget.soft_cap_usd, "hard_cap_usd": l1.budget.hard_cap_usd, "skipped": len(l1.budget.skipped),
         },  # fmt: skip
-        "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE},
+        "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},
     }
+
+
+def build_run_stats(l0: L0Result, l1: L1Result, l0_seconds: float = 0.0, l2_seconds: float = 0.0) -> dict[str, Any]:
+    """Time and cost of this run, per phase and per kind of model call. Differs between runs, so it
+    is kept out of report.json."""
+    b = l1.budget
+    steps = sorted(set(b.by_kind) | set(b.seconds_by_kind))
+    return {
+        "format": STATS_FORMAT,
+        "models": l1.models.note,
+        "seconds": {"l0_scanners": round(l0_seconds, 2), **{f"l1: {k}": round(v, 2) for k, v in l1.timings.items()}, "l2_checks": round(l2_seconds, 2)},
+        "scanners": {r.tool: round(r.duration_s, 2) for r in l0.runs},
+        "model_steps": {
+            k: {"calls": b.by_kind.get(k, (0, 0.0))[0], "cost_usd": round(b.by_kind.get(k, (0, 0.0))[1], 6),
+                "call_seconds": round(b.seconds_by_kind.get(k, 0.0), 2)}
+            for k in steps
+        },
+        "total_cost_usd": round(b.cost_usd, 6),
+        "cap_usd": b.hard_cap_usd,
+        "skipped_over_budget": len(b.skipped),
+        "note": "call_seconds add up the time each call waited on the model; calls run in parallel, so they can exceed the phase's own time",
+    }  # fmt: skip
 
 
 def write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, view: SecurityView) -> list[Path]:
-    report, view_path, sarif = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE
+def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, view: SecurityView,
+                  l0_seconds: float = 0.0, l2_seconds: float = 0.0) -> list[Path]:
+    report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     write_json(report, build_report(target, verdict, l0, l1, l2))
     write_json(view_path, view.model_dump(mode="json"))
     write_sarif(sarif, l0, l2)
     page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target))
-    return [report, sarif, page, view_path, out_dir / GRAPH_FILE]
+    write_json(stats, build_run_stats(l0, l1, l0_seconds, l2_seconds))
+    return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE]

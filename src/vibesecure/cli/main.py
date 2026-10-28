@@ -30,7 +30,7 @@ from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
 from vibesecure.l1.sql.pgbinary import ensure_pglast
-from vibesecure.model.budget import Approval, Budget
+from vibesecure.model.budget import Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
@@ -160,7 +160,8 @@ def print_l1(l1: L1Result) -> None:
         print(f"  {l1.residue.placement()}")
         print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}{entries}")
         if l1.budget.by_kind:
-            print("  model use by step: " + ", ".join(f"{k} {n} call(s) ${c:.4f}" for k, (n, c) in sorted(l1.budget.by_kind.items())))
+            secs = l1.budget.seconds_by_kind
+            print("  model use by step: " + ", ".join(f"{k} {n} call(s) ${c:.4f} ({secs.get(k, 0.0):.0f}s of calls)" for k, (n, c) in sorted(l1.budget.by_kind.items())))
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides
@@ -222,25 +223,6 @@ def print_l2(l2: L2Result) -> None:
         print(f"  suppressed: {finding.message[:100]} (the code shown prevents it: {quote[:80]})")
 
 
-def soft_cap_approval(preapproved: bool) -> Approval:
-    """Asks at a terminal; anywhere else (CI, scripts) only an approval given up front counts."""
-
-    def ask(spent: float, soft: float, hard: float) -> bool:
-        if preapproved:
-            print(f"\nModel use passed the ${soft:.2f} soft cap; continuing up to ${hard:.2f} "
-                  "(approved with --approve-over-soft-cap).", file=sys.stderr)  # fmt: skip
-            return True
-        if not sys.stdin.isatty():
-            print(f"\nModel use reached the ${soft:.2f} soft cap; stopping model steps (no terminal to ask; "
-                  "pass --approve-over-soft-cap to allow up to the hard cap).", file=sys.stderr)  # fmt: skip
-            return False
-        answer = input(f"\nModel use has reached the ${soft:.2f} soft cap (${spent:.2f} spent). "
-                       f"Continue, up to the ${hard:.2f} hard cap? [y/N] ")  # fmt: skip
-        return answer.strip().lower() in ("y", "yes")
-
-    return ask
-
-
 def scan(
     target: Path,
     out_dir: Path,
@@ -250,7 +232,6 @@ def scan(
     models: ModelSetup | None = None,
     use_model: bool = True,
     metadata_fetch: Fetch | None = http_fetch,
-    approve_over_soft_cap: bool = False,
     typescript_server: bool = False,
     sql_parser: bool = False,
 ) -> int:
@@ -274,7 +255,7 @@ def scan(
         l1 = run_l1(
             target, list_files(target), store, cache, l0=result,
             models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
-            budget=Budget(approval=soft_cap_approval(approve_over_soft_cap)),
+            budget=Budget(),
             ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
             pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
             progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True),
@@ -284,7 +265,8 @@ def scan(
             store, target, adapter=l1.models.adapter, budget=l1.budget, model=l1.models.model, cache=cache, redact=redactions(result),
             model_ran=l1.models.adapter is not None and bool(l1.labels.labels),
         )  # fmt: skip
-        print(f"  [L2 checks: {perf_counter() - started:.0f}s]", file=sys.stderr, flush=True)
+        l2_seconds = perf_counter() - started
+        print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
         view: SecurityView = build_security_view(store)
     finally:
         store.close()
@@ -294,7 +276,7 @@ def scan(
     print_l2(l2)
     print(f"  L0 scanners took {l0_seconds:.0f}s")
     verdict = combined_verdict(result, l2)
-    written = write_outputs(out_dir, target, verdict, result, l1, l2, view)
+    written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
     print(format_verdict(verdict, [str(p) for p in written]))
@@ -345,10 +327,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     scan_parser.add_argument("--no-model", action="store_true", help="never call a model (deterministic mapping only)")
-    scan_parser.add_argument(
-        "--approve-over-soft-cap", action="store_true",
-        help="allow model use past the $0.50 soft cap without asking, up to the $2.00 hard cap",
-    )  # fmt: skip
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
     graph_parser = sub.add_parser("graph", help="show the security view of a finished scan (routes, inputs, agents, risky calls, findings)")
@@ -363,7 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "graph":
         return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json, html=args.html, open_page=args.open_page)
     return scan(
-        args.path, args.out, use_model=not args.no_model, approve_over_soft_cap=args.approve_over_soft_cap,
+        args.path, args.out, use_model=not args.no_model,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser,
     )  # fmt: skip
 

@@ -12,6 +12,7 @@ published spec and may change.
 import hashlib
 import json
 import os
+from time import perf_counter
 from typing import Any, Literal, Protocol
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
@@ -106,12 +107,13 @@ def run_decisions(
     if hold is None:
         budget.skip(describe or "decisions call")
         return None
+    started = perf_counter()
     try:
         response = adapter.decide(request)
     except (ModelUnavailable, ModelCallFailed):
         budget.settle(hold, None)
         return None
-    budget.settle(hold, response.usage, "decisions")
+    budget.settle(hold, response.usage, "decisions", perf_counter() - started)
     if cache is not None:
         cache.put(key, "decisions-response", "1", response.model_dump_json())
     return dict(response.probabilities)

@@ -87,7 +87,7 @@ def spend(budget: Budget, n: int) -> int:
 
 def test_without_approval_the_soft_cap_stops_model_steps() -> None:
     asked: list[float] = []
-    budget = Budget(approval=recorder(asked, False))
+    budget = Budget(max_cost_usd=0.50, approval=recorder(asked, False))  # a front end's own lower cap
     budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
     spend(budget, 10)
     assert budget.cost_usd <= 0.50 + 1e-9 and len(asked) == 1 and budget.skipped
@@ -96,18 +96,38 @@ def test_without_approval_the_soft_cap_stops_model_steps() -> None:
 
 def test_with_approval_it_continues_but_never_past_the_hard_cap() -> None:
     asked: list[float] = []
-    budget = Budget(approval=recorder(asked, True))
+    budget = Budget(max_cost_usd=0.50, approval=recorder(asked, True))
     budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
     spend(budget, 40)
     assert 0.50 < budget.cost_usd <= 2.00 + 1e-9 and len(asked) == 1  # asked once, not per call
     assert "approved" in budget.summary()
 
 
-def test_with_no_one_to_ask_the_soft_cap_is_where_it_stops() -> None:
-    budget = Budget()
+def test_with_no_one_to_ask_a_lower_soft_cap_is_where_it_stops() -> None:
+    budget = Budget(max_cost_usd=0.50)
     budget.record(Usage(input_tokens=1000, output_tokens=100, cost_usd=0.10))
     spend(budget, 10)
     assert budget.cost_usd <= 0.50 + 1e-9
+
+
+def test_the_default_cap_is_two_dollars_with_no_approval_step() -> None:
+    asked: list[float] = []
+    budget = Budget(approval=recorder(asked, True))
+    assert budget.soft_cap_usd == budget.hard_cap_usd == 2.00
+    spend(budget, 60)  # far more than $2.00 of calls
+    assert budget.cost_usd <= 2.00 + 1e-9 and budget.skipped and asked == []  # stopped at the cap, and nobody was asked
+    assert "(cap $2.00)" in budget.summary() and "approve" not in budget.summary()
+
+
+def test_model_time_is_recorded_per_step() -> None:
+    budget = Budget()
+    hold = budget.reserve(100, 10)
+    assert hold is not None
+    budget.settle(hold, Usage(input_tokens=100, output_tokens=10, cost_usd=0.001), "label-symbols", 1.5)
+    hold = budget.reserve(100, 10)
+    assert hold is not None
+    budget.settle(hold, None, "label-symbols", 9.0)  # a call that never happened adds no time
+    assert budget.seconds_by_kind == {"label-symbols": 1.5} and budget.by_kind["label-symbols"][0] == 1
 
 
 def test_the_hard_cap_cannot_be_raised() -> None:

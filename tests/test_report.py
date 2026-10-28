@@ -17,7 +17,7 @@ from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.engine import CheckRun
 from vibesecure.model.budget import Budget
-from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, VIEW_FILE, build_report, write_outputs
+from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, STATS_FILE, VIEW_FILE, build_report, build_run_stats, write_outputs
 from sarif_pydantic import Level, load
 from vibesecure.report.html import HTML_FILE
 from vibesecure.report.sarif import SARIF_FILE, build_sarif, write_sarif
@@ -89,7 +89,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     out, l0, l1, l2 = scanned
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
     paths = write_outputs(out, ROUTES, combined_verdict(l0, l2), l0, l1, l2, view)
-    assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, HTML_FILE, VIEW_FILE, GRAPH_FILE]
+    assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, HTML_FILE, VIEW_FILE, STATS_FILE, GRAPH_FILE]
     report = json.loads((out / REPORT_FILE).read_text(encoding="utf-8"))
     assert report["format"] == "vibesecure.report/1" and report["verdict"]["status"] == "issues_found" and report["tool"]["name"] == "vibesecure"
     assert [f["check_id"] for f in report["findings"]] == ["route-without-auth", "route-without-auth"]
@@ -97,7 +97,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     assert first["layer"] == "l2" and first["fix_type"] == "generated" and first["needs_verification"] is True and first["evidence"]["span"]["start_byte"] is not None
     assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True}
     assert report["model_use"]["calls"] > 0 and report["model_use"]["cost_usd"] >= 0 and "label-symbols" in report["model_use"]["by_step"]
-    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE}
+    assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE}
 
 
 def test_the_reports_are_the_same_for_the_same_scan(tmp_path: Path) -> None:
@@ -224,3 +224,14 @@ def test_sarif_is_the_same_for_the_same_scan_and_empty_when_nothing_was_found(tm
         texts.append(build_sarif(l0, l2).model_dump_json(by_alias=True, exclude_none=True))
     assert texts[0] == texts[1]
     assert build_sarif(l0_for(["a.ts"]), L2Result()).runs[0].results == []
+
+
+def test_run_stats_has_time_and_cost_per_phase_and_step_and_report_json_does_not(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
+    _, l0, l1, _ = scanned
+    stats = build_run_stats(l0, l1, l0_seconds=1.25, l2_seconds=0.5)
+    assert stats["format"] == "vibesecure.run-stats/1" and stats["seconds"]["l0_scanners"] == 1.25 and stats["seconds"]["l2_checks"] == 0.5
+    assert any(k.startswith("l1: ") for k in stats["seconds"]) and stats["cap_usd"] == 2.0
+    assert "label-symbols" in stats["model_steps"] and set(stats["model_steps"]["label-symbols"]) == {"calls", "cost_usd", "call_seconds"}
+    report = build_report(ROUTES, combined_verdict(l0, L2Result()), l0, l1, L2Result())
+    assert "seconds" not in json.dumps(report) and "timings" not in report  # report.json stays the same between runs
+
