@@ -131,3 +131,7 @@ def test_hostile_repo_runs_nothing_and_cannot_hide_findings(tmp_path: Path) -> N
         s.tool == "actionlint" for f in result.findings for s in f.sources
     ), ".github/actionlint.yaml hid the injection"
     assert "trivy.DS-0001" in by_check, ".trivyignore hid the Dockerfile checks"
+    # .bandit (skips and excludes) and `# nosec` are ignored; Bandit's report of the SQL line is
+    # merged into Opengrep's finding, so look for it among the sources.
+    assert _status(result, "bandit") == ToolStatus.OK
+    assert any(s.tool == "bandit" and s.rule_id == "B608" for f in result.findings for s in f.sources), ".bandit / # nosec hid app.py"

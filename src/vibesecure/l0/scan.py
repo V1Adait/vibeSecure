@@ -16,6 +16,7 @@ from vibesecure.l0.binaries import (
     load_pins,
 )
 from vibesecure.l0.actionlint import run_actionlint
+from vibesecure.l0.bandit import bandit_version, run_bandit
 from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files
 from vibesecure.l0.gitleaks import run_gitleaks
 from vibesecure.l0.grype import run_grype
@@ -28,7 +29,9 @@ from vibesecure.l0.types import RAN, ToolRun, ToolStatus
 from vibesecure.schema.evidence import Frozen
 from vibesecure.schema.finding import Finding
 
-TOOLS = ("opengrep", "gitleaks", "osv-scanner", "grype", "trivy", "zizmor", "actionlint")
+TOOLS = ("opengrep", "bandit", "gitleaks", "osv-scanner", "grype", "trivy", "zizmor", "actionlint")
+# Scanners shipped as Python dependencies of vibesecure: nothing to download or verify at run time.
+PACKAGED = {"bandit": bandit_version}
 
 
 class L0Result(Frozen):
@@ -99,8 +102,10 @@ def run_l0(
     files = list_files(target)
     ci_files = [f for f in files if classify(f)[0] == "ci"]
     workflows = [f for f in ci_files if f.startswith(".github/workflows/")]
+    python_files = [f for f in files if classify(f) == ("code", "python")]
     runners: dict[str, Callable[[Path, str], tuple[ToolRun, list[Finding]]]] = {
         "opengrep": lambda b, v: run_opengrep(b, v, target, rules_dir, work_dir, timeout),
+        "bandit": lambda b, v: run_bandit(v, target, python_files, work_dir / "bandit", timeout),
         "gitleaks": lambda b, v: run_gitleaks(b, v, target, work_dir, timeout),
         "osv-scanner": lambda b, v: run_osv_scanner(b, v, target, work_dir, timeout),
         "grype": lambda b, v: run_grype(b, v, target, work_dir, cache_dir, timeout),
@@ -111,8 +116,11 @@ def run_l0(
     def one(tool: str) -> tuple[ToolRun, list[Finding]]:
         started = time.monotonic()
         try:
-            binary = ensure_binary(tool, cache_dir, fetch=fetch, pins=pins)
-            run, found = runners[tool](binary, pins[tool].version)
+            if tool in PACKAGED:
+                run, found = runners[tool](Path(), PACKAGED[tool]())
+            else:
+                binary = ensure_binary(tool, cache_dir, fetch=fetch, pins=pins)
+                run, found = runners[tool](binary, pins[tool].version)
         except BinaryError as exc:
             run, found = ToolRun(tool=tool, status=_status_for(exc), detail=str(exc)), []
         except Exception as exc:  # noqa: BLE001 - one broken tool must never hide the others' results

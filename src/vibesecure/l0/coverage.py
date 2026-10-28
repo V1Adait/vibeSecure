@@ -155,6 +155,8 @@ def build_coverage(files: list[str], runs: list[ToolRun]) -> CoverageReport:
         if "gitleaks" in ran:
             examined.append("gitleaks")  # scans every file; it does not report what it skipped
         if kind == "code":
+            if path in scanned.get("bandit", set()):
+                examined.append("bandit")
             if "opengrep" not in ran:
                 gaps.append("opengrep did not run: no code analysis")
             elif path in scanned.get("opengrep", set()):

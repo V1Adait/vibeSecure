@@ -5,6 +5,7 @@ description = "Zero-config security scanner for AI-coded applications"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "bandit==1.9.4",
     "mypy==2.4.0",
     "networkx>=3.7",
     "openai==3.31.0",
