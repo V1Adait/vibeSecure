@@ -88,6 +88,9 @@ def parse_pyproject(text: str, source: str) -> list[Declared]:
             if name.lower() == "python":
                 continue
             text_spec = spec if isinstance(spec, str) else (spec.get("version") if isinstance(spec, dict) else None)
+            if text_spec is None and isinstance(spec, dict):  # not from the registry: say where it comes from
+                text_spec = next((f"{kind}:{spec[kind]}" for kind in ("git", "path", "url") if kind in spec), None)
+                text_spec = "git+" + text_spec[4:] if text_spec and text_spec.startswith("git:") else text_spec
             out.append(
                 Declared(ecosystem="pypi", name=normalise_pypi(name), display=name,
                          spec=text_spec, version=None, scope=scope, direct=True, source=source)  # fmt: skip

@@ -26,6 +26,7 @@ from vibesecure.l1.link import (
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
+from vibesecure.l1.registry_check import RegistryResult, check_registry
 from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -80,6 +81,7 @@ class L1Result:
     ledger: Ledger = field(default_factory=Ledger)
     residue: ResidueResult = field(default_factory=ResidueResult)
     timings: dict[str, float] = field(default_factory=dict)  # seconds per phase
+    registry: RegistryResult = field(default_factory=RegistryResult)  # do the packages asked for exist (hallucinated names)
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -145,6 +147,7 @@ def run_l1(
     inventory = add_uses(inventory, typed_uses(code_graph, inventory))
     clock.mark("call graph")
     classified = classify_inventory(inventory, installed, ctx)
+    registry = check_registry(root, files, inventory, fetch, cache)
     clock.mark("classify packages")
     package_ids = {p.key: package_id(p.ecosystem, p.name) for p in inventory.packages}
     entry = build_entrypoints(code_graph, find_endpoints(_server_sources(root, inventory), inventory, classified),
@@ -184,9 +187,13 @@ def run_l1(
         link_sides(store, sides, config)
         link_schema(store, schema, harness.store_access)
         attach_file_findings(store, stats.unattached)
+        for finding in registry.findings:  # on the package node the finding is about
+            store.upsert_finding(finding)
+            if store.get_node(finding.node_ids[0]) is not None:
+                store.attach_finding(finding.node_ids[0], finding.id)
     clock.mark("store graph")
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds),
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry,
     )  # fmt: skip

@@ -1,4 +1,4 @@
-"""Check catalogue entry: one YAML file per check in checks/, loaded into this model."""
+"""Check catalogue entry: one YAML file per check in vibesecure/checks/, loaded into this model."""
 
 from typing import Literal
 

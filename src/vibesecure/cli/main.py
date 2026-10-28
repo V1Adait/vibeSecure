@@ -99,6 +99,11 @@ def print_l1(l1: L1Result) -> None:
     print("\nRepo map")
     print(f"  models: {l1.models.note}")
     print(f"  {inv.files_analysed} source files analysed; {l1.link.summary()}")
+    print(f"  package registry: {l1.registry.summary()}")
+    for f in l1.registry.findings[:10]:
+        print(f"    [{f.severity.value}] {f.title} ({f.evidence.file}:{f.evidence.start_line})")
+    for note in [*l1.registry.notes[:5], *l1.registry.not_checked[:5]]:
+        print(f"    note: {note}")
     hint = "  (set OPENROUTER_API_KEY for the rest)" if l1.models.adapter is None and needed else ""
     print(f"  packages classified: {done}/{needed} that the code uses{hint}")
     cg = l1.code_graph
@@ -203,11 +208,11 @@ def print_l1(l1: L1Result) -> None:
         print(f"  warning: {warning}")
 
 
-def exit_code(l0_complete: bool, l0_findings: int, l2: L2Result) -> int:
+def exit_code(l0_complete: bool, l0_findings: int, l2: L2Result, l1_findings: int = 0, l1_complete: bool = True) -> int:
     """Findings win; otherwise a scan where any scanner or check did not run is never reported clean."""
-    if l2.findings or l0_findings:
+    if l2.findings or l0_findings or l1_findings:
         return EXIT_FINDINGS
-    return EXIT_INCOMPLETE if (not l0_complete or l2.not_run) else EXIT_CLEAN
+    return EXIT_INCOMPLETE if (not l0_complete or l2.not_run or not l1_complete) else EXIT_CLEAN
 
 
 def print_l2(l2: L2Result) -> None:
@@ -275,12 +280,13 @@ def scan(
     print_l1(l1)
     print_l2(l2)
     print(f"  L0 scanners took {l0_seconds:.0f}s")
-    verdict = combined_verdict(result, l2)
+    reg = l1.registry
+    verdict = combined_verdict(result, l2, reg.findings, [] if reg.ran else [f"package registry check ({reg.not_run_reason})"])
     written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
     print(format_verdict(verdict, [str(p) for p in written]))
-    return exit_code(result.complete, len(result.project_findings), l2)
+    return exit_code(result.complete, len(result.project_findings), l2, len(reg.findings), reg.ran)
 
 
 def _scanned_name(out_dir: Path) -> str:

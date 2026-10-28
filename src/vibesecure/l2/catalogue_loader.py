@@ -1,4 +1,4 @@
-"""The check catalogue: one YAML file per check in checks/, each a `CheckSpec` with its path query.
+"""The check catalogue: one YAML file per check in vibesecure/checks/, each a `CheckSpec` with its path query.
 
 A query is plain SQL over the graph store (tables `nodes` and `edges`, JSON in `data`). It returns
 one row per candidate with exactly these columns, in this order:
@@ -27,8 +27,8 @@ class CatalogueError(ValueError):
 
 
 def default_checks_dir() -> Path:
-    # Like the rules folder, the catalogue sits at the repo root (decided layout).
-    return Path(__file__).resolve().parents[3] / "checks"
+    # The catalogue ships inside the package, like the rule pack (decided 2026-10-28).
+    return Path(__file__).resolve().parent.parent / "checks"
 
 
 def load_catalogue(directory: Path | None = None) -> list[CheckSpec]:

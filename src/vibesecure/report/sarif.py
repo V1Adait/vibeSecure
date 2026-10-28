@@ -5,6 +5,7 @@ are included with a suppression, so a viewer can show them as dismissed, with th
 prevents them as the justification. Deterministic for the same scan (sorted, no timestamps).
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from sarif_pydantic import (
@@ -63,8 +64,8 @@ def _result(f: Finding, suppressed_by: str | None = None) -> Result:
     return result
 
 
-def build_sarif(l0: L0Result, l2: L2Result) -> Sarif:
-    findings = ordered([*l0.project_findings, *l2.findings])
+def build_sarif(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = ()) -> Sarif:
+    findings = ordered([*l0.project_findings, *l1_findings, *l2.findings])
     suppressed = sorted(l2.suppressed, key=lambda p: (p[0].check_id, p[0].evidence.file, p[0].id))
     every = [*findings, *(f for f, _ in suppressed)]
     rules: dict[str, ReportingDescriptor] = {}
@@ -76,5 +77,5 @@ def build_sarif(l0: L0Result, l2: L2Result) -> Sarif:
     return Sarif(schema_uri=SARIF_SCHEMA, runs=[Run(tool=Tool(driver=driver), results=results)])
 
 
-def write_sarif(path: Path, l0: L0Result, l2: L2Result) -> None:
-    path.write_text(build_sarif(l0, l2).model_dump_json(by_alias=True, exclude_none=True, indent=2) + "\n", encoding="utf-8")
+def write_sarif(path: Path, l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = ()) -> None:
+    path.write_text(build_sarif(l0, l2, l1_findings).model_dump_json(by_alias=True, exclude_none=True, indent=2) + "\n", encoding="utf-8")

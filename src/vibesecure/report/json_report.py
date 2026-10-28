@@ -38,7 +38,7 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "tool": {"name": "vibesecure", "version": tool_version()},
         "target": str(target),
         "verdict": {"status": verdict.status, "text": verdict.text, "counts": verdict.counts, "did_not_run": verdict.did_not_run},
-        "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l2.findings])],
+        "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l1.registry.findings, *l2.findings])],
         "suppressed": [{"finding": f.model_dump(mode="json"), "prevented_by": quote} for f, quote in l2.suppressed],
         "vendored_findings": len(l0.vendored_findings),
         "scanners": [{"tool": r.tool, "version": r.version, "status": r.status.value, "detail": r.detail} for r in l0.runs],
@@ -94,7 +94,7 @@ def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Resul
     report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     write_json(report, build_report(target, verdict, l0, l1, l2))
     write_json(view_path, view.model_dump(mode="json"))
-    write_sarif(sarif, l0, l2)
+    write_sarif(sarif, l0, l2, l1.registry.findings)
     page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target))
     write_json(stats, build_run_stats(l0, l1, l0_seconds, l2_seconds))
     return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE]

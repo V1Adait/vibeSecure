@@ -67,8 +67,8 @@ class L0Result(Frozen):
 
 
 def default_rules_dir() -> Path:
-    # Development layout (repo-root rules/). Shipping rules inside the wheel is still undecided.
-    return Path(__file__).resolve().parents[3] / "rules"
+    # Our Opengrep rule pack ships inside the package (decided 2026-10-28), so `uvx` installs have it.
+    return Path(__file__).resolve().parent.parent / "rules"
 
 
 def _status_for(exc: BinaryError) -> ToolStatus:
