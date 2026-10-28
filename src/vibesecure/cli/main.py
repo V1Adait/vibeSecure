@@ -105,6 +105,14 @@ def print_l1(l1: L1Result) -> None:
     if deps:
         print(f"  dependency tree: {len(deps)} locked package(s), {sum(d.direct for d in deps.values())} direct, "
               f"{sum(d.dev for d in deps.values())} only needed for development")  # fmt: skip
+    envs = l1.env_inputs
+    if envs:
+        late_secret = [e.name for e in envs if e.secret_like and e.empty_when_missing and not e.required]
+        print(f"  environment variables: {len(envs)} read; {sum(e.required for e in envs)} fail loudly when missing "
+              f"({sum(e.validated_at_startup for e in envs)} at startup), {sum(e.empty_when_missing for e in envs)} carry on empty, "
+              f"{sum(e.has_default for e in envs)} have a default")  # fmt: skip
+        if late_secret:
+            print(f"    secret-like and silently empty when missing: {', '.join(late_secret[:8])}" + (" ..." if len(late_secret) > 8 else ""))
     print(f"  package registry: {l1.registry.summary()}")
     for f in l1.registry.findings[:10]:
         print(f"    [{f.severity.value}] {f.title} ({f.evidence.file}:{f.evidence.start_line})")

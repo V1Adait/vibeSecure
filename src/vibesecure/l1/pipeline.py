@@ -22,7 +22,7 @@ from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
 from vibesecure.l1.link import (
-    LinkStats, link, attach_file_findings, link_components, link_config, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
+    LinkStats, link, attach_file_findings, link_components, link_config, link_runtime_inputs, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
@@ -30,6 +30,7 @@ from vibesecure.l1.registry_check import RegistryResult, check_registry
 from vibesecure.l1.components import Component, find_components
 from vibesecure.l1.dependencies import PackageDeps, dependency_facts
 from vibesecure.l1.manifests import read_declared
+from vibesecure.l1.runtime_inputs import EnvInput, find_env_reads, group_env_inputs
 from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -87,6 +88,7 @@ class L1Result:
     registry: RegistryResult = field(default_factory=RegistryResult)  # do the packages asked for exist (hallucinated names)
     components: list[Component] = field(default_factory=list)  # the apps, services and packages in the repo
     dependencies: dict[str, PackageDeps] = field(default_factory=dict)  # package key -> direct, dev, versions, pulled in by
+    env_inputs: list[EnvInput] = field(default_factory=list)  # environment variables and what each read does when one is missing
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -181,6 +183,7 @@ def run_l1(
         config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"])  # fmt: skip
     clock.mark("agents, prompts, flows")
     config = ingest(root, unvendored)
+    env_inputs = group_env_inputs(find_env_reads(root, unvendored), {v.name: list(v.defined_in) for v in config.env_vars})
     schema = read_schema(root, unvendored, pglast)
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
     clock.mark("config, SQL, ledger")
@@ -198,10 +201,11 @@ def run_l1(
             store.upsert_finding(finding)
             if store.get_node(finding.node_ids[0]) is not None:
                 store.attach_finding(finding.node_ids[0], finding.id)
+        link_runtime_inputs(store, env_inputs, code_graph)
         link_components(store, components)
     clock.mark("store graph")
     return L1Result(
         inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs,
     )  # fmt: skip

@@ -15,6 +15,7 @@ class NodeType(StrEnum):
     FUNCTION = "Function"
     CLASS = "Class"  # a class definition; constructor calls point at it
     MODULE = "Module"  # a source file; the source end of an `imports` edge
+    RUNTIME_INPUT = "RuntimeInput"  # what the program takes from outside when it runs: an env var, config key, CLI flag (P3)
     COMPONENT = "Component"  # an app, service or package of the repo: a folder with its own manifest (decided 2026-10-28, P1)
     DATASTORE = "Datastore"
     TABLE = "Table"
@@ -67,6 +68,7 @@ class EdgeType(StrEnum):
     SPAWNS = "spawns"
     FALLS_BACK_TO = "falls_back_to"
     LOGS_TO = "logs_to"
+    READS_INPUT = "reads_input"  # a function or file reads a runtime input (P3)
 
 
 class Annotations(Frozen):

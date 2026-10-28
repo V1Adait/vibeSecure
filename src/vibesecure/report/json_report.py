@@ -61,6 +61,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         },  # fmt: skip
         "components": [{"root": c.root, "kind": c.kind, "name": c.name, "languages": c.languages, "files": c.files, "manifests": c.manifests}
                        for c in l1.components],
+        "environment_variables": [{"name": e.name, **{k: v for k, v in e.attrs().items() if k not in ("kind", "files", "defined_in")}}
+                                  for e in l1.env_inputs],
         "dependency_tree": {"locked_packages": len(l1.dependencies), "direct": sum(d.direct for d in l1.dependencies.values()),
                             "dev_only": sum(d.dev for d in l1.dependencies.values()), "note": l0.dependency_note},
         "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},

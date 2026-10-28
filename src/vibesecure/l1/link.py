@@ -18,6 +18,7 @@ from vibesecure.l1.config import ConfigIngest
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.components import Component, component_of, ordered_roots
 from vibesecure.l1.dependencies import PackageDeps
+from vibesecure.l1.runtime_inputs import EnvInput
 from vibesecure.l1.manifests import normalise_pypi
 from vibesecure.l1.operations import OperationGraph
 
@@ -347,7 +348,7 @@ def mapping_summary(inventory: Inventory, classified: list[ClassifiedPackage]) -
 
 
 __all__ = [
-    "LinkStats", "PackageState", "link", "attach_file_findings", "link_components", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
+    "LinkStats", "PackageState", "link", "attach_file_findings", "link_components", "link_runtime_inputs", "link_config", "link_endpoints", "link_entrypoints", "link_harness", "link_operations", "link_schema", "link_sides", "mapping_summary",
     "module_id", "package_id",
 ]
 
@@ -627,4 +628,32 @@ def link_components(store: GraphStore, components: list[Component]) -> int:
             store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "component": comp}}))
             updated += 1
     return updated
+
+
+def link_runtime_inputs(store: GraphStore, inputs: list[EnvInput], code_graph: CodeGraph | None) -> int:
+    """One RuntimeInput node per environment variable, a `reads_input` edge from each function (or
+    file) that reads it. Edge attributes say what that read does when the value is missing."""
+    edges = 0
+    for inp in inputs:
+        first = inp.reads[0]
+        nid = f"input:env:{inp.name}"
+        store.upsert_node(Node(
+            id=nid, type=NodeType.RUNTIME_INPUT, name=inp.name, confidence=0.95, resolved_by=ResolvedBy.STATIC, attrs=dict(inp.attrs()),
+            evidence=Evidence(file=first.file, start_line=first.start_line, end_line=first.end_line, extraction_method="runtime inputs",
+                              span=SyntaxSpan(node_type="env_read", start_byte=first.start_byte, end_byte=first.end_byte)),
+        ))  # fmt: skip
+        seen: set[str] = set()
+        for r in inp.reads:
+            source = _innermost(code_graph, r.file, r.start_line) or module_id(r.file)
+            if source in seen or store.get_node(source) is None:
+                continue
+            seen.add(source)
+            store.upsert_edge(Edge(
+                source=source, target=nid, type=EdgeType.READS_INPUT, confidence=0.95, resolved_by=ResolvedBy.STATIC,
+                evidence=Evidence(file=r.file, start_line=r.start_line, end_line=r.end_line, extraction_method="runtime inputs",
+                                  span=SyntaxSpan(node_type="env_read", start_byte=r.start_byte, end_byte=r.end_byte)),
+                attrs={"how": r.how, "when_missing": r.when_missing, "default": r.default, "asserted": r.asserted, "at_startup": r.at_startup},
+            ))  # fmt: skip
+            edges += 1
+    return edges
 
