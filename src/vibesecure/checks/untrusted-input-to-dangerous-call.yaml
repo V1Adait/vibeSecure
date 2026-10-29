@@ -23,8 +23,8 @@ params:
     code_exec: {dangers: [], severity: critical}
     deserialize: {dangers: [], severity: critical}
     db_write: {dangers: [sql], severity: high}
-    file_write: {dangers: [path, filename], severity: high}
-    http_request: {dangers: [url], severity: medium}
+    file_write: {dangers: [path, filename], severity: high, skip_kinds: [file_content]}   # a build script that reads a local file and writes another is not an attack path
+    http_request: {dangers: [url], severity: medium, skip_kinds: [file_content]}
   hints:
     shell: "Pass the command as a list of arguments with no shell, build it from fixed parts, and allow-list any value taken from outside."
     code_exec: "Do not evaluate text taken from outside. If it must be a small language, parse it with a parser for that language, not eval."

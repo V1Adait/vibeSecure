@@ -19,7 +19,7 @@ def test_findings_decide_the_exit_code_whatever_else_did_not_run(tmp_path: Path)
 
 
 def test_a_clean_scan_needs_every_scanner_and_every_check_to_have_run(tmp_path: Path) -> None:
-    ran, _ = l2(G(), tmp_path)  # nothing to find, all fourteen checks ran
+    ran, _ = l2(G(), tmp_path)  # nothing to find, all checks ran
     assert not ran.findings and not ran.not_run and exit_code(True, 0, ran) == EXIT_CLEAN
     assert exit_code(False, 0, ran) == EXIT_INCOMPLETE  # a scanner did not run
     no_key, _ = l2(G(), tmp_path, labelled=False)
@@ -31,7 +31,7 @@ def test_the_report_lists_findings_with_their_flags_and_the_checks_that_did_not_
     route(g, "delete", "/api/notes/:id", "DELETE")
     print_l2(l2(g, tmp_path)[0])
     out = capsys.readouterr().out
-    assert "L2 checks" in out and "14 of 14 checks ran, 1 finding(s)" in out
+    assert "L2 checks" in out and "20 of 20 checks ran, 1 finding(s)" in out
     assert "[high    ] a.ts:1  Route reachable without an authentication check: DELETE /api/notes/:id" in out
     assert "needs verification" in out and "fix: generated" in out and "confidence 0.80" in out
     print_l2(l2(g, tmp_path, labelled=False)[0])

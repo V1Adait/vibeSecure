@@ -44,7 +44,7 @@ class EnvRead(Frozen):
     start_byte: int
     end_byte: int
     how: str  # index, get, getenv, process.env, import.meta.env
-    when_missing: str  # raises, empty, default
+    when_missing: str  # raises, empty, default, or checked (empty, but the code tests for that and stops before using it)
     default: str = "none"  # none, empty, literal, expression (the value itself is never kept)
     asserted: bool = False  # TypeScript `!`: claimed present, not checked
     at_startup: bool = False  # read at module level
@@ -120,6 +120,48 @@ def _read(pf: ParsedFile, node: Node, name: str, how: str, when_missing: str, de
                    end_byte=node.end_byte, how=how, when_missing=when_missing, default=default, asserted=asserted, at_startup=_at_startup(node))  # fmt: skip
 
 
+_EXITS = ("raise_statement", "return_statement", "throw_statement")
+_EXIT_CALLS = re.compile(r"\b(sys\.exit|exit|quit|abort|process\.exit|os\._exit)\s*\(")
+
+
+def _value_target(pf: ParsedFile, node: Node) -> str:
+    """The variable a read is assigned to (`token = os.environ.get("T")`), or empty."""
+    outer = node
+    while outer.parent is not None and outer.parent.type in ("parenthesized_expression", "non_null_expression", "await_expression"):
+        outer = outer.parent
+    parent = outer.parent
+    if parent is None or parent.type not in ("assignment", "variable_declarator", "assignment_expression"):
+        return ""
+    value = parent.child_by_field_name("right") or parent.child_by_field_name("value")
+    target = parent.child_by_field_name("left") or parent.child_by_field_name("name")
+    if value is None or target is None or value.start_byte != outer.start_byte or target.type != "identifier":
+        return ""
+    return pf.text(target)
+
+
+def _checked_after_read(pf: ParsedFile, node: Node) -> bool:
+    """The code tests the value for being empty and stops (returns, raises, exits) before using it:
+    `if not token: raise ...`, `if (!token) return`. Then a missing value is handled, not silently empty."""
+    name = _value_target(pf, node)
+    if not name:
+        return False
+    scope = next((a for a in ancestors(node) if a.type in _FUNCTIONS), pf.root)
+    negative = re.compile(
+        rf"(^|[\s(!])(not\s+{re.escape(name)}\b|{re.escape(name)}\s+is\s+None\b|{re.escape(name)}\s*(==|===)\s*(None|null|undefined)\b|!\s*{re.escape(name)}\b|"
+        rf"len\(\s*{re.escape(name)}\s*\)\s*==\s*0)"
+    )
+    for stmt in walk(scope):
+        if stmt.type != "if_statement" or stmt.start_byte < node.start_byte:
+            continue
+        cond = stmt.child_by_field_name("condition")
+        body = stmt.child_by_field_name("consequence")
+        if cond is None or body is None or not negative.search(pf.text(cond)):
+            continue
+        if any(n.type in _EXITS for n in walk(body)) or _EXIT_CALLS.search(pf.text(body)):
+            return True
+    return False
+
+
 def _python_reads(pf: ParsedFile) -> list[EnvRead]:
     out: list[EnvRead] = []
     for node in walk(pf.root):
@@ -146,7 +188,10 @@ def _python_reads(pf: ParsedFile) -> list[EnvRead]:
             if not name or not _NAME.match(name):
                 continue
             default = _default_kind(pf, positional[1] if len(positional) > 1 else keyword.get("default"))
-            out.append(_read(pf, node, name, how, "empty" if default == "none" else "default", default))
+            when_missing = "empty" if default == "none" else "default"
+            if when_missing == "empty" and _checked_after_read(pf, node):
+                when_missing = "checked"  # the code stops or returns when the value is missing: handled, not silently empty
+            out.append(_read(pf, node, name, how, when_missing, default))
     return out
 
 
@@ -177,7 +222,10 @@ def _js_reads(pf: ParsedFile) -> list[EnvRead]:
             if op is not None and pf.text(op) in ("??", "||") and parent.child_by_field_name("left") == outer:
                 default = _default_kind(pf, parent.child_by_field_name("right"))
                 default = "expression" if default == "none" else default
-        out.append(_read(pf, node, name, base, "default" if default != "none" else "empty", default, asserted))
+        when_missing = "default" if default != "none" else "empty"
+        if when_missing == "empty" and not asserted and _checked_after_read(pf, outer):
+            when_missing = "checked"
+        out.append(_read(pf, node, name, base, when_missing, default, asserted))
     return out
 
 

@@ -196,6 +196,8 @@ def build_harness(
         identity.setdefault(function, {}).update(role_attrs(label))
     for op_id, facts in failure_grid(cg, operations).items():  # what the code does when each labelled call fails
         identity.setdefault(op_id, {}).update(facts)
+    for function in res.roles.unreviewed:  # candidates nobody has labelled: a check that meets one asks for its role (D10 option B)
+        identity.setdefault(function, {})["role_candidate"] = True
     res.attr_updates = identity
     memory_tenancy = {k: str(v["tenancy"]["keyed_by_identity"]) for k, v in identity.items() if "tenancy" in v and "keyed_by_identity" in v["tenancy"]}
     res.counts["entry_points_with_identity"] = sum(1 for v in identity.values() if v.get("identity", {}).get("identity_source") == "auth_check")

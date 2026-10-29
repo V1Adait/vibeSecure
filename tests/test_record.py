@@ -123,8 +123,9 @@ def test_settings_keep_plain_literals_and_leave_the_prompt_out() -> None:
         {"position": 0, "kind": "literal", "value_type": "string", "value": "positional"},
     ]
     rec = record([call_node(arguments=args)], [])
-    assert rec["settings"] == {"literals": {"model": "gpt-4o", "temperature": "0"}, "model_is_literal": True}
-    assert record([call_node()], [])["settings"] == {"literals": {}, "model_is_literal": False}
+    assert {k: v for k, v in rec["settings"].items() if k != "argument_names"} == {"literals": {"model": "gpt-4o", "temperature": "0"}, "model_is_literal": True}
+    assert {"model", "temperature"} <= set(rec["settings"]["argument_names"])  # every keyword written at the call, for the "no limit set" checks
+    assert {k: v for k, v in record([call_node()], [])["settings"].items() if k != "argument_names"} == {"literals": {}, "model_is_literal": False}
 
 
 def test_only_model_calls_get_a_record_and_it_is_the_same_every_time() -> None:
@@ -150,7 +151,7 @@ def test_the_typescript_call_shows_stored_rows_in_the_system_segment_and_a_tool_
     assert [(t["privilege"], t["needs_approval"]) for t in h["tools"]] == [("write", False)]
     assert h["controls"]["bounded"] is True and h["controls"]["step_limit"] == "maxSteps: 5" and h["controls"]["managed_by_library"] is True
     assert h["controls"]["tools_without_approval"] == ["lib/tools.ts::tools.saveNote.execute#tool"]
-    assert [m["name"] for m in h["memory"]] == ["notes"] and h["settings"] == {"literals": {"maxSteps": "5"}, "model_is_literal": False}
+    assert [m["name"] for m in h["memory"]] == ["notes"] and h["settings"] == {"literals": {"maxSteps": "5"}, "model_is_literal": False, "argument_names": ["maxSteps", "messages", "model", "system", "tools"]}
     assert l1.harness.counts["model_call_records"] == 1
 
 

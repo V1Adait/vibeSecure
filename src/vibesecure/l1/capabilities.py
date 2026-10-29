@@ -37,6 +37,7 @@ class Capability(StrEnum):
     DESERIALIZATION = "deserialization"
     SCHEDULER = "scheduler"
     OBSERVABILITY = "observability"
+    TELEMETRY_EXPORT = "telemetry_export"
     # Defences and concurrency (decided 2026-10-28, D5)
     VALIDATION = "validation"
     SANITISATION = "sanitisation"
@@ -74,7 +75,8 @@ DEFINITIONS: dict[Capability, str] = {
     Capability.SECRETS_ACCESS: "reads secrets or credentials from environment, vaults or key stores",
     Capability.DESERIALIZATION: "turns external bytes or text into objects in ways that can execute code (pickle, unsafe yaml)",
     Capability.SCHEDULER: "runs periodic or delayed jobs",
-    Capability.OBSERVABILITY: "logging, tracing, metrics or telemetry",
+    Capability.OBSERVABILITY: "logging, tracing, metrics or telemetry kept inside the project's own systems",
+    Capability.TELEMETRY_EXPORT: "sends usage, analytics, error or trace data about the app or its users to an outside service (analytics, error tracking, tracing exporters to a vendor)",
     Capability.VALIDATION: "checks that data has the expected shape, type or range and rejects what does not: schema and input validation",
     Capability.SANITISATION: "cleans or escapes data for a context: HTML sanitising, escaping, quoting, path and file name cleaning",
     Capability.AUTHORIZATION: "decides what an identified caller may do: roles, permissions, policies, ownership checks",

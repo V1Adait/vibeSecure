@@ -177,3 +177,17 @@ def test_unsafe_as_written_reads_the_literal_arguments() -> None:
     assert unsafe_as_written(call(unsafe_args=loader, arguments=[])) == "triggered"  # no safe loader given
     assert unsafe_as_written(call(unsafe_args=loader, arguments=[{"keyword": "Loader", "kind": "literal", "value_type": "string", "value": "SafeLoader"}])) == "not_triggered"
     assert unsafe_as_written(call(unsafe_args=loader, arguments=[{"keyword": "Loader", "kind": "name"}])) == "unknown"
+
+
+def test_a_local_files_text_reaching_a_write_is_not_reported_but_reaching_a_shell_still_is(tmp_path: Path) -> None:
+    from tests.test_l2_checks import G
+    from vibesecure.schema.graph import EdgeType
+
+    g = G()
+    g.node("s.mjs::walk#file_read", NodeType.OPERATION, "fs.readdirSync", file="s.mjs", operation="file_read")
+    for name, op in (("w", "file_write"), ("x", "shell"), ("y", "file_write")):
+        g.node(f"s.mjs::{name}#{op}", NodeType.OPERATION, f"call_{name}", file="s.mjs", line=3 + len(name), operation=op, data_arguments=["0"])
+    for name, op, kind in (("w", "file_write", "file_content"), ("x", "shell", "file_content"), ("y", "file_write", "web_content")):
+        g.edge("s.mjs::walk#file_read", f"s.mjs::{name}#{op}", EdgeType.PASSES_UNTRUSTED_TO, sink_operation=op, trust="external", kind=kind, path=[], path_len=1, arguments_reached=[{"position": 0}])
+    found = {c.subject for c in run_taint(g.store, tmp_path, next(s for s in load_catalogue() if s.id == CHECK)).candidates}
+    assert found == {"s.mjs::x#shell", "s.mjs::y#file_write"}

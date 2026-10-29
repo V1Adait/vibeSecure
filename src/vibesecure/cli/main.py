@@ -19,6 +19,9 @@ from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pending import count_by_kind
+from vibesecure.l1.harness.agents import AgentContext
+from vibesecure.l1.harness.roles import ask_for_roles
+from vibesecure.l1.resolvers.dispatch import ask_for_blocked
 from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
@@ -26,6 +29,8 @@ from vibesecure.l2 import L2Result, run_l2
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
 from vibesecure.report.html import HTML_FILE, write_html
+from vibesecure.report.json_report import SUMMARY_FILE
+from vibesecure.report.summary import build_facts, narrate, page_summary
 from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, write_outputs
 from vibesecure.report.terminal import KINDS, format_node, format_paths, format_verdict, format_view
 from vibesecure.report.verdict import combined_verdict
@@ -265,6 +270,9 @@ def print_l2(l2: L2Result) -> None:
         print(f"  ... and {len(l2.findings) - 25} more")
     for r in l2.not_run:
         print(f"  not run: {r.check_id}: {r.not_run}")
+    for r in l2.runs:
+        if r.coverage and not r.not_run:
+            print(f"  looked at ({r.check_id}): {r.coverage}")
     if l2.pending:
         print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (a model key or your coding agent can judge them)")
     for finding, quote in l2.suppressed[:5]:
@@ -302,24 +310,43 @@ def scan(
         started = perf_counter()
         result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
         l0_seconds = perf_counter() - started
-        l1 = run_l1(
-            target, list_files(target), store, cache, l0=result,
-            models=models or model_setup(use_model), fetch=metadata_fetch, work_dir=cache_dir / "work",
-            budget=Budget(),
-            ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
-            pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
-            mcp_scanner=(lambda: ensure_mcp_scanner(cache_dir)) if mcp_descriptions else None,
-            progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True), answers=answers,
-        )  # fmt: skip
-        started = perf_counter()
-        l2 = run_l2(
-            store, target, adapter=l1.models.adapter, budget=l1.budget, model=l1.models.model, cache=cache, redact=redactions(result),
-            labelled=bool(l1.labels.labels) or not any(p.kind == "label_call" for p in l1.pending), answers=answers,
-        )  # fmt: skip
-        l2_seconds = perf_counter() - started
+        budget = Budget()  # one cap for both passes
+        setup = models or model_setup(use_model)
+
+        def one_pass(graph: SqliteGraphStore) -> tuple[L1Result, L2Result, float]:
+            l1_ = run_l1(
+                target, list_files(target), graph, cache, l0=result,
+                models=setup, fetch=metadata_fetch, work_dir=cache_dir / "work", budget=budget,
+                ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
+                pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
+                mcp_scanner=(lambda: ensure_mcp_scanner(cache_dir)) if mcp_descriptions else None,
+                progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True), answers=answers, on_demand_resolution=True,
+            )  # fmt: skip
+            began = perf_counter()
+            l2_ = run_l2(
+                graph, target, adapter=l1_.models.adapter, budget=l1_.budget, model=l1_.models.model, cache=cache, redact=redactions(result),
+                labelled=bool(l1_.labels.labels) or not any(p.kind == "label_call" for p in l1_.pending), answers=answers, ask_roles=True,
+            )  # fmt: skip
+            return l1_, l2_, perf_counter() - began
+
+        l1, l2, l2_seconds = one_pass(store)
+        # D3 option A: calls that blocked a check are put to the model now (the agent's are answered between scans), then the scan runs once more.
+        blocked = [p for p in l2.pending if p.kind in ("resolve_call", "role")]
+        if blocked and l1.models.adapter is not None and l1.code_graph is not None:
+            ctx = AgentContext(root=target, adapter=l1.models.adapter, budget=budget, model=l1.models.model, cache=cache, redact=redactions(result), answers=answers)
+            if ask_for_blocked(l1.code_graph, ctx, blocked, answers) + ask_for_roles(l1.code_graph, ctx, blocked, answers):
+                print(f"  [second pass: {len(blocked)} call(s) blocked a check; the model answered some]", file=sys.stderr, flush=True)
+                store.close()
+                (out_dir / "graph.db").unlink(missing_ok=True)  # a fresh graph: nothing from the first pass may linger
+                store = SqliteGraphStore(out_dir / "graph.db")
+                l1, l2, l2_seconds = one_pass(store)
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
         view: SecurityView = build_security_view(store)
         write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(result))
+        # The overview page: facts gathered by code, wording written by the model (checked against the facts) or fixed.
+        facts = build_facts(store, [*result.project_findings, *l1.registry.findings, *l1.mcp_scan.findings, *l2.findings], target.name or str(target))
+        narration, wording = narrate(facts, l1.models.adapter, l1.budget, l1.models.model, cache)
+        summary = page_summary(facts, narration, wording)
     finally:
         store.close()
         cache.close()
@@ -333,7 +360,7 @@ def scan(
     l1_not_run = ([] if reg.ran else [f"package registry check ({reg.not_run_reason})"]) + (
         [f"mcp-scanner ({mcp.not_run_reason})"] if not mcp.ran and mcp.not_run_reason != NOTHING_TO_CHECK else [])
     verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending))
-    written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds)
+    written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds, summary=summary)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
     print(format_verdict(verdict, [str(p) for p in written]))
@@ -362,7 +389,12 @@ def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind
     finally:
         store.close()
     if html or open_page:
-        page = write_html(out_dir.resolve() / HTML_FILE, build_atom_graph(view), _scanned_name(out_dir))
+        saved = out_dir.resolve() / SUMMARY_FILE
+        try:
+            summary = json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else None
+        except (OSError, ValueError):
+            summary = None  # a damaged file: the page uses fixed wording
+        page = write_html(out_dir.resolve() / HTML_FILE, build_atom_graph(view), _scanned_name(out_dir), summary)
         print(f"Graph page: {page}")
         if open_page:
             webbrowser.open(page.as_uri())

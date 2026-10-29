@@ -95,7 +95,7 @@ DEFINITIONS: dict[str, str] = {
 HIGH_IMPACT = frozenset({"llm_call", "agent_run", "tool_binding", "tool_definition", "code_exec", "shell", "deserialize", "db_write", "file_write", "mcp_client"})
 
 # Packages whose classification shows none of these are not labelled (logging, formatting, ...).
-RELEVANT = frozenset(Capability) - {Capability.OBSERVABILITY, Capability.SCHEDULER, Capability.OTHER}
+RELEVANT = frozenset(Capability) - {Capability.OBSERVABILITY, Capability.TELEMETRY_EXPORT, Capability.SCHEDULER, Capability.OTHER}
 
 
 def _vocabulary() -> str:

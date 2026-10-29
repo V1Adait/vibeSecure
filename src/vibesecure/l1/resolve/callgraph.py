@@ -16,6 +16,7 @@ name-based step, an attribute of an untyped object named like exactly one repo m
 import builtins
 import re
 from collections import Counter, defaultdict
+import posixpath
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -135,6 +136,9 @@ class CodeGraph:
     sites: list[CallSite] = field(default_factory=list)
     js_names: "JsNames | None" = None  # TypeScript/JavaScript name resolution, for later stages
     unresolved: list[Unresolved] = field(default_factory=list)
+    # (file, local name) -> (the repo file that defines it, its name there), for `from .base import PROMPT`: lets later
+    # stages follow a constant, not only a function, across files.
+    imported_name: "Callable[[str, str], tuple[str, str] | None] | None" = None
 
     @cached_property
     def site_index(self) -> dict[tuple[str, int], CallSite]:
@@ -147,6 +151,9 @@ class CodeGraph:
         for d in self.definitions.values():
             out[d.file].append(d)
         return dict(out)
+
+
+_JS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 
 
 class _Resolver:
@@ -437,6 +444,34 @@ class _Resolver:
             return
         package, base = self._binding_path(site.file, r.imp.local_name or "")
         self.external[key] = self._external(site, package, ".".join([base, *rest]), False, "names")
+
+    def _js_file(self, file: str, specifier: str) -> str | None:
+        """The repo file a relative (or `@/`) TypeScript/JavaScript import points at, trying the usual extensions and index files."""
+        if specifier.startswith("."):
+            bases = [posixpath.normpath(posixpath.join(posixpath.dirname(file), specifier))]
+        elif specifier.startswith(("@/", "~/")):
+            bases = [posixpath.normpath(prefix + specifier[2:]) for prefix in ("", "src/")]  # the common `paths` alias; a tsconfig is not read
+        else:
+            return None
+        for base in bases:
+            for tail in ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js"):
+                if base + tail in self.structures:
+                    return base + tail
+        return None
+
+    def imported_name(self, file: str, local: str) -> tuple[str, str] | None:
+        """The repo file and name behind a name this file imports with `from x import name` (one hop; the caller repeats for re-exports)."""
+        r = self._binding(file, local)
+        if r is None or r.imp.form != "member" or not r.imp.imported_name:
+            return None
+        if file.endswith(_JS_SUFFIXES):
+            target = self._js_file(file, r.imp.specifier)
+            return (target, r.imp.imported_name) if target and r.imp.imported_name != "default" else None
+        if r.origin != "in_repo":
+            return None
+        module = self._absolute(file, r.imp.specifier, r.imp.relative)
+        target = self._file_for(module, file) if module else None
+        return (target, r.imp.imported_name) if target else None
 
     def _in_repo(self, file: str, r: ResolvedImport, rest: list[str]) -> str | None:
         """The definition an in-repo import plus an attribute chain names, following re-exports."""
@@ -731,7 +766,7 @@ class _Resolver:
         return CodeGraph(
             self.defs, edges, externals, stats, structures=self.structures, parsed=self.parsed,
             flow=getattr(self, "index", None), site_targets={k: [t[0] for t in v] for k, v in self.targets.items()},
-            sites=self.sites, js_names=self.js, unresolved=unresolved,
+            sites=self.sites, js_names=self.js, unresolved=unresolved, imported_name=self.imported_name,
         )  # fmt: skip
 
 

@@ -78,3 +78,17 @@ def test_the_map_has_input_nodes_reads_input_edges_and_never_a_default_value(tmp
     store.close()
     dump = "\n".join(str(row) for table in ("nodes", "edges") for row in sqlite3.connect(tmp_path / "graph.db").execute(f"SELECT * FROM {table}"))
     assert "sk-live-DO-NOT-STORE" not in dump and "gpt-x" not in dump  # only the kind of default is kept
+
+
+def test_a_missing_value_the_code_tests_for_and_stops_on_is_handled_not_silently_empty(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text(
+        "import os\n\n\ndef oidc():\n    req_token = os.environ.get('REQ_TOKEN')\n    req_url = os.environ.get('REQ_URL')\n    if not req_token or not req_url:\n        return None\n    return req_token\n\n\n"
+        "def loose():\n    key = os.getenv('LOOSE_KEY')\n    if key:\n        print('have it')\n    return key\n\n\n"
+        "def guarded():\n    secret = os.getenv('GUARDED_SECRET')\n    if secret is None:\n        raise RuntimeError('missing')\n    return secret\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "b.mjs").write_text("export function go() {\n  const token = process.env.GH_TOKEN;\n  if (!token) {\n    throw new Error('no token');\n  }\n  const other = process.env.OTHER;\n  return [token, other];\n}\n", encoding="utf-8")
+    reads = {r.name: r.when_missing for r in find_env_reads(tmp_path, ["a.py", "b.mjs"])}
+    assert reads == {"REQ_TOKEN": "checked", "REQ_URL": "checked", "LOOSE_KEY": "empty", "GUARDED_SECRET": "checked", "GH_TOKEN": "checked", "OTHER": "empty"}
+    grouped = {i.name: i.empty_when_missing for i in group_env_inputs(find_env_reads(tmp_path, ["a.py", "b.mjs"]))}
+    assert grouped["REQ_TOKEN"] is False and grouped["LOOSE_KEY"] is True  # a test that does not stop anything is not a check

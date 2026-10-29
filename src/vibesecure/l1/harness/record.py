@@ -122,6 +122,10 @@ def build_records(nodes: dict[str, Node], edges: list[Edge], memory_tenancy: dic
                 "managed_by_library": loop_attrs.get("managed_by_library"), "approval_gates": gates,
                 "tools_without_approval": [t["id"] for t in tools if not t["needs_approval"]],
             },  # fmt: skip
-            "settings": {"literals": dict(sorted(literals.items())[:MAX_SETTINGS]), "model_is_literal": isinstance(literals.get("model"), str)},
+            "settings": {
+                "literals": dict(sorted(literals.items())[:MAX_SETTINGS]), "model_is_literal": isinstance(literals.get("model"), str),
+                # every keyword the call writes, literal or not: what a "no limit set" check looks for
+                "argument_names": sorted({str(a["keyword"]) for a in (arguments if isinstance(arguments, list) else ()) if isinstance(a, dict) and a.get("keyword")})[:40],
+            },
         }
     return records

@@ -280,11 +280,33 @@ class ContentTracer:
                 is_param = True
                 out |= content_js.destructured_param(self, d, name, at, depth, active, budget)
             out |= self._assigned(d, name, depth, active, budget)
+            if d.kind == "module" and not out:
+                out |= self._imported(d.file, name, depth, active, budget)  # a constant defined in another file: `from .base import PROMPT`
             if d.kind == "module" or is_param or name in self.ix.structures[d.file].locals.get(d.id, frozenset()):
                 return out
             first = False
             d = self.defs.get(d.parent) if d.parent else None
         return out
+
+    def _imported(self, file: str, name: str, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
+        """What a name this file imports from another repo file is there (followed through re-exports, a few hops)."""
+        follow = self.graph.imported_name
+        if follow is None:
+            return set()
+        here, local = file, name
+        for _ in range(4):
+            hit = follow(here, local)
+            if hit is None:
+                return set()
+            there, remote = hit
+            module = next((d for d in self.graph.by_file.get(there, ()) if d.kind == "module"), None)
+            if module is None:
+                return set()
+            found = self._assigned(module, remote, depth, active, budget)
+            if found:
+                return found
+            here, local = there, remote  # not assigned there: perhaps re-exported from yet another file
+        return set()
 
     def _assigned(self, d: Definition, name: str, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
         out: set[Origin] = set()

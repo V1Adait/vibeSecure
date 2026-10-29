@@ -12,7 +12,7 @@ from vibesecure.l0.coverage import classify, package_bin_files
 from vibesecure.l0.scan import L0Result
 from vibesecure.l1.answers import AnswerStore
 from vibesecure.l1.capabilities import AI_CAPABILITIES
-from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_inventory, mapping_coverage
+from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_inventory, mapping_coverage, uses_by_package
 from vibesecure.l1.config import ConfigIngest, ingest
 from vibesecure.l1.endpoints import EndpointDef, find_endpoints
 from vibesecure.l1.entrypoints import EntryResult, build_entrypoints
@@ -20,6 +20,7 @@ from vibesecure.l1.gaps import Ledger, build_ledger
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
+from vibesecure.l1.harness.agent_runtime import agent_runtime_facts
 from vibesecure.l1.harness.prompt_files import build_prompt_files
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
@@ -30,6 +31,7 @@ from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.registry_check import RegistryResult, check_registry
 from vibesecure.l1.components import Component, find_components
+from vibesecure.l1.credential_files import find_credential_files
 from vibesecure.l1.dependencies import PackageDeps, dependency_facts
 from vibesecure.l1.manifests import read_declared
 from vibesecure.l1.runtime_inputs import EnvInput, find_env_reads, group_env_inputs
@@ -151,6 +153,7 @@ def run_l1(
     mcp_scanner: Callable[[], Path] | None = None,
     progress: Callable[[str, float], None] | None = None,
     answers: AnswerStore | None = None,
+    on_demand_resolution: bool = False,  # True (the scan command): the model resolves a call only when a check is blocked by it
 ) -> L1Result:
     clock = PhaseClock(on_done=progress)
     models = models or model_setup()
@@ -160,7 +163,7 @@ def run_l1(
     clock.mark("inventory")
     ctx = ClassifyContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, fetch=fetch,
-        redact=redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model,
+        redact=redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model, answers=answers,
     )  # fmt: skip
     # The call graph first: calls it attributes to packages through types are real uses that the
     # syntax pass cannot see, and classification needs them as evidence.
@@ -180,7 +183,8 @@ def run_l1(
     launch_points = find_launch_points(root, files, code_graph, endpoints) if code_graph is not None else []
     cli_inputs = find_cli_flags(code_graph) if code_graph is not None else CliInputs()
     test_intent = find_test_intent(root, files, code_graph) if code_graph is not None else {}
-    residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
+    # D3 option A: the model resolves a dynamic call only when a check is blocked by it (scan pass 2); this pass uses stored answers only.
+    residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=None if on_demand_resolution else models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
     clock.mark("dynamic calls (model)")
     kept = package_bin_files(root, files)
     unvendored = [f for f in files if classify(f, kept)[0] != "vendored"]
@@ -197,7 +201,7 @@ def run_l1(
     operations = build_operations(code_graph, labels, package_ids)
     env_reads = find_env_reads(root, unvendored)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
-        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers,
+        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers, on_demand=on_demand_resolution,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
         config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"], env_reads=env_reads)  # fmt: skip
     prompt_files = build_prompt_files(root, unvendored, operations)
@@ -205,6 +209,10 @@ def run_l1(
     harness.edges += prompt_files.edges
     harness.counts["prompts"] += prompt_files.prompt_files
     harness.counts["prompt_files"] += prompt_files.prompt_files
+    harness.nodes += find_credential_files(root, unvendored)  # credentials the project saves to a file in the user's home folder
+    if code_graph is not None:  # model calls that go through a library running an agent with tools of its own, and the limiting settings seen
+        for call_id, facts in agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified).items():
+            harness.attr_updates.setdefault(call_id, {})["agent_runtime"] = facts
     mcp_scan = scan_tool_descriptions(harness.nodes, work_dir or default_cache_dir() / "work", mcp_scanner, root)
     clock.mark("agents, prompts, flows")
     config = ingest(root, unvendored)
@@ -232,7 +240,7 @@ def run_l1(
         link_test_intent(store, test_intent)
         link_components(store, components)
     clock.mark("store graph")
-    pending = collect_pending(code_graph, labels, classified, harness.roles.unreviewed, models.adapter is not None)
+    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, models.adapter is not None, uses_by_package(inventory))
     return L1Result(
         inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,

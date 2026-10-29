@@ -1,0 +1,22 @@
+id: model-call-without-output-limit
+title: A model call that sets no limit on how much it may write back
+lane: ai
+category: reliability
+severity: low
+fix_type: guidance
+needs_verification: true   # a limit set in a shared client, a wrapper or the provider account may bound it
+engine: facts
+owasp: ["LLM10 Unbounded Consumption"]
+references:
+  - {standard: owasp-llm-2025, id: "LLM10", title: "Unbounded Consumption"}
+  - {standard: cwe, id: "CWE-770", title: "Allocation of Resources Without Limits or Throttling"}
+params:
+  node_types: [LLMCall]
+  when:
+    - {path: "attrs.harness.settings.argument_names[]", op: any_in, value: [model, messages, prompt, input, contents, system, temperature, tools]}   # a direct call to a client names its options; a shared wrapper takes the prompt positionally and sets them elsewhere
+    - {path: "attrs.harness.settings.argument_names[]", op: none_in, value: [max_tokens, max_completion_tokens, max_output_tokens, max_new_tokens, num_predict, maxTokens, maxOutputTokens]}
+  message: "{name} does not pass a limit on the length of the model's answer (no max_tokens or equivalent argument is written at the call)"
+  confidence: 0.3
+fix_template: >
+  Set an output token limit on the call in {subject} (max_tokens or the library's equivalent), sized to what
+  the feature needs, so one request cannot run up cost or time. What the scanner found: {detail}.

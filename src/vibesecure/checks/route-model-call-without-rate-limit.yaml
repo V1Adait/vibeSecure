@@ -1,0 +1,72 @@
+id: route-model-call-without-rate-limit
+title: A route that reaches a model call with no rate limit
+lane: ai
+severity: medium
+fix_type: guidance
+needs_verification: true   # a gateway, proxy or provider quota may limit it upstream
+owasp: ["LLM10 Unbounded Consumption", "API4:2023 Unrestricted Resource Consumption"]
+references:
+  - {standard: owasp-llm-2025, id: "LLM10", title: "Unbounded Consumption"}
+  - {standard: owasp-api-2023, id: "API4", title: "Unrestricted Resource Consumption"}
+  - {standard: cwe, id: "CWE-770", title: "Allocation of Resources Without Limits or Throttling"}
+judge_question: >
+  Does the code shown limit how often this route can be called, per caller or per key (a rate limiter,
+  a quota, a spend cap)? Authentication alone does not.
+fix_template: >
+  Add a rate limit or per-caller quota in front of {subject}, and a spend cap for the model calls behind
+  it, so one caller cannot run up cost. What the scanner found: {detail}.
+query_language: sql
+query: |
+  WITH RECURSIVE
+  routes AS (   -- every route and the function that serves it
+    SELECT n.id AS endpoint, e.target AS handler,
+           coalesce(json_extract(n.data, '$.attrs.full_path'), json_extract(n.data, '$.attrs.path'), '') AS path,
+           lower(coalesce(json_extract(n.data, '$.attrs.full_path'), json_extract(n.data, '$.attrs.path'), '')) AS lpath,
+           coalesce(json_extract(n.data, '$.attrs.method'), 'ANY') AS method
+    FROM nodes n JOIN edges e ON e.source = n.id AND e.type = 'invokes'
+    WHERE n.type = 'Endpoint'
+  ),
+  reach(root, node, depth) AS (   -- the code a handler runs, six calls deep
+    SELECT handler, handler, 0 FROM routes
+    UNION
+    SELECT r.root, e.target, r.depth + 1 FROM reach r JOIN edges e ON e.source = r.node AND e.type = 'invokes' WHERE r.depth < 6
+  ),
+  guards AS (   -- what runs before a handler: middleware, dependencies
+    SELECT r.endpoint, g.target AS guard FROM routes r JOIN edges g ON g.source = r.handler AND g.type = 'guarded_by'
+  ),
+  guard_reach(guard, node, depth) AS (
+    SELECT guard, guard, 0 FROM guards
+    UNION
+    SELECT gr.guard, e.target, gr.depth + 1 FROM guard_reach gr JOIN edges e ON e.source = gr.node AND e.type = 'invokes' WHERE gr.depth < 6
+  ),
+  auth_op(id) AS (   -- a labelled call that limits how often the route may be used
+    SELECT id FROM nodes WHERE json_extract(data, '$.attrs.operation') = 'rate_limit'
+  ),
+  auth_pkg(id) AS (SELECT id FROM nodes WHERE 0),
+  authed(endpoint) AS (   -- a guard is such a package or reaches an identity check, or the handler's own code does
+    SELECT g.endpoint FROM guards g WHERE g.guard IN (SELECT id FROM auth_pkg)
+    UNION
+    SELECT g.endpoint FROM guards g JOIN guard_reach gr ON gr.guard = g.guard WHERE gr.node IN (SELECT id FROM auth_op)
+    UNION
+    SELECT r.endpoint FROM routes r JOIN reach ON reach.root = r.handler WHERE reach.node IN (SELECT id FROM auth_op)
+  ),
+  risky AS (   -- what an unauthenticated caller could make the route do
+    SELECT r.endpoint, group_concat(DISTINCT json_extract(o.data, '$.attrs.operation')) AS ops
+    FROM routes r JOIN reach ON reach.root = r.handler JOIN nodes o ON o.id = reach.node
+    WHERE json_extract(o.data, '$.attrs.operation') IN ('llm_call', 'agent_run')
+    GROUP BY r.endpoint
+  ),
+  public_words(w) AS (VALUES ('health'), ('ping'), ('status'), ('version'), ('login'), ('signin'), ('signup'), ('register'),
+                             ('/auth'), ('callback'), ('oauth'), ('/docs'), ('openapi'), ('static'), ('favicon'), ('robots'), ('logout'))
+  SELECT r.endpoint,
+         r.handler || coalesce((SELECT ',' || group_concat(g.guard) FROM guards g WHERE g.endpoint = r.endpoint), '') AS related,
+         upper(r.method) || ' ' || r.path || ' ' ||
+           CASE WHEN EXISTS (SELECT 1 FROM guards g WHERE g.endpoint = r.endpoint)
+                THEN 'runs behind middleware, but nothing in it limits how often it can be called' ELSE 'has no rate limit' END
+           || '; it reaches ' || k.ops AS detail,
+         'medium' AS severity,
+         0.35 AS confidence,
+         0 AS judge
+  FROM routes r JOIN risky k ON k.endpoint = r.endpoint
+  WHERE r.endpoint NOT IN (SELECT endpoint FROM authed)
+    AND NOT EXISTS (SELECT 1 FROM public_words p WHERE r.lpath LIKE '%' || p.w || '%');

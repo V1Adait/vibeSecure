@@ -1,0 +1,22 @@
+id: model-call-without-timeout
+title: A model call with no timeout written at the call
+lane: ai
+category: reliability
+severity: low
+fix_type: guidance
+needs_verification: true   # a timeout set on the client object, or a library default, may apply
+engine: facts
+owasp: ["LLM10 Unbounded Consumption"]
+references:
+  - {standard: owasp-llm-2025, id: "LLM10", title: "Unbounded Consumption"}
+  - {standard: cwe, id: "CWE-400", title: "Uncontrolled Resource Consumption"}
+params:
+  node_types: [LLMCall]
+  when:
+    - {path: "attrs.harness.settings.argument_names[]", op: any_in, value: [model, messages, prompt, input, contents, system, temperature, tools]}   # see model-call-without-output-limit
+    - {path: "attrs.harness.settings.argument_names[]", op: none_in, value: [timeout, request_timeout, timeout_seconds, timeoutMs, signal]}
+  message: "{name} does not pass a timeout (no timeout argument is written at the call), so a slow or hung provider can hold the request open"
+  confidence: 0.3
+fix_template: >
+  Set a timeout on the model call in {subject}, or on the client it uses, and decide what the feature does when it
+  fires. What the scanner found: {detail}.

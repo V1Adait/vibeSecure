@@ -119,6 +119,8 @@ def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
     by_sink: dict[str, list[Any]] = defaultdict(list)
     for e in store.edges(EdgeType.PASSES_UNTRUSTED_TO):
         if e.attrs.get("sink_operation") in sinks and e.attrs.get("trust") in trusts and isinstance(e.attrs.get("path"), list):
+            if str(e.attrs.get("kind")) in _strs(sinks[str(e.attrs["sink_operation"])].get("skip_kinds")):
+                continue  # a kind of input the playbook says does not matter for this sink (a local file's text reaching a write)
             by_sink[e.target].append(e)
 
     for sink_id, edges in sorted(by_sink.items()):
@@ -142,6 +144,7 @@ def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
             if wanted and not _matches(e.attrs.get("arguments_reached") or [], wanted):
                 continue  # the data reached the call, but not an argument that matters
             steps = e.attrs["path"]
+            out.met |= {str(s["scope"]) for s in steps if isinstance(s, dict) and s.get("scope")}
             found = [cleaners[(str(s.get("file")), s["end_byte"])] for s in steps if isinstance(s, dict) and isinstance(s.get("end_byte"), int) and (str(s.get("file")), s["end_byte"]) in cleaners]
             neutralised = {n for c in found if c.attrs.get("operation") == "sanitise" for n in _strs(c.attrs.get("neutralises"))}
             if dangers and neutralised & dangers:
