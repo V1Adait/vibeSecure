@@ -5,6 +5,8 @@ package (or to repo code, the standard library, a Node built-in) happens in inve
 repo-wide facts are known.
 """
 
+from collections.abc import Callable
+from functools import cache
 from typing import Literal, TypedDict
 
 from tree_sitter import Node
@@ -26,6 +28,13 @@ class RawImport(Frozen):
     lazy: bool = False  # inside a function body
     optional: bool = False  # inside try/except ImportError
     relative: bool = False  # Python `from . import x`
+    # Dynamic loads only (`importlib.import_module(x)`, `require(x)`, `import(x)`): the argument as
+    # written, its literal start when it is built from a string plus something unknown
+    # (`f"langchain_{name}"` gives "langchain_"), and whether `specifier` came from a constant
+    # assigned once in the same file instead of a literal at the call.
+    argument: str | None = None
+    prefix: str | None = None
+    constant: bool = False
     start_line: int
     end_line: int
     start_byte: int
@@ -84,6 +93,7 @@ def _py_dotted(pf: ParsedFile, node: Node) -> str:
 
 def _py_imports(pf: ParsedFile) -> list[RawImport]:
     found: list[RawImport] = []
+    constants = cache(lambda: _py_constants(pf))  # built only if a dynamic import shows up
     for node in walk(pf.root):
         if node.type == "import_statement":
             type_only, lazy, optional = _py_context(pf, node)
@@ -148,13 +158,53 @@ def _py_imports(pf: ParsedFile) -> list[RawImport]:
                     )
                 )  # fmt: skip
         elif node.type == "call":
-            dynamic = _py_dynamic(pf, node)
+            dynamic = _py_dynamic(pf, node, constants)
             if dynamic is not None:
                 found.append(dynamic)
     return found
 
 
-def _py_dynamic(pf: ParsedFile, call: Node) -> RawImport | None:
+def _py_literal(pf: ParsedFile, node: Node) -> str | None:
+    """The value of a plain string literal (no f-string holes), else None."""
+    if node.type != "string" or any(c.type == "interpolation" for c in node.children):
+        return None
+    return "".join(pf.text(c) for c in node.children if c.type == "string_content")
+
+
+def _py_constants(pf: ParsedFile) -> dict[str, str]:
+    """Names assigned a plain string exactly once in this file (`PLUGIN = "some_plugin"`)."""
+    seen: dict[str, list[str | None]] = {}
+    for node in walk(pf.root):
+        if node.type != "assignment":
+            continue
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        if left is not None and left.type == "identifier":
+            seen.setdefault(pf.text(left), []).append(_py_literal(pf, right) if right is not None else None)
+    return {name: v[0] for name, v in seen.items() if len(v) == 1 and v[0]}
+
+
+def _py_argument(pf: ParsedFile, arg: Node, constants: Callable[[], dict[str, str]]) -> tuple[str, str | None, bool]:
+    """(specifier, prefix, from_constant) for the first argument of a dynamic import."""
+    literal = _py_literal(pf, arg)
+    if literal is not None:
+        return literal, None, False
+    if arg.type == "string":  # f"langchain_{name}": the text before the first hole
+        hole = next(c for c in arg.children if c.type == "interpolation")
+        start = next((c for c in arg.children if c.type == "string_content"), None)
+        text = pf.source[start.start_byte : hole.start_byte].decode("utf-8", errors="replace") if start is not None and start.start_byte < hole.start_byte else ""
+        return "", text or None, False
+    if arg.type == "binary_operator" and pf.text(arg.children[1]) == "+":  # "plugin_" + name
+        left = arg.child_by_field_name("left")
+        lit = _py_literal(pf, left) if left is not None else None
+        return "", lit or None, False
+    if arg.type == "identifier":
+        value = constants().get(pf.text(arg))
+        if value:
+            return value, None, True
+    return "", None, False
+
+
+def _py_dynamic(pf: ParsedFile, call: Node, constants: Callable[[], dict[str, str]]) -> RawImport | None:
     """`importlib.import_module("x")`, `import_module("x")` and `__import__("x")`."""
     function = call.child_by_field_name("function")
     if function is None:
@@ -163,16 +213,14 @@ def _py_dynamic(pf: ParsedFile, call: Node) -> RawImport | None:
     if callee not in ("importlib.import_module", "import_module", "__import__"):
         return None
     arguments = call.child_by_field_name("arguments")
-    literal = ""
-    if arguments is not None:
-        for arg in arguments.named_children:
-            if arg.type == "string":
-                literal = pf.text(arg).strip("'\"")
-            break
+    first = arguments.named_children[0] if arguments is not None and arguments.named_children else None
+    literal, prefix, constant = _py_argument(pf, first, constants) if first is not None else ("", None, False)
     _, lazy, optional = _py_context(pf, call)
     return RawImport(
         file=pf.path, language="python", specifier=literal, local_name=None, imported_name=None,
-        form="dynamic", lazy=lazy, optional=optional, **_loc(call),
+        form="dynamic", lazy=lazy, optional=optional,
+        argument=pf.text(first)[:80] if first is not None else None, prefix=prefix, constant=constant,
+        **_loc(call),
     )  # fmt: skip
 
 
@@ -185,6 +233,43 @@ def _js_string(pf: ParsedFile, node: Node | None) -> str | None:
     return pf.text(node)[1:-1]
 
 
+def _js_constants(pf: ParsedFile) -> dict[str, str]:
+    """Names declared with a plain string exactly once in this file (`const PLUGIN = "some-plugin"`)."""
+    seen: dict[str, list[str | None]] = {}
+    for node in walk(pf.root):
+        if node.type != "variable_declarator":
+            continue
+        name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
+        if name is not None and name.type == "identifier":
+            seen.setdefault(pf.text(name), []).append(_js_string(pf, value))
+    return {n: v[0] for n, v in seen.items() if len(v) == 1 and v[0]}
+
+
+def _js_argument(pf: ParsedFile, arg: Node | None, constants: Callable[[], dict[str, str]]) -> tuple[str, str | None, bool]:
+    """(specifier, prefix, from_constant) for the argument of `require(...)` or `import(...)`."""
+    if arg is None:
+        return "", None, False
+    literal = _js_string(pf, arg)
+    if literal is not None:
+        return literal, None, False
+    if arg.type == "template_string":  # `@ai-sdk/${name}`: the text before the first hole
+        hole = next((c for c in arg.children if c.type == "template_substitution"), None)
+        if hole is None:
+            return pf.text(arg)[1:-1], None, False
+        return "", pf.source[arg.start_byte + 1 : hole.start_byte].decode("utf-8", errors="replace") or None, False
+    if arg.type == "binary_expression":  # "plugin-" + name
+        left, op = arg.child_by_field_name("left"), arg.child_by_field_name("operator")
+        lit = _js_string(pf, left)
+        if op is not None and pf.text(op) == "+" and lit:
+            return "", lit, False
+        return "", None, False
+    if arg.type == "identifier":
+        value = constants().get(pf.text(arg))
+        if value:
+            return value, None, True
+    return "", None, False
+
+
 def _js_lazy(node: Node) -> bool:
     return any(
         p.type in ("function_declaration", "function_expression", "arrow_function", "method_definition",
@@ -195,6 +280,7 @@ def _js_lazy(node: Node) -> bool:
 
 def _js_imports(pf: ParsedFile) -> list[RawImport]:
     found: list[RawImport] = []
+    constants = cache(lambda: _js_constants(pf))  # built only if a dynamic load shows up
     for node in walk(pf.root):
         if node.type == "import_statement":
             spec = _js_string(pf, node.child_by_field_name("source"))
@@ -275,27 +361,32 @@ def _js_imports(pf: ParsedFile) -> list[RawImport]:
                 continue
             arguments = node.child_by_field_name("arguments")
             first = arguments.named_children[0] if arguments is not None and arguments.named_children else None
-            literal = _js_string(pf, first)
             if function.type == "identifier" and pf.text(function) == "require":
-                found.extend(_js_require(pf, node, literal))
+                found.extend(_js_require(pf, node, first, constants))
             elif function.type == "import":
+                literal, prefix, constant = _js_argument(pf, first, constants)
                 found.append(
                     RawImport(
-                        file=pf.path, language=pf.language, specifier=literal or "", local_name=None,
-                        imported_name=None, form="dynamic", lazy=_js_lazy(node), **_loc(node),
+                        file=pf.path, language=pf.language, specifier=literal, local_name=None,
+                        imported_name=None, form="dynamic", lazy=_js_lazy(node),
+                        argument=pf.text(first)[:80] if first is not None else None,
+                        prefix=prefix, constant=constant, **_loc(node),
                     )
                 )  # fmt: skip
     return found
 
 
-def _js_require(pf: ParsedFile, call: Node, literal: str | None) -> list[RawImport]:
+def _js_require(pf: ParsedFile, call: Node, first: Node | None, constants: Callable[[], dict[str, str]]) -> list[RawImport]:
     parent = call.parent
+    literal, prefix, constant = _js_argument(pf, first, constants)
+    argument = pf.text(first)[:80] if first is not None else None
     # `await require(...)` and parenthesised forms are rare; the declarator form is the norm.
-    if literal is None:
+    if not literal:
         return [
             RawImport(
                 file=pf.path, language=pf.language, specifier="", local_name=None,
-                imported_name=None, form="dynamic", lazy=_js_lazy(call), **_loc(call),
+                imported_name=None, form="dynamic", lazy=_js_lazy(call), argument=argument,
+                prefix=prefix, **_loc(call),
             )  # fmt: skip
         ]
     lazy = _js_lazy(call)
@@ -305,7 +396,7 @@ def _js_require(pf: ParsedFile, call: Node, literal: str | None) -> list[RawImpo
             return [
                 RawImport(
                     file=pf.path, language=pf.language, specifier=literal, local_name=pf.text(name),
-                    imported_name=None, form="module", lazy=lazy, **_loc(call),
+                    imported_name=None, form="module", lazy=lazy, argument=argument, constant=constant, **_loc(call),
                 )  # fmt: skip
             ]
         if name is not None and name.type == "object_pattern":
@@ -316,7 +407,7 @@ def _js_require(pf: ParsedFile, call: Node, literal: str | None) -> list[RawImpo
                     out.append(
                         RawImport(
                             file=pf.path, language=pf.language, specifier=literal, local_name=ident,
-                            imported_name=ident, form="member", lazy=lazy, **_loc(call),
+                            imported_name=ident, form="member", lazy=lazy, argument=argument, constant=constant, **_loc(call),
                         )  # fmt: skip
                     )
                 elif item.type == "pair_pattern":
@@ -327,7 +418,7 @@ def _js_require(pf: ParsedFile, call: Node, literal: str | None) -> list[RawImpo
                             RawImport(
                                 file=pf.path, language=pf.language, specifier=literal,
                                 local_name=pf.text(value), imported_name=pf.text(key),
-                                form="member", lazy=lazy, **_loc(call),
+                                form="member", lazy=lazy, argument=argument, constant=constant, **_loc(call),
                             )  # fmt: skip
                         )
             if out:
@@ -335,7 +426,7 @@ def _js_require(pf: ParsedFile, call: Node, literal: str | None) -> list[RawImpo
     return [
         RawImport(
             file=pf.path, language=pf.language, specifier=literal, local_name=None,
-            imported_name=None, form="side_effect", lazy=lazy, **_loc(call),
+            imported_name=None, form="side_effect", lazy=lazy, argument=argument, constant=constant, **_loc(call),
         )  # fmt: skip
     ]
 

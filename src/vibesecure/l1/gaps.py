@@ -30,6 +30,7 @@ NO_ROUTES = "no_routes"
 PACKAGE_UNCLASSIFIED = "package_unclassified"
 FILE_EXCLUDED = "file_excluded"  # minified, too large, unreadable or failed to parse
 DYNAMIC_IMPORT = "dynamic_import"
+ROLE_UNREVIEWED = "role_unreviewed"  # a function on a request path that nobody (no model, no budget) has said is or is not a check
 
 # Calls through these are unresolved because the callee is chosen at run time, so a model can pick
 # among repo functions; anything else (a missing name, a builtin) has nothing to choose from.
@@ -86,6 +87,8 @@ def build_ledger(
             gaps.append(Gap(f"{file}: not analysed ({why})", FILE_EXCLUDED, file, file, 1, why))
     for file in inventory.syntax_error_files:
         gaps.append(Gap(f"{file}: could not be parsed", FILE_EXCLUDED, file, file, 1, "syntax error"))
+    for file in inventory.notebook_files:
+        gaps.append(Gap(f"{file}: notebook read for imports and use sites only (no call graph or flow analysis)", FILE_EXCLUDED, file, file, 1, "notebook"))
     for spec in inventory.unresolved_dynamic_imports:
         gaps.append(Gap(f"dynamic import not resolved: {spec}", DYNAMIC_IMPORT, spec))
     for c in classified:

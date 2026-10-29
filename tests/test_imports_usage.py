@@ -112,6 +112,44 @@ def test_python_dynamic_import_is_recorded() -> None:
     assert dyn and dyn[0].specifier == "some_plugin"
 
 
+def test_python_dynamic_import_arguments_are_read() -> None:
+    src = (
+        "import importlib\n"
+        'PLUGIN = "some_plugin"\n'
+        "a = importlib.import_module(PLUGIN)\n"
+        'b = importlib.import_module(f"langchain_{name}")\n'
+        'c = __import__("plug_" + name)\n'
+        'd = importlib.import_module(config["module"])\n'
+        "e = importlib.import_module(OTHER)\n"
+        "OTHER = pick()\n"
+        "OTHER = pick2()\n"
+    )
+    imports, _ = analyse("p.py", src)
+    a, b, c, d, e = [i for i in imports if i.form == "dynamic"]
+    assert (a.specifier, a.constant) == ("some_plugin", True)
+    assert (b.specifier, b.prefix, b.argument) == ("", "langchain_", 'f"langchain_{name}"')
+    assert (c.specifier, c.prefix) == ("", "plug_")
+    assert (d.specifier, d.prefix) == ("", None) and d.argument == 'config["module"]'
+    assert (e.specifier, e.prefix) == ("", None)  # assigned twice: not a constant
+
+
+def test_typescript_dynamic_load_arguments_are_read() -> None:
+    src = (
+        'const NAME = "some-plugin";\n'
+        "const a = require(NAME);\n"
+        "async function f(p: string) {\n"
+        "  const b = await import(`@ai-sdk/${p}`);\n"
+        '  const c = require("plug-" + p);\n'
+        "  const d = require(p);\n"
+        "}\n"
+    )
+    imports, _ = analyse("a.ts", src)
+    a = next(i for i in imports if i.local_name == "a")
+    assert (a.specifier, a.form, a.constant) == ("some-plugin", "module", True)
+    dyn = [i for i in imports if i.form == "dynamic"]
+    assert [(i.specifier, i.prefix) for i in dyn] == [("", "@ai-sdk/"), ("", "plug-"), ("", None)]
+
+
 TS = '''
 import OpenAI from "openai";
 import { tool, type ToolSet } from "ai";

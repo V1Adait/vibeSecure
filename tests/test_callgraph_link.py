@@ -81,3 +81,21 @@ def test_the_health_route_reaches_nothing(store: SqliteGraphStore) -> None:
 
 def test_findings_attach_to_the_innermost_function(store: SqliteGraphStore) -> None:
     assert store.findings_for_node("app/agent/tools.py::run_tool")
+
+
+def test_functions_carry_control_flow_counts(store: SqliteGraphStore) -> None:
+    functions = [n for n in store.nodes(NodeType.FUNCTION) if n.evidence.file.endswith(".py")]
+    with_facts = [n for n in functions if "control_flow" in n.attrs]
+    assert functions and len(with_facts) >= len(functions) * 0.9  # lambdas and over-large bodies may have none
+    facts = with_facts[0].attrs["control_flow"]
+    assert isinstance(facts, dict) and {"branches", "loops", "early_exits", "raises", "handlers"} <= set(facts)
+
+
+def test_functions_carry_how_they_behave_when_they_fail(store: SqliteGraphStore) -> None:
+    functions = [n for n in store.nodes(NodeType.FUNCTION) if n.evidence.file.endswith(".py") and "failure_behaviour" in n.attrs]
+    assert functions
+    behaviours = [n.attrs["failure_behaviour"] for n in functions]
+    seen = {str(b["behaviour"]) for b in behaviours if isinstance(b, dict)}
+    assert seen <= {"raises", "returns_false", "mixed", "returns_nothing", "none_seen"} and len(seen) >= 2
+    sample = functions[0].attrs["failure_behaviour"]
+    assert isinstance(sample, dict) and {"raises", "returns", "handlers", "swallowing_handlers"} <= set(sample)

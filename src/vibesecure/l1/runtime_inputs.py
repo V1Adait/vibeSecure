@@ -22,7 +22,7 @@ from typing import Any
 
 from tree_sitter import Node
 
-from vibesecure.l0.coverage import classify
+from vibesecure.l0.coverage import classify, package_bin_files
 from vibesecure.l1.inventory import MAX_FILE_BYTES, is_test_path, looks_generated
 from vibesecure.l1.parse import ParsedFile, ancestors, parse_source, walk
 from vibesecure.schema.evidence import Frozen
@@ -183,8 +183,9 @@ def _js_reads(pf: ParsedFile) -> list[EnvRead]:
 
 def find_env_reads(root: Path, files: list[str]) -> list[EnvRead]:
     reads: list[EnvRead] = []
+    kept = package_bin_files(root, files)
     for f in files:
-        kind, language = classify(f)
+        kind, language = classify(f, kept)
         if kind != "code" or language not in ("python", "typescript", "javascript") or is_test_path(f):
             continue
         try:

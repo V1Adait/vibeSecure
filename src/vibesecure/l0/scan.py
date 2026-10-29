@@ -17,7 +17,7 @@ from vibesecure.l0.binaries import (
 )
 from vibesecure.l0.actionlint import run_actionlint
 from vibesecure.l0.bandit import bandit_version, run_bandit
-from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files
+from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files, package_bin_files
 from vibesecure.l0.dependencies import DependencyFact, run_trivy_sbom
 from vibesecure.l0.gitleaks import run_gitleaks
 from vibesecure.l0.grype import run_grype
@@ -84,9 +84,9 @@ def _status_for(exc: BinaryError) -> ToolStatus:
     return ToolStatus.FAILED
 
 
-def _mark_vendored(finding: Finding) -> Finding:
+def _mark_vendored(finding: Finding, kept: frozenset[str] = frozenset()) -> Finding:
     """Findings inside node_modules, .venv, dist and similar are kept but flagged, not dropped."""
-    if classify(finding.evidence.file)[0] != "vendored":
+    if classify(finding.evidence.file, kept)[0] != "vendored":
         return finding
     return finding.model_copy(update={"attrs": {**finding.attrs, "vendored": True}})
 
@@ -103,6 +103,7 @@ def run_l0(
     rules_dir = rules_dir or default_rules_dir()
     pins = load_pins()
     files = list_files(target)
+    kept = package_bin_files(target, files)
     ci_files = [f for f in files if classify(f)[0] == "ci"]
     workflows = [f for f in ci_files if f.startswith(".github/workflows/")]
     python_files = [f for f in files if classify(f) == ("code", "python")]
@@ -148,9 +149,9 @@ def run_l0(
             note = f"the dependency tree was not read: {exc}"
 
     return L0Result(
-        findings=[_mark_vendored(f) for f in normalise(raw)],
+        findings=[_mark_vendored(f, kept) for f in normalise(raw)],
         runs=runs,
-        coverage=build_coverage(files, runs),
+        coverage=build_coverage(files, runs, kept),
         dependencies=deps,
         dependency_note=note,
     )

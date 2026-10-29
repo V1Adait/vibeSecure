@@ -13,16 +13,19 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
+from tree_sitter import Node
+
 from vibesecure.cache.content_hash_cache import ContentHashCache, hash_bytes
-from vibesecure.l0.coverage import classify
+from vibesecure.l0.coverage import classify, package_bin_files
 from vibesecure.l1.imports import RawImport, extract_imports
 from vibesecure.l1.installed import InstalledPackage, module_map, read_installed
+from vibesecure.l1.notebooks import NOTEBOOK_SUFFIX, notebook_python
 from vibesecure.l1.manifests import Declared, Ecosystem, normalise_pypi, read_declared
-from vibesecure.l1.parse import JS_FAMILY, language_for, parse_source, walk
+from vibesecure.l1.parse import JS_FAMILY, ParsedFile, language_for, parse_source, walk
 from vibesecure.l1.usage import UseSite, extract_uses
 from vibesecure.schema.evidence import Frozen
 
-ANALYSIS_VERSION = "1"
+ANALYSIS_VERSION = "2"
 MAX_FILE_BYTES = 1_000_000
 MINIFIED_LINE = 5_000  # no hand-written line is this long
 MINIFIED_AVERAGE = 300
@@ -47,36 +50,93 @@ NODE_BUILTINS = frozenset(
 )  # fmt: skip
 
 
+class StringSite(Frozen):
+    """A string literal shaped like a package or module name, where it is, and the call it is an
+    argument of (`init_chat_model("openai:gpt-4")`), so a "loaded by name" hint can be quoted."""
+
+    value: str
+    line: int
+    start_byte: int
+    callee: str | None = None
+
+
 class FileAnalysis(Frozen):
     file: str
     language: str
     imports: list[RawImport]
     uses: list[UseSite]
-    strings: list[str]
+    strings: list[StringSite]
     has_syntax_errors: bool = False
 
 
-def _strings(pf_text_nodes: list[str]) -> list[str]:
-    return sorted({s for s in pf_text_nodes if _STRING_VALUE.match(s)})[:3000]
+MAX_STRING_VALUES = 3000
+MAX_SITES_PER_VALUE = 3
 
 
-def analyse_file(path: str, source: bytes) -> FileAnalysis | None:
-    pf = parse_source(path, source)
+def _call_of(node: Node) -> Node | None:
+    """The call a string literal is an argument of (positionally or as a keyword), else None."""
+    parent = node.parent
+    if parent is not None and parent.type in ("keyword_argument", "pair"):
+        parent = parent.parent
+    if parent is not None and parent.type in ("argument_list", "arguments"):
+        return parent.parent
+    return None
+
+
+def _string_sites(pf: ParsedFile) -> list[StringSite]:
+    sites: dict[str, list[StringSite]] = defaultdict(list)
+    for node in walk(pf.root):
+        if node.type not in ("string", "string_fragment", "string_content"):
+            continue
+        if node.parent is not None and node.parent.type == "string":
+            continue  # the enclosing string is the one counted
+        raw = pf.text(node).strip()
+        raw = re.sub(r"^[rbfuRBFU]{0,3}(\"\"\"|'''|\"|')", "", raw)
+        raw = re.sub(r"(\"\"\"|'''|\"|')$", "", raw)
+        if not _STRING_VALUE.match(raw) or len(sites[raw]) >= MAX_SITES_PER_VALUE:
+            continue
+        call = _call_of(node)
+        function = call.child_by_field_name("function") if call is not None else None
+        sites[raw].append(
+            StringSite(
+                value=raw, line=node.start_point[0] + 1, start_byte=node.start_byte,
+                callee=pf.text(function).strip()[:60] if function is not None else None,
+            )
+        )  # fmt: skip
+    ordered = sorted(sites)[:MAX_STRING_VALUES]
+    return [site for value in ordered for site in sites[value]]
+
+
+def analyse_file(path: str, source: bytes, language: str | None = None) -> FileAnalysis | None:
+    pf = parse_source(path, source, language)
     if pf is None:
         return None
     imports = extract_imports(pf)
     uses = extract_uses(pf, imports)
-    texts: list[str] = []
-    for node in walk(pf.root):
-        if node.type in ("string", "string_fragment", "string_content"):
-            raw = pf.text(node).strip()
-            raw = re.sub(r"^[rbfuRBFU]{0,3}(\"\"\"|'''|\"|')", "", raw)
-            raw = re.sub(r"(\"\"\"|'''|\"|')$", "", raw)
-            texts.append(raw)
     return FileAnalysis(
-        file=path, language=pf.language, imports=imports, uses=uses, strings=_strings(texts),
+        file=path, language=pf.language, imports=imports, uses=uses, strings=_string_sites(pf),
         has_syntax_errors=pf.has_errors,
     )  # fmt: skip
+
+
+def analyse_notebook(path: str, data: bytes) -> FileAnalysis | None:
+    """Imports and use sites from a notebook's Python cells. The Python is a derived text, not the
+    file's bytes, so every position is file-level (line 1, no span) rather than one that points at
+    nothing; the call graph and flow stages do not read notebooks."""
+    python = notebook_python(data)
+    if python is None:
+        return None
+    fa = analyse_file(path, python, "python")
+    if fa is None:
+        return None
+    where = {"start_line": 1, "end_line": 1, "start_byte": 0, "end_byte": 0}
+    return fa.model_copy(
+        update={
+            "imports": [i.model_copy(update=where) for i in fa.imports],
+            "uses": [u.model_copy(update=where) for u in fa.uses],
+            "strings": [x.model_copy(update={"line": 1, "start_byte": 0}) for x in fa.strings],
+        }
+    )
 
 
 # --------------------------------------------------------------------------------- resolution
@@ -137,6 +197,7 @@ class Inventory(Frozen):
     files_analysed: int
     syntax_error_files: list[str] = []
     unresolved_dynamic_imports: list[str] = []
+    notebook_files: list[str] = []  # read for imports and use sites only
     warnings: list[str] = []
 
     def package(self, key: str) -> PackageRecord | None:
@@ -311,6 +372,64 @@ def add_uses(inventory: Inventory, extra: list[UseSite]) -> Inventory:
     return inventory.model_copy(update={"packages": packages, "uses": uses})
 
 
+# ------------------------------------------------------------------------------- dynamic loading
+
+
+def _site_files(fa: FileAnalysis) -> list[tuple[str, StringSite]]:
+    return [] if is_test_path(fa.file) else [(fa.file, site) for site in fa.strings]
+
+
+def _provider_tokens(candidates: set[str]) -> set[str]:
+    """`openai` for `langchain-openai` and `@ai-sdk/openai`: how a provider is named in a config
+    string such as "openai:gpt-4", which a package that adapts a provider does not repeat."""
+    tokens: set[str] = set()
+    for cand in candidates:
+        tail = re.split(r"[-_/]", cand)[-1]
+        if len(tail) >= 4 and tail != cand:
+            tokens.add(tail)
+    return tokens
+
+
+def dynamic_evidence(
+    name: str,
+    modules: list[str],
+    string_sites: list[tuple[str, StringSite]],
+    loads: list[RawImport],
+) -> list[str]:
+    """Why a package nothing imports may still be loaded by name, each reason with its place.
+
+    Three kinds count: a dynamic load (`importlib.import_module(f"x_{n}")`, `require("p-" + n)`,
+    `import(`@s/${n}`)`) whose literal start fits the package's name; a string of the form
+    `provider:model` or `provider/model` naming it; and an exact name given as an argument to a
+    call. A bare string that merely equals the name counts only when the repo also loads modules
+    by a name it cannot read, since otherwise it is as likely a label or a comment.
+    """
+    candidates = {name, name.replace("-", "_"), name.replace("-", ""), *modules}
+    providers = _provider_tokens(candidates)
+    hints: list[str] = []
+    for load in loads:
+        if load.prefix and len(load.prefix) >= 3:
+            fit = next((c for c in sorted(candidates) if c.startswith(load.prefix)), None)
+            if fit is not None:
+                hints.append(
+                    f"{load.file}:{load.start_line}: loads a module by a computed name ({load.argument}) "
+                    f"that starts '{load.prefix}', and '{fit}' fits"
+                )
+    unreadable_loader = any(not load.specifier and not load.prefix for load in loads)
+    for file, site in string_sites:
+        value = site.value
+        if "://" in value:
+            continue  # a URL, not a provider string
+        head = re.split(r"[:/]", value, maxsplit=1)[0] if re.search(r"[:/]", value) and not value.startswith("@") else None
+        if head is not None and (head in candidates or head in providers):
+            hints.append(f"{file}:{site.line}: the string '{value}' names the package as a provider")
+        elif value in candidates and site.callee:
+            hints.append(f"{file}:{site.line}: the string '{value}' is passed to {site.callee}(...)")
+        elif value in candidates and unreadable_loader:
+            hints.append(f"{file}:{site.line}: the string '{value}' names the package and the repo loads modules by a name it cannot read")
+    return sorted(dict.fromkeys(hints))
+
+
 # --------------------------------------------------------------------------------------- build
 
 
@@ -322,8 +441,11 @@ def build_inventory(
     warnings: list[str] = []
     analyses: list[FileAnalysis] = []
     syntax_errors: list[str] = []
+    notebooks: list[str] = []
+    kept = package_bin_files(root, files)
     for rel in files:
-        if language_for(rel) is None or classify(rel)[0] == "vendored":
+        is_notebook = rel.casefold().endswith(NOTEBOOK_SUFFIX)
+        if (language_for(rel) is None and not is_notebook) or classify(rel, kept)[0] == "vendored":
             continue
         try:
             source = (root / rel).read_bytes()
@@ -344,16 +466,20 @@ def build_inventory(
                 analysis = FileAnalysis.model_validate_json(hit)
                 analysis = analysis.model_copy(update={"file": rel})
         if analysis is None:
-            analysis = analyse_file(rel, source)
+            analysis = analyse_notebook(rel, source) if is_notebook else analyse_file(rel, source)
+            if is_notebook and analysis is None:
+                warnings.append(f"{rel}: notebook not read (not a Python notebook, or not valid notebook JSON)")
             if analysis is not None and cache is not None:
                 cache.put(digest, "inventory-file", ANALYSIS_VERSION, analysis.model_dump_json())
         if analysis is None:
             continue
         if analysis.has_syntax_errors:
             syntax_errors.append(rel)
+        if is_notebook:
+            notebooks.append(rel)
         analyses.append(analysis)
 
-    non_vendored = [f for f in files if classify(f)[0] != "vendored"]
+    non_vendored = [f for f in files if classify(f, kept)[0] != "vendored"]
     declared, decl_warnings = read_declared(root, non_vendored)
     warnings += decl_warnings
     installed = read_installed(root, files)
@@ -362,7 +488,8 @@ def build_inventory(
 
     by_file_uses = {fa.file: fa.uses for fa in analyses}
     all_uses = [u for fa in analyses for u in fa.uses]
-    strings = {s for fa in analyses for s in fa.strings}
+    string_sites = [site for fa in analyses for site in _site_files(fa)]
+    loads = [r.imp for r in resolved if r.imp.form == "dynamic" and not is_test_path(r.imp.file)]
 
     # Group bindings and declarations per package.
     bindings_by_pkg: dict[str, list[ResolvedImport]] = defaultdict(list)
@@ -416,12 +543,7 @@ def build_inventory(
 
         hints: list[str] = []
         if state in (PackageState.DECLARED_ONLY, PackageState.IMPORTED_UNUSED):
-            candidates = {name, name.replace("-", "_"), name.replace("-", "")}
-            if inst is not None:
-                candidates.update(inst.modules)
-            for cand in sorted(candidates):
-                if cand in strings or any(s.startswith(cand + ":") for s in strings):
-                    hints.append(f"a string literal in the code names '{cand}'")
+            hints = dynamic_evidence(name, inst.modules if inst is not None else [], string_sites, loads)
         versions = sorted({d.version for d in decls if d.version} | ({inst.version} if inst and inst.version else set()))
         records.append(
             PackageRecord(
@@ -441,5 +563,6 @@ def build_inventory(
     return Inventory(
         packages=records, imports=resolved, uses=all_uses, files_analysed=len(analyses),
         syntax_error_files=sorted(syntax_errors), unresolved_dynamic_imports=unresolved_dynamic,
+        notebook_files=sorted(notebooks),
         warnings=warnings,
     )  # fmt: skip

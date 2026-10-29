@@ -16,7 +16,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from vibesecure.l0.coverage import classify
+from vibesecure.l0.coverage import classify, package_bin_files
 
 MANIFESTS = ("package.json", "pyproject.toml", "setup.py", "setup.cfg", "pipfile")
 KINDS = {
@@ -75,6 +75,7 @@ def _manifest_name(root: Path, manifest: str) -> str:
 
 def find_components(root: Path, files: list[str]) -> list[Component]:
     roots: dict[str, Component] = {".": Component(root=".", kind="app")}
+    kept = package_bin_files(root, files)
     for f in files:
         if not _is_manifest(f) or classify(f)[0] == "vendored":
             continue
@@ -86,7 +87,7 @@ def find_components(root: Path, files: list[str]) -> list[Component]:
     order = ordered_roots(list(roots.values()))
     langs: dict[str, set[str]] = {r: set() for r in roots}
     for f in files:
-        kind, language = classify(f)
+        kind, language = classify(f, kept)
         if kind == "vendored":
             continue
         owner = component_of(f, order)

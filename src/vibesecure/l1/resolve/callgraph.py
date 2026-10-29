@@ -22,7 +22,7 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 
 from vibesecure.l0.binaries import BinaryError
-from vibesecure.l0.coverage import classify
+from vibesecure.l0.coverage import classify, package_bin_files
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, ResolvedImport, is_test_path, looks_generated
 from vibesecure.l1.parse import JS_FAMILY, ParsedFile, language_for, parse_source
 from vibesecure.l1.usage import UseSite
@@ -749,9 +749,10 @@ def build_code_graph(
     clock = PhaseClock()
     sources: dict[str, bytes] = {}
     js_sources: dict[str, bytes] = {}
+    kept = package_bin_files(root, files)
     for rel in sorted(files):
         language = language_for(rel)
-        if language is None or classify(rel)[0] == "vendored" or rel.endswith(".pyi") or rel.endswith(".d.ts"):
+        if language is None or classify(rel, kept)[0] == "vendored" or rel.endswith(".pyi") or rel.endswith(".d.ts"):
             continue
         if is_test_path(rel):
             stats.test_files_skipped += 1

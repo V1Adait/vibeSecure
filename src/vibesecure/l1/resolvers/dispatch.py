@@ -17,6 +17,7 @@ from vibesecure.l1.gaps import is_dynamic
 from vibesecure.l1.harness.agents import AgentContext
 from vibesecure.l1.resolve.callgraph import CallEdge, CodeGraph, Unresolved
 from vibesecure.l1.resolve.structure import Definition
+from vibesecure.l1.resolvers.onpath import OnPath
 from vibesecure.l1.slices import build_slice
 from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.model.structured import run_structured
@@ -58,6 +59,7 @@ class DispatchResult:
     resolved: int = 0
     rejected: int = 0  # picks dropped by the checks
     skipped: int = 0  # not sent: over the cap
+    off_path: int = 0  # not sent: no entry point reaches the function that makes the call
     notes: list[str] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -112,13 +114,17 @@ def _rank(u: Unresolved, reachable: set[str]) -> tuple[int, str, int]:
     return -score, u.site.file, u.site.start_line
 
 
-def resolve_dispatch(cg: CodeGraph, ctx: AgentContext, reachable: set[str] | None = None) -> DispatchResult:
-    """Ask for the target of unresolved dynamic calls and add the verified ones to the call graph."""
+def resolve_dispatch(cg: CodeGraph, ctx: AgentContext, on_path: OnPath | None = None) -> DispatchResult:
+    """Ask for the target of unresolved dynamic calls that an entry point can reach, and add the verified ones to the call graph."""
     res = DispatchResult()
     if ctx.adapter is None or cg.flow is None:
         return res
     names = {d.name for d in cg.definitions.values() if d.kind == "function"}
-    pending = sorted((u for u in cg.unresolved if _worth_asking(cg, u, names)), key=lambda u: _rank(u, reachable or set()))
+    worth = [u for u in cg.unresolved if _worth_asking(cg, u, names)]
+    path = on_path or OnPath(None, 0)
+    on = [u for u in worth if path.includes(u.site.caller)]
+    res.off_path = len(worth) - len(on)
+    pending = sorted(on, key=lambda u: _rank(u, set(path.relevant or ())))
     res.skipped = max(0, len(pending) - MAX_SITES)
     pending = pending[:MAX_SITES]
     registered = {d.id for d in cg.definitions.values() if d.decorators} | {e.callee for e in cg.edges if e.kind == "handed_to"}

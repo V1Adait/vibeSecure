@@ -4,6 +4,7 @@ A silent gap reads as "no findings", so every code file or dependency manifest t
 tool examined is listed with a reason.
 """
 
+import json
 import os
 from pathlib import Path, PurePosixPath
 
@@ -81,11 +82,41 @@ class CoverageReport(Frozen):
         return sum(f.kind == "vendored" for f in self.files)
 
 
-def classify(path: str) -> tuple[str, str | None]:
+def package_bin_files(root: Path, files: list[str]) -> frozenset[str]:
+    """Files a project's own package.json names under `bin`, although they sit in a `bin/` folder.
+
+    `bin` is on the build-output list (.NET and Go put binaries there), but in a JavaScript project
+    `bin/cli.js` is the command's source. Only a file whose single vendored folder is `bin` counts,
+    and only when the package.json naming it is not itself vendored: `dist/bin/x.js` and
+    `node_modules/pkg/bin/y.js` stay vendored. Pass the result to `classify` as `kept`.
+    """
+    present = set(files)
+    kept: set[str] = set()
+    for rel in files:
+        pure = PurePosixPath(rel)
+        if pure.name != "package.json" or classify(rel)[0] == "vendored":
+            continue
+        try:
+            data = json.loads((root / rel).read_bytes()[:500_000])
+        except (OSError, ValueError):
+            continue
+        field = data.get("bin") if isinstance(data, dict) else None
+        paths = [field] if isinstance(field, str) else (list(field.values()) if isinstance(field, dict) else [])
+        for p in paths:
+            if not isinstance(p, str):
+                continue
+            target = (pure.parent / p.removeprefix("./")).as_posix().removeprefix("./")
+            dirs = {d.casefold() for d in PurePosixPath(target).parts[:-1]}
+            if target in present and dirs & VENDORED_DIRS == {"bin"}:
+                kept.add(target)
+    return frozenset(kept)
+
+
+def classify(path: str, kept: frozenset[str] = frozenset()) -> tuple[str, str | None]:
     pure = PurePosixPath(path)
     name = pure.name.casefold()
     parts = [p.casefold() for p in pure.parts[:-1]]
-    if any(p in VENDORED_DIRS for p in parts):
+    if path not in kept and any(p in VENDORED_DIRS for p in parts):
         return "vendored", None
     if name in ("action.yml", "action.yaml") or (
         parts[:2] == [".github", "workflows"] and pure.suffix.casefold() in (".yml", ".yaml")
@@ -142,14 +173,14 @@ def _UNLOCKED_OK(path: str, scanned: dict[str, set[str]]) -> bool:
     )
 
 
-def build_coverage(files: list[str], runs: list[ToolRun]) -> CoverageReport:
+def build_coverage(files: list[str], runs: list[ToolRun], kept: frozenset[str] = frozenset()) -> CoverageReport:
     by_tool = {r.tool: r for r in runs}
     ran = {r.tool for r in runs if r.status in RAN}
     scanned = {t: set(by_tool[t].scanned_files) for t in by_tool}
 
     entries: list[FileCoverage] = []
     for path in files:
-        kind, language = classify(path)
+        kind, language = classify(path, kept)
         examined: list[str] = []
         gaps: list[str] = []
         if "gitleaks" in ran:

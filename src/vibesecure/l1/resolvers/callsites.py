@@ -19,6 +19,7 @@ from pathlib import PurePosixPath
 from vibesecure.l1.labels import DEFINITIONS, LabelContext, LabelResult, Operation, SymbolLabel, SymbolLabelOut, _second_opinion, _verified, label_package
 from vibesecure.l1.operations import MIN_LABEL_CONFIDENCE
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall, Unresolved
+from vibesecure.l1.resolvers.onpath import OnPath
 from vibesecure.l1.slices import build_slice
 from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.model.structured import run_structured
@@ -81,6 +82,7 @@ class CallsiteResult:
     labelled: int = 0
     rejected: int = 0  # answers dropped by the checks
     skipped: int = 0  # not sent: over the cap
+    off_path: int = 0  # not sent: no entry point reaches the function that makes the call
     notes: list[str] = field(default_factory=list)
 
 
@@ -88,21 +90,26 @@ def _eligible(u: Unresolved, names: set[str]) -> bool:
     site = u.site
     if site.callee_name is None or site.callee_name in NEVER or _NUMERIC_ACCESSOR.match(site.callee_name) or site.callee_name in names:
         return False  # no name to judge by; a generic method; or a repo function (the dispatch resolver's)
-    return "test" not in PurePosixPath(site.file).parts and (bool(site.arguments) or site.callee_base is not None)
+    # Method calls on a value only (`conn.execute(sql)`): a plain call such as `setNotes(rows)` is a
+    # local function or a callback (the dispatch step's), and labelling it from its name misleads.
+    return "test" not in PurePosixPath(site.file).parts and site.callee_base is not None
 
 
 def _imports(text: str) -> str:
     return "\n".join([line.strip()[:160] for line in text.splitlines() if _IMPORT.match(line)][:MAX_IMPORT_LINES])
 
 
-def label_unexplained_calls(cg: CodeGraph, labels: LabelResult, ctx: LabelContext, reachable: set[str] | None = None) -> CallsiteResult:
+def label_unexplained_calls(cg: CodeGraph, labels: LabelResult, ctx: LabelContext, on_path: OnPath | None = None) -> CallsiteResult:
     """Label the calls still unresolved after the dispatch step, and add accepted ones to the code graph and the label table."""
     res = CallsiteResult()
     if ctx.adapter is None:
         return res
     names = {d.name for d in cg.definitions.values() if d.kind in ("function", "class")}
-    ranked = sorted((u for u in cg.unresolved if _eligible(u, names)),
-                    key=lambda u: (-((3 if u.site.caller in (reachable or set()) else 0) + (2 if u.site.arguments else 0) - (4 if u.site.callee_name in AMBIGUOUS else 0)), u.site.file, u.site.start_line))  # fmt: skip
+    path = on_path or OnPath(None, 0)
+    eligible = [u for u in cg.unresolved if _eligible(u, names)]
+    on = [u for u in eligible if path.includes(u.site.caller)]
+    res.off_path = len(eligible) - len(on)
+    ranked = sorted(on, key=lambda u: (-((2 if u.site.arguments else 0) - (4 if u.site.callee_name in AMBIGUOUS else 0)), u.site.file, u.site.start_line))  # fmt: skip
     res.skipped = max(0, len(ranked) - MAX_SITES)
     by_file: dict[str, list[Unresolved]] = defaultdict(list)
     for u in ranked[:MAX_SITES]:

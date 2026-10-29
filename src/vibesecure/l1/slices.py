@@ -37,6 +37,8 @@ def build_slice(
     redact: RedactMap | None = None,
     context: int = 3,
 ) -> Slice | None:
+    if file.casefold().endswith(".ipynb"):
+        return None  # JSON, and its use sites are file-level: a slice would be notebook metadata
     try:
         lines = (root / file).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:

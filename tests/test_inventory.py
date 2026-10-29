@@ -95,6 +95,51 @@ def test_string_literal_marks_a_declared_only_package_as_possibly_loaded_by_name
     assert by["pypi:other"].possibly_dynamic is False
 
 
+def test_a_bare_string_is_not_evidence_of_loading_by_name(tmp_path: Path) -> None:
+    root = make_repo(
+        tmp_path,
+        {
+            "pyproject.toml": '[project]\nname="x"\ndependencies=["agentkit"]\n',
+            "app.py": 'LABEL = "agentkit"\n',
+        },
+    )
+    by = {p.key: p for p in build_inventory(root, list_files(root)).packages}
+    assert by["pypi:agentkit"].possibly_dynamic is False
+
+
+def test_hints_quote_the_place_that_names_the_package(tmp_path: Path) -> None:
+    root = make_repo(
+        tmp_path,
+        {
+            "pyproject.toml": '[project]\nname="x"\ndependencies=["langchain-openai", "agentkit", "plugin-a", "left-pad"]\n',
+            "app.py": (
+                "import importlib\n"
+                'model = init_chat_model("openai:gpt-4")\n'
+                'tool = make("agentkit")\n'
+                'mod = importlib.import_module(f"plugin_{kind}")\n'
+                'url = "http://left-pad"\n'
+            ),
+        },
+    )
+    by = {p.key: p for p in build_inventory(root, list_files(root)).packages}
+    assert any("app.py:2" in h and "provider" in h for h in by["pypi:langchain-openai"].dynamic_hints)
+    assert any("app.py:3" in h and "make(" in h for h in by["pypi:agentkit"].dynamic_hints)
+    assert any("app.py:4" in h and "plugin_" in h for h in by["pypi:plugin-a"].dynamic_hints)
+    assert by["pypi:left-pad"].possibly_dynamic is False  # a URL is not a package name
+
+
+def test_a_bare_string_counts_when_the_repo_loads_modules_by_an_unreadable_name(tmp_path: Path) -> None:
+    root = make_repo(
+        tmp_path,
+        {
+            "pyproject.toml": '[project]\nname="x"\ndependencies=["agentkit"]\n',
+            "app.py": 'import importlib\nNAMES = ["agentkit"]\nmod = importlib.import_module(config["m"])\n',
+        },
+    )
+    by = {p.key: p for p in build_inventory(root, list_files(root)).packages}
+    assert by["pypi:agentkit"].possibly_dynamic is True
+
+
 def test_test_only_usage_is_flagged(tmp_path: Path) -> None:
     root = py_repo(tmp_path)
     by = {p.key: p for p in build_inventory(root, list_files(root)).packages}

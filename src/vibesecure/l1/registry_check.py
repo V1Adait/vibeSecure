@@ -240,7 +240,8 @@ def check_registry(root: Path, files: list[str], inventory: Inventory, fetch: Fe
             where = f"{declared[0]} declares it"
         elif (imp := imports.get(pkg.key)) is not None:
             ev = Evidence(file=imp.imp.file, start_line=imp.imp.start_line, end_line=imp.imp.end_line,
-                          span=SyntaxSpan(node_type="import", start_byte=imp.imp.start_byte, end_byte=imp.imp.end_byte), extraction_method="registry lookup")  # fmt: skip
+                          span=SyntaxSpan(node_type="import" if imp.imp.end_byte else "file_level", start_byte=imp.imp.start_byte, end_byte=imp.imp.end_byte),
+                          extraction_method="registry lookup")  # fmt: skip
             where = f"{imp.imp.file} imports it and no manifest declares it"
         else:
             continue
