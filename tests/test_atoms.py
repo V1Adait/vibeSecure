@@ -62,7 +62,7 @@ def test_every_reference_in_the_graph_points_at_an_atom(routes_view: tuple[Path,
     assert len(ids) == len(graph.atoms) and {i for m in graph.molecules for i in m.atoms} == ids
     assert all(b.source in ids and b.target in ids and b.source != b.target and b.relations for b in graph.bonds)
     assert all(link.atom in ids for a in graph.atoms for link in a.links)
-    assert all(i in ids for p in graph.paths for i in p.nodes) and len(graph.paths) == 2
+    assert all(i in ids for p in graph.paths for i in p.nodes) and len(graph.paths) == 3  # two route findings and the JWT_SECRET one (secret-env-fails-open)
     assert {a.molecule for a in graph.atoms} <= {m.id for m in graph.molecules}
 
 

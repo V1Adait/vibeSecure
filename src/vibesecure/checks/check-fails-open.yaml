@@ -1,0 +1,22 @@
+id: check-fails-open
+title: A check whose error is caught and the code carries on as if it had passed
+lane: app
+severity: high
+fix_type: guidance
+needs_verification: true   # a typed handler may not catch the error the check raises
+engine: facts
+owasp: ["A07:2021 Identification and Authentication Failures", "A04:2021 Insecure Design"]
+references:
+  - {standard: owasp-web-2021, id: "A07", title: "Identification and Authentication Failures"}
+  - {standard: cwe, id: "CWE-636", title: "Not Failing Securely ('Failing Open')"}
+  - {standard: cwe, id: "CWE-755", title: "Improper Handling of Exceptional Conditions"}
+params:
+  node_types: [Operation]
+  when:
+    - {path: attrs.operation, op: in, value: [auth_check, authorize, validate, sanitise, rate_limit]}
+    - {path: attrs.on_failure.status, op: equals, value: caught_and_continues}
+  message: "the {attrs.operation} call {name} is inside a try whose handler carries on into the code that runs after the check passes, so a failed check is treated like a passed one"
+  confidence: 0.7
+fix_template: >
+  When {subject} fails, stop: re-raise, or return an error response from the handler, so the code that
+  runs after a passed check cannot run after a failed one. What the scanner found: {detail}.

@@ -1,0 +1,28 @@
+id: tool-acts-with-app-privilege
+title: A tool the model can call acts with the app's rights instead of the user's
+lane: ai
+severity: high
+fix_type: guidance
+needs_verification: true   # a single-user app, or a permission enforced by the database or the service, makes this harmless
+engine: privilege
+owasp: ["ASI03", "ASI02 Tool Misuse and Exploitation"]
+references:
+  - {standard: owasp-agentic-2026, id: "ASI03"}
+  - {standard: owasp-agentic-2026, id: "ASI02", title: "Tool Misuse and Exploitation"}
+  - {standard: owasp-llm-2025, id: "LLM06", title: "Excessive Agency"}
+  - {standard: cwe, id: "CWE-441", title: "Unintended Proxy or Intermediary ('Confused Deputy')"}
+  - {standard: cwe, id: "CWE-639", title: "Authorization Bypass Through User-Controlled Key"}
+params:
+  store_operations: [db_read, db_write, vector_query, vector_write, file_read, file_write]
+  write_operations: [db_write, vector_write, file_write]
+  outbound_operations: [http_request, mcp_client]
+  scoped_statuses: [identity_filtered]
+  skip_approved: true
+judge_question: >
+  Is what this tool does limited to the signed-in user: does the store it reaches enforce a per-user
+  rule (row-level security, a user id bound from the session, not from the model's arguments), or is
+  the outside call made with that user's own token? A filter on a value the model chooses does not count.
+fix_template: >
+  Make {subject} act as the signed-in user: bind the user's id from the session (never from the
+  model's arguments) into every query it runs, enforce it in the store (row-level security or a
+  per-user namespace), and call outside services with the user's own token. What the scanner found: {detail}.

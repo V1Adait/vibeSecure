@@ -1,0 +1,26 @@
+id: auth-after-risky-work
+title: A route checks who is calling, but not in front of the work it does
+lane: app
+severity: high
+fix_type: guidance
+needs_verification: true   # a gateway or proxy may also authenticate upstream, and static analysis cannot see it
+engine: must_pass_through
+owasp: ["A01:2021 Broken Access Control", "API2:2023 Broken Authentication"]
+references:
+  - {standard: owasp-web-2021, id: "A01", title: "Broken Access Control"}
+  - {standard: owasp-api-2023, id: "API2", title: "Broken Authentication"}
+  - {standard: cwe, id: "CWE-306", title: "Missing Authentication for Critical Function"}
+  - {standard: cwe, id: "CWE-696", title: "Incorrect Behavior Order"}
+params:
+  check_operations: [auth_check]
+  protected_operations: [db_write, db_read, file_write, file_read, shell, code_exec, deserialize, http_request, llm_call, agent_run, mcp_client, secret_read, vector_write, vector_query, queue]
+  max_depth: 8
+  public_words: [health, ping, status, version, login, signin, signup, register, /auth, callback, oauth, /docs, openapi, static, favicon, robots, logout]
+judge_question: >
+  Does the code shown stop the request before the work when the identity check fails (it raises or
+  returns on the failing branch, and what it checks is the caller's identity)? A check that runs
+  after the work, or whose failure only logs, does not.
+fix_template: >
+  In {subject}, make the identity check the first thing that happens and make its failure end the
+  request: raise or return 401/403 on the failing branch, before any of the work the route does.
+  What the scanner found: {detail}.

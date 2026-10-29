@@ -5,6 +5,10 @@ severity: high
 fix_type: generated
 needs_verification: true   # the live database may differ from the migrations in the repo
 owasp: ["A01:2021 Broken Access Control", "API1:2023 Broken Object Level Authorization"]
+references:
+  - {standard: owasp-web-2021, id: "A01", title: "Broken Access Control"}
+  - {standard: owasp-api-2023, id: "API1", title: "Broken Object Level Authorization"}
+  - {standard: cwe, id: "CWE-284", title: "Improper Access Control"}
 judge_question: >
   Does this policy limit the rows a caller can read or change to rows that belong to that caller, or
   is public access to them clearly intended (for example published content)?

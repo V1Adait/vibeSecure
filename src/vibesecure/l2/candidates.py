@@ -8,6 +8,8 @@ row to guess at.
 import sqlite3
 from dataclasses import dataclass, field
 
+from pydantic import JsonValue
+
 from vibesecure.graph.store import GraphStore
 from vibesecure.l2.catalogue_loader import COLUMNS, CatalogueError
 from vibesecure.schema.catalogue import CheckSpec
@@ -23,12 +25,16 @@ class Candidate:
     severity: Severity
     confidence: float
     judge: bool
+    # What the engine knows beyond the row: the path that reaches the work, the frames, the status. Copied onto the finding.
+    extra: dict[str, JsonValue] = field(default_factory=dict, hash=False, compare=False)
 
 
 @dataclass
 class CandidateRun:
     candidates: list[Candidate] = field(default_factory=list)
     error: str = ""  # the query failed: the check did not run
+    unverified: int = 0  # routes the engine could not read well enough to judge: counted, never read as clean
+    blocked: list[tuple[str, str, str]] = field(default_factory=list)  # (function, route, call): an unresolved call the engine met on a path it examined
 
 
 def run_query(store: GraphStore, spec: CheckSpec) -> CandidateRun:

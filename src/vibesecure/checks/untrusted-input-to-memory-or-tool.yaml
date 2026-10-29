@@ -5,6 +5,11 @@ severity: high
 fix_type: guidance
 needs_verification: true   # whether a model can be steered into it is shown by running the app
 owasp: ["ASI06 Memory and Context Poisoning", "ASI02 Tool Misuse and Exploitation"]
+references:
+  - {standard: owasp-agentic-2026, id: "ASI06", title: "Memory and Context Poisoning"}
+  - {standard: owasp-agentic-2026, id: "ASI02", title: "Tool Misuse and Exploitation"}
+  - {standard: owasp-llm-2025, id: "LLM01", title: "Prompt Injection"}
+  - {standard: cwe, id: "CWE-20", title: "Improper Input Validation"}
 judge_question: >
   Is the data that reaches this call limited so that it cannot carry instructions or reach files,
   hosts or commands the tool should not touch (an allow-list, a fixed directory, a fixed host, an

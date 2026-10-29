@@ -1,0 +1,22 @@
+id: unbounded-agent-loop
+title: An agent loop with no limit on how many times it can run
+lane: ai
+severity: medium
+fix_type: guidance
+needs_verification: true   # a limit set outside this code (a timeout, a budget at the provider) may bound it
+engine: facts
+owasp: ["LLM10 Unbounded Consumption", "ASI08"]
+references:
+  - {standard: owasp-llm-2025, id: "LLM10", title: "Unbounded Consumption"}
+  - {standard: owasp-agentic-2026, id: "ASI08"}
+  - {standard: cwe, id: "CWE-770", title: "Allocation of Resources Without Limits or Throttling"}
+params:
+  node_types: [LLMCall, Agent]
+  when:
+    - {path: attrs.harness.controls.loop, op: present}
+    - {path: attrs.harness.controls.bounded, op: not_true}
+  message: "the loop around {name} keeps calling the model and its tools with no limit on the number of steps (found: {attrs.harness.controls.loop})"
+  confidence: 0.6
+fix_template: >
+  Put a hard cap on the number of steps in {subject}, and stop when it is reached; add a cap on total
+  tokens or cost per request. What the scanner found: {detail}.

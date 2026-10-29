@@ -1,0 +1,41 @@
+id: lethal-trifecta
+title: One model call combines outside content, private data and a way to send data out
+lane: ai
+severity: critical
+fix_type: guidance
+needs_verification: true   # whether the data is really private, and whether a control outside the code limits the way out
+engine: co_occurrence
+owasp: ["ASI01", "ASI02 Tool Misuse and Exploitation", "ASI03"]
+references:
+  - {standard: owasp-agentic-2026, id: "ASI01"}
+  - {standard: owasp-agentic-2026, id: "ASI02", title: "Tool Misuse and Exploitation"}
+  - {standard: owasp-llm-2025, id: "LLM01", title: "Prompt Injection"}
+  - {standard: owasp-llm-2025, id: "LLM02", title: "Sensitive Information Disclosure"}
+  - {standard: owasp-llm-2025, id: "LLM06", title: "Excessive Agency"}
+  - {standard: cwe, id: "CWE-200", title: "Exposure of Sensitive Information"}
+params:
+  severity: critical
+  legs:
+    outside_content:
+      label: content from outside the app
+      trusts: [attacker, external]
+      tool_capabilities: [http_request, mcp_client]   # a tool that fetches pages or talks to other servers brings outside text in
+    private_data:
+      label: private data
+      source_operations: [db_read, vector_query, file_read, secret_read]
+      source_kinds: [stored_data, retrieved_documents, file_content]
+      tool_capabilities: [db_read, vector_query, file_read, secret_read]
+    way_out:
+      label: a way to send it out
+      output_operations: [http_request, mcp_client, queue]
+      tool_capabilities: [http_request, mcp_client, queue]
+      exclude_approved_tools: true   # a person must approve the tool first: this leg is broken
+judge_question: >
+  Can text from outside make this model read the private data and send it out? It cannot if the
+  outbound tool only reaches a fixed, trusted destination, if the private data it can reach is not
+  sensitive or belongs to the requesting user, or if a person approves every outbound action. A
+  prompt that merely tells the model not to leak data does not count.
+fix_template: >
+  Break one of the three legs for {subject}: keep outside content out of the context of a model that
+  can read private data, keep that model away from the data it does not need, or remove the way out
+  (or require a person's approval for it). What the scanner found: {detail}.

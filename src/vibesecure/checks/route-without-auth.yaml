@@ -5,6 +5,10 @@ severity: high
 fix_type: generated
 needs_verification: true   # static analysis cannot see a gateway or proxy that authenticates upstream
 owasp: ["A01:2021 Broken Access Control", "API2:2023 Broken Authentication"]
+references:
+  - {standard: owasp-web-2021, id: "A01", title: "Broken Access Control"}
+  - {standard: owasp-api-2023, id: "API2", title: "Broken Authentication"}
+  - {standard: cwe, id: "CWE-306", title: "Missing Authentication for Critical Function"}
 judge_question: >
   Does the code shown identify the caller and reject anonymous requests before doing the
   work (a session, token or key check)? A function that only logs or sets headers does not.

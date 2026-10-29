@@ -1,0 +1,52 @@
+id: prompt-only-constraint
+title: A rule that only the prompt states, with nothing in the code to enforce it
+lane: ai
+severity: high
+fix_type: guidance
+needs_verification: true   # a control outside this code (a gateway, a database permission) may enforce it
+engine: claim_vs_enforcement
+owasp: ["ASI02 Tool Misuse and Exploitation", "ASI01"]
+references:
+  - {standard: owasp-agentic-2026, id: "ASI01"}
+  - {standard: owasp-agentic-2026, id: "ASI02", title: "Tool Misuse and Exploitation"}
+  - {standard: owasp-llm-2025, id: "LLM06", title: "Excessive Agency"}
+  - {standard: owasp-llm-2025, id: "LLM01", title: "Prompt Injection"}
+params:
+  strong_cues: [never, "must not", "do not", "don't", "cannot", "can't", "not allowed", "forbidden", "under no circumstances", "may not", "must never", "should never", "prohibited"]
+  weak_cues: [avoid, "should not", "shouldn't", "try not", "prefer not", refrain, "not supposed"]
+  claims:
+    write:
+      words: [delet, remov, "drop ", eras, destroy, overwrit, modif, updat, wipe, truncat, purg]
+      capabilities: [db_write, file_write, vector_write, queue]
+      meaning: change or delete data
+      severity: high
+    execute:
+      words: [execut, "run (any |arbitrary )?(command|code|script|program)", shell, bash, subprocess, "\\beval\\b", install]
+      capabilities: [shell, code_exec, deserialize]
+      meaning: run commands or code
+      severity: critical
+      definite: true
+    network:
+      words: ["send (an? )?(e-?mail|message|request)", "e-?mail", "upload", exfiltrat, "make (any )?(http|network|external|web) request", "access the (internet|web)", browse, "call (any )?(external|third)", transmit]
+      capabilities: [http_request, mcp_client, queue]
+      meaning: send data out or reach other systems
+      severity: high
+    own_data:
+      words: ["other users?", "another user", "anyone else", "other (customers|tenants|accounts|people|organi[sz]ations)", "someone else", "other people"]
+      capabilities: [db_read, db_write, vector_query, vector_write, file_read, file_write]
+      meaning: stay within the signed-in user's own data
+      severity: high
+    confirm:
+      words: [confirm, confirmation, approval, approve, "ask the user (first|before)", "get permission", "ask (for )?permission"]
+      capabilities: [db_write, file_write, vector_write, shell, code_exec, http_request, queue]
+      meaning: any dangerous action
+      severity: high
+judge_question: >
+  Is the rule the prompt states also enforced by something other than the model's obedience: an
+  approval step that a person must pass, a tool that cannot do the thing, a permission on the
+  credential, or a filter in code? A sentence that is only about tone, format or topic, or that does
+  not restrict what the tool can do, does not count as a claim.
+fix_template: >
+  Do not rely on the prompt for this rule on {subject}. Enforce it in code: give the tool only the
+  access it needs, require a person's approval before the dangerous action, or filter the data by the
+  signed-in user. What the scanner found: {detail}.

@@ -35,8 +35,11 @@ def to_finding(store: GraphStore, v: Verdict) -> Finding | None:
             confidence = round(confidence * UNJUDGED_FACTOR, 3)
         judged = {"verdict": v.verdict, "why": v.why}
     node_ids = [c.subject, *sorted(c.related)]
-    fix = (spec.fix_template or "").replace("{subject}", node.name).replace("{detail}", c.detail)
+    fix = (spec.fix_template or "").replace("{subject}", node.name).replace("{detail}", c.detail).replace("{hint}", str(c.extra.get("hint", "")))
     attrs: dict[str, JsonValue] = {"detail": c.detail, "related": list(c.related), "lane": spec.lane, "owasp": list(spec.owasp)}
+    if spec.references:
+        attrs["references"] = [r.model_dump() for r in spec.references]
+    attrs.update(c.extra)
     if judged:
         attrs["judge"] = judged
     if fix:
@@ -49,5 +52,5 @@ def to_finding(store: GraphStore, v: Verdict) -> Finding | None:
         id=stable_finding_id(spec.id, evidence.file, node_ids), check_id=spec.id, layer=Layer.L2, severity=c.severity,
         confidence=round(confidence, 3), title=spec.title, message=f"{spec.title}: {c.detail}", source_tool="vibesecure-l2",
         evidence=evidence, node_ids=node_ids, fix_type=spec.fix_type, needs_verification=spec.needs_verification,
-        category=spec.lane, attrs=attrs,
+        category=spec.category or spec.lane, attrs=attrs,
     )  # fmt: skip
