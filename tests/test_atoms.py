@@ -168,7 +168,7 @@ def test_repo_text_can_never_break_out_of_the_page() -> None:
     evil = HOSTILE
     view = view_of([node("evil", "Tool", f"tool: {evil}", attrs={"note": evil}), node("group", "Tool", "tools (2)", members=2, parts=[evil])])
     html = build_html(build_atom_graph(view), name='"><script>alert(2)</script>')
-    assert html.count("</script>") == 3  # the data, d3 and the page script: nothing the repo wrote closes one
+    assert html.count("</script>") == 5  # the two data blocks, d3, the map script and the overview script: nothing the repo wrote closes one
     assert "<img src=x" not in html and "onerror=alert(1)>" not in html.split('id="data"', 1)[1].split("</script>", 1)[0]
     assert "\\u003c/script\\u003e" in html and "{{CSS}}" in html  # kept as plain text, and not filled in as a slot
     assert "<script>alert(2)" not in html and "&quot;&gt;&lt;script&gt;" in html  # the folder name is escaped in the title and header

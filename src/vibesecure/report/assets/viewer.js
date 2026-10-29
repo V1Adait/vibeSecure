@@ -1,7 +1,7 @@
 /* The vibeSecure graph page: molecules of atoms you can drag, zoom and click.
  * Data is the atom graph (graph/atoms.py) embedded in the page. Everything that comes from the scanned
  * repository is put on the page with textContent, never as HTML: the repository is untrusted. */
-(function () {
+window.vibeMap = function () {
   'use strict';
   var D = JSON.parse(document.getElementById('data').textContent);
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -352,4 +352,4 @@
   // a link like graph.html#<atom id> opens with that atom selected
   var wanted = decodeURIComponent(location.hash.slice(1));
   if (byId[wanted]) { select(wanted); focusOn(byId[wanted]); }
-})();
+};

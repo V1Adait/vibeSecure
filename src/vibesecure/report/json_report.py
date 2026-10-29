@@ -25,6 +25,7 @@ from vibesecure.report.verdict import ScanVerdict
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.report.common import ordered, tool_version
 from vibesecure.report.html import HTML_FILE, write_html
+SUMMARY_FILE = "summary.json"
 from vibesecure.report.sarif import SARIF_FILE, write_sarif
 
 REPORT_FORMAT = "vibesecure.report/1"
@@ -45,7 +46,7 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "scanners": [{"tool": r.tool, "version": r.version, "status": r.status.value, "detail": r.detail} for r in l0.runs],
         "checks": [
             {"id": r.check_id, "title": r.title, "ran": not r.not_run, "not_run": r.not_run, "candidates": r.candidates,
-             "findings": r.findings, "suppressed": r.suppressed, "judged": r.judged, "not_shown_over_cap": r.over_cap}
+             "findings": r.findings, "suppressed": r.suppressed, "judged": r.judged, "not_shown_over_cap": r.over_cap, "coverage": r.coverage}
             for r in l2.runs
         ],  # fmt: skip
         "coverage": {
@@ -114,11 +115,13 @@ def write_json(path: Path, data: Any) -> None:
 
 
 def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, view: SecurityView,
-                  l0_seconds: float = 0.0, l2_seconds: float = 0.0) -> list[Path]:
+                  l0_seconds: float = 0.0, l2_seconds: float = 0.0, summary: dict[str, Any] | None = None) -> list[Path]:
     report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     write_json(report, build_report(target, verdict, l0, l1, l2))
     write_json(view_path, view.model_dump(mode="json"))
     write_sarif(sarif, l0, l2, [*l1.registry.findings, *l1.mcp_scan.findings])
-    page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target))
+    page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target), summary)
+    if summary is not None:
+        write_json(out_dir / SUMMARY_FILE, summary)  # so `vibesecure graph --html` can rebuild the page later
     write_json(stats, build_run_stats(l0, l1, l0_seconds, l2_seconds))
     return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE]
