@@ -16,7 +16,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from vibesecure.l1.harness.content import ContentTracer, Origin
+from vibesecure.l1.harness.content import ContentTracer, Origin, path_attrs, sink_hop
+from vibesecure.l1.harness.segments import content_kind, segment_of
 from vibesecure.l1.labels import LabelResult
 from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
@@ -52,7 +53,7 @@ def _ev(file: str, line: int, start: int, end: int, method: str) -> Evidence:
 PROMPT_KEYS = ("system", "messages", "prompt", "input", "contents", "content", "query", "text")
 
 
-def _arguments(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> list[tuple[int, int]]:
+def _arguments(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> list[tuple[int, int, str | None]]:
     """Spans of the arguments that carry a call's prompt: the labelled data arguments (a position,
     a keyword, or an option of the options object), else a conventional keyword, else the first
     positional argument unless that is an options object with none of them."""
@@ -69,7 +70,7 @@ def _arguments(cg: CodeGraph, ext: ExternalCall, wanted: list[str]) -> list[tupl
         picked = [a for a in (*site.arguments, *site.options) if a.keyword in PROMPT_KEYS]
     if not picked and plain and not (site.options and plain[0].value.type == "object"):
         picked = [plain[0]]
-    return [(a.value.start_byte, a.value.end_byte) for a in picked]
+    return [(a.value.start_byte, a.value.end_byte, a.keyword) for a in picked]
 
 
 TABLE_CALLS = frozenset({"from", "table", "collection"})
@@ -147,8 +148,15 @@ def build_prompts(
         spans = _arguments(cg, ext, label.data_arguments)
         if not spans:
             continue
-        origins = frozenset().union(*(tracer.trace(file, ext.caller, a, b) for a, b in spans))
+        keyword_of: dict[Origin, str | None] = {}  # the argument each origin came through
+        for a, b, keyword in spans:
+            for found in tracer.trace(file, ext.caller, a, b):
+                keyword_of.setdefault(found, keyword)
+        origins = frozenset(keyword_of)
+        model_call = sink_hop(ext, label.operation)  # where every path below ends
         for o in sorted(origins, key=lambda o: (o.file, o.start_byte)):
+            segment, basis = segment_of(o.role, keyword_of.get(o))
+            content = content_kind(o.kind, o.detail)
             if o.kind == "text" and len(o.detail.replace(" ", "")) >= MIN_PROMPT_CHARS and " " in o.detail.strip() and not _NOT_PROSE.match(o.detail):
                 key = (o.file, o.start_byte, o.end_byte)
                 if key not in prompt_ids:
@@ -158,19 +166,19 @@ def build_prompts(
                     out.nodes.append(Node(
                         id=pid, type=NodeType.PROMPT, name=o.detail[:60], evidence=_ev(o.file, o.start_line, o.start_byte, o.end_byte, "prompt text traced from a model call"),
                         confidence=0.9, resolved_by=ResolvedBy.STATIC,
-                        attrs={"excerpt": o.detail, "owasp_asi": ["ASI01"], "defined_in": o.scope},
+                        attrs={"excerpt": o.detail, "owasp_asi": ["ASI01"], "defined_in": o.scope, "segment": segment, "content": content},
                     ))  # fmt: skip
                     out.prompts += 1
                 out.edges.append(Edge(source=node_id, target=prompt_ids[key], type=EdgeType.READS_FROM,
                                       evidence=_ev(o.file, o.start_line, o.start_byte, o.end_byte, "prompt flow"),
-                                      confidence=0.85, resolved_by=ResolvedBy.STATIC, attrs={"role": "prompt"}))  # fmt: skip
+                                      confidence=0.85, resolved_by=ResolvedBy.STATIC, attrs={"role": "prompt", "segment": segment, "segment_basis": basis, "content": content, **path_attrs(o, model_call)}))  # fmt: skip
             elif o.kind == "operation":
                 source = op_nodes.get((o.file, o.end_byte))
                 if source is not None and source != node_id:
                     out.edges.append(Edge(source=node_id, target=source, type=EdgeType.READS_FROM,
                                           evidence=_ev(o.file, o.start_line, o.start_byte, o.end_byte, "context flow"),
                                           confidence=0.8, resolved_by=ResolvedBy.STATIC,
-                                          attrs={"role": "context", "operation": o.detail.split("|")[0]}))  # fmt: skip
+                                          attrs={"role": "context", "operation": o.detail.split("|")[0], "segment": segment, "segment_basis": basis, "content": content, **path_attrs(o, model_call)}))  # fmt: skip
                     out.context_edges += 1
                     op = o.detail.split("|")[0]
                     src_ext = calls.get((o.file, o.end_byte))
@@ -182,7 +190,7 @@ def build_prompts(
                 out.edges.append(Edge(source=node_id, target=f"{o.detail}#tool", type=EdgeType.READS_FROM,
                                       evidence=_ev(o.file, o.start_line, o.start_byte, o.end_byte, "tool result flow"),
                                       confidence=0.8, resolved_by=ResolvedBy.STATIC,
-                                      attrs={"role": "tool_result", "owasp_asi": ["ASI01"]}))  # fmt: skip
+                                      attrs={"role": "tool_result", "owasp_asi": ["ASI01"], "segment": segment, "segment_basis": basis, "content": content, **path_attrs(o, model_call)}))  # fmt: skip
                 out.context_edges += 1
             elif o.kind == "parameter":
                 out.entry_inputs.setdefault(node_id, []).append(o.detail)

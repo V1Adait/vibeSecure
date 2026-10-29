@@ -15,6 +15,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
+from vibesecure.l1.callargs import call_arguments
 from vibesecure.l1.labels import LabelResult, SymbolLabel
 from vibesecure.l1.resolve import CodeGraph, ExternalCall
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
@@ -115,6 +116,10 @@ def build_operations(code_graph: CodeGraph | None, labels: LabelResult, package_
             attrs["label_notes"] = list(label.notes)
         if ext.function_args:
             attrs["functions_given"] = list(ext.function_args)
+        site = code_graph.site_index.get((ext.file, ext.end_byte))
+        if site is not None and (site.arguments or site.options):
+            pf = code_graph.parsed.get(ext.file)
+            attrs["arguments"] = call_arguments(site, pf.source if pf is not None else None)
         if label.operation in ("mcp_client", "mcp_server"):
             attrs["role"] = "client" if label.operation == "mcp_client" else "server"
         ev = _evidence(ext, f"labelled library call ({ext.method})")

@@ -163,11 +163,21 @@ entries:
       - asyncio.tasks.ensure_future
       - asyncio.tasks.gather
       - asyncio.threads.to_thread
+      - asyncio.taskgroups.TaskGroup.create_task
+      - asyncio.events.AbstractEventLoop.run_in_executor
       - threading.Thread.start
+      - multiprocessing.process.BaseProcess.start
       - concurrent.futures._base.Executor.submit
+      - concurrent.futures._base.Executor.map
+      - multiprocessing.pool.Pool.apply_async
+      - multiprocessing.pool.Pool.map
     operation: spawn_task
-    why: Starts work that runs concurrently with the caller, as a task, a thread or a pool job.
+    why: Starts work that runs concurrently with the caller, as a task, a thread, a process or a pool job.
   - ecosystem: python-stdlib
-    symbols: [asyncio.locks.Lock, _thread.lock]
+    symbols: [threading.Thread, threading.Timer, multiprocessing.context.Process]
+    operation: spawn_task
+    why: Creates a thread, timer or process that runs the function given as its target once started; the target is named here, where start() names nothing.
+  - ecosystem: python-stdlib
+    symbols: [asyncio.locks.Lock, _thread.lock, _thread.RLock, threading.Semaphore, asyncio.locks.Semaphore]
     operation: lock
-    why: Creates a lock that guards shared state against concurrent use.
+    why: Creates a lock or semaphore that guards shared state against concurrent use.

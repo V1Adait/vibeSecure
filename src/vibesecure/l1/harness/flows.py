@@ -34,7 +34,8 @@ from pydantic import JsonValue
 
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.gaps import STORE_UNNAMED, TRACE_CUT, UNKNOWN_ENTRY, Gap
-from vibesecure.l1.harness.content import ContentTracer, Origin
+from vibesecure.l1.harness.content import ContentTracer, Origin, path_attrs, sink_hop
+from vibesecure.l1.harness.segments import segment_of
 from vibesecure.l1.harness.guards import _function_node, _handed, _identifiers
 from vibesecure.l1.harness.prompts import _store_names
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
@@ -88,11 +89,13 @@ def _site(cg: CodeGraph, ext: ExternalCall) -> CallSite | None:
     return cg.site_index.get((ext.file, ext.end_byte))
 
 
-def _sink_spans(cg: CodeGraph, sink: Sink) -> list[tuple[int, int]]:
+def _sink_spans(cg: CodeGraph, sink: Sink) -> list[tuple[int, int, str | None, int | None]]:
     """Spans of the arguments that carry data into a sink. A model call: its labelled data
     arguments, else its prompt keys (the model, tools and settings are not data). Anything else
     (a database or file write, a command, a request): every argument, because the label names the
-    SQL text or the path while the values are in the other arguments."""
+    SQL text or the path while the values are in the other arguments. Each span comes with the
+    argument's keyword and its position among the positional arguments, so an edge can say which
+    argument the data came through (a bound SQL parameter is not the SQL text)."""
     site = _site(cg, sink.call)
     if site is None:
         return []
@@ -107,7 +110,8 @@ def _sink_spans(cg: CodeGraph, sink: Sink) -> list[tuple[int, int]]:
             picked = [a for a in (*site.arguments, *site.options) if a.keyword in PROMPT_KEYS]
     else:
         picked = [*site.arguments, *site.options]
-    return [(a.value.start_byte, a.value.end_byte) for a in picked if a.value.type != "definition"]
+    positions = {id(a): i for i, a in enumerate(x for x in site.arguments if x.keyword is None)}
+    return [(a.value.start_byte, a.value.end_byte, a.keyword, positions.get(id(a))) for a in picked if a.value.type != "definition"]
 
 
 def _dependency_params(cg: CodeGraph, handler: str) -> set[str]:
@@ -197,12 +201,35 @@ def build_flows(
             extraction_method="untrusted data traced to a labelled call",
         )  # fmt: skip
 
-    def connect(sid: str, kind: str, trust: str, sink: Sink) -> None:
-        if (sid, sink.node_id) in seen_edges:
+    edge_at: dict[tuple[str, str], int] = {}  # a flow edge's position in res.edges, to swap in a shorter path
+
+    keyword_of: dict[tuple[str, str, int, int, str, str], tuple[str | None, int | None]] = {}  # (sink, origin identity) -> the argument of the shortest route (keyword, position)
+    args_reached: dict[tuple[str, str, int, int, str, str], set[tuple[str | None, int | None]]] = {}  # ... and every argument it reached, by any route
+
+    def connect(sid: str, kind: str, trust: str, sink: Sink, origin: Origin | None = None) -> None:
+        """One edge per source and sink; its `path` is every step the data took, the shortest found.
+        An edge into a model call also says which segment of the call the data lands in."""
+        attrs: dict[str, JsonValue] = {"sink_operation": sink.operation, "kind": kind, "trust": trust}
+        if origin is not None:
+            attrs.update(path_attrs(origin, sink_hop(sink.call, sink.operation)))
+            landed = (sink.node_id, origin.file, origin.start_byte, origin.end_byte, origin.kind, origin.detail)
+            keyword, position = keyword_of.get(landed, (None, None))
+            # Every argument the value reached, not only the shortest route's: `execute(f"..{x}", x)` reaches the
+            # SQL text and a bound parameter, and only the first is dangerous.
+            attrs["arguments_reached"] = [{"keyword": k, "position": p} for k, p in sorted(args_reached.get(landed, {(keyword, position)}), key=lambda a: (str(a[0]), a[1] if a[1] is not None else -1))]
+            if sink.operation in ("llm_call", "agent_run"):
+                attrs["segment"], attrs["segment_basis"] = segment_of(origin.role, keyword)
+        key = (sid, sink.node_id)
+        if key in seen_edges:
+            i = edge_at.get(key)
+            old = res.edges[i].attrs.get("path_len") if i is not None else None
+            if i is not None and isinstance(old, int) and isinstance(attrs.get("path_len"), int) and attrs["path_len"] < old:  # type: ignore[operator]
+                res.edges[i] = res.edges[i].model_copy(update={"attrs": attrs})
             return
-        seen_edges.add((sid, sink.node_id))
+        seen_edges.add(key)
+        edge_at[key] = len(res.edges)
         res.edges.append(Edge(source=sid, target=sink.node_id, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=call_evidence(sink), confidence=0.8,
-                              resolved_by=ResolvedBy.STATIC, attrs={"sink_operation": sink.operation, "kind": kind, "trust": trust}))  # fmt: skip
+                              resolved_by=ResolvedBy.STATIC, attrs=attrs))  # fmt: skip
         res.flows += 1
         res.by_kind[kind] = res.by_kind.get(kind, 0) + 1
 
@@ -223,9 +250,13 @@ def build_flows(
     for sink in sorted(sinks, key=lambda s: s.node_id):
         origins: dict[tuple[str, int, int, str, str], Origin] = {}
         cut = False
-        for start, end in _sink_spans(cg, sink):
+        for start, end, keyword, position in _sink_spans(cg, sink):
             for o in tracer.trace(sink.call.file, sink.call.caller, start, end):
-                origins[(o.file, o.start_byte, o.end_byte, o.kind, o.detail)] = o
+                key = (o.file, o.start_byte, o.end_byte, o.kind, o.detail)
+                args_reached.setdefault((sink.node_id, *key), set()).add((keyword, position))
+                if key not in origins or len(o.via) < len(origins[key].via):
+                    origins[key] = o  # the shorter route to the same origin
+                    keyword_of[(sink.node_id, *key)] = (keyword, position)
             cut = cut or tracer.last_cuts > 0
         traced[sink.node_id] = sorted(origins.values(), key=lambda o: (o.file, o.start_byte, o.detail))
         if cut:
@@ -261,7 +292,7 @@ def build_flows(
                     if producer is not None:
                         res.edges.append(Edge(source=producer, target=sid, type=EdgeType.PASSES_UNTRUSTED_TO, evidence=evidence(o), confidence=0.85,
                                               resolved_by=ResolvedBy.STATIC, attrs={"role": "input" if o.kind == "parameter" else "output"}))  # fmt: skip
-                connect(sid, kind, trust, sink)
+                connect(sid, kind, trust, sink, o)
                 reached.add(trust)
             if reached and sink.operation in STORE_WRITES:
                 names = _store_names(tracer, cg, sink.call, sink.operation)

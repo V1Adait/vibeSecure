@@ -11,10 +11,12 @@ stops: they are the source. Calls that only reshape data (`list(x)`, `"\\n".join
 constructor) pass their inputs through. Visits are capped, so tracing stays bounded on any input.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from pydantic import JsonValue
 from tree_sitter import Node
 
+from vibesecure.l1.harness.segments import role_from_symbol, role_from_word
 from vibesecure.l1.parse import JS_FAMILY
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.l1.resolve.flow import ADDERS, FlowIndex
@@ -28,6 +30,37 @@ STOP_OPERATIONS = frozenset({
 })  # fmt: skip
 
 
+MAX_HOPS = 48  # a path longer than this is cut at its far end and says so
+# Expressions that only wrap another one: they add no step of their own to a path.
+WRAPPERS = frozenset({
+    "parenthesized_expression", "await", "await_expression", "named_expression", "keyword_argument",
+    "list_splat", "dictionary_splat", "spread_element", "as_expression", "non_null_expression",
+    "satisfies_expression", "type_assertion", "comment", "expression_statement",
+})  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Hop:
+    """One step of a path: an expression the data passed through."""
+
+    file: str
+    start_byte: int
+    end_byte: int
+    line: int
+    scope: str
+    kind: str  # the syntax type ("identifier", "call", "attribute"), or "sink call"
+    name: str = ""  # the identifier or attribute written there; never an arbitrary expression
+
+    def as_json(self) -> dict[str, JsonValue]:
+        out: dict[str, JsonValue] = {
+            "file": self.file, "line": self.line, "start_byte": self.start_byte, "end_byte": self.end_byte,
+            "kind": self.kind, "scope": self.scope,
+        }  # fmt: skip
+        if self.name:
+            out["name"] = self.name
+        return out
+
+
 @dataclass(frozen=True, slots=True)
 class Origin:
     kind: str  # "text", "operation", "tool_result", "parameter", "field"
@@ -37,6 +70,14 @@ class Origin:
     start_line: int
     scope: str  # the definition the origin sits in
     detail: str  # text excerpt, "operation|symbol", "def_id:param", or the expression
+    # How the data got from here to the expression that was traced, nearest step first. Not part of
+    # the origin's identity: two routes to the same origin are one origin, and the first one found
+    # (the order of the code below, so the same on every run) is the one kept.
+    via: tuple[Hop, ...] = field(default=(), compare=False)
+    cut: bool = field(default=False, compare=False)  # more steps existed than MAX_HOPS
+    # The role written beside this content: `{"role": "system", "content": x}` or `SystemMessage(x)`
+    # (segments.py). Not part of identity, like the route.
+    role: str = field(default="", compare=False)
 
 
 @dataclass
@@ -104,6 +145,12 @@ class ContentTracer:
             found = self._rules(file, scope, node, depth, active, budget)
         finally:
             active.discard(key)
+        if node.type not in WRAPPERS:
+            found = {self._hopped(o, file, scope, node) for o in found}
+        if node.type in ("dictionary", "object") and found:
+            role = self._message_role(file, node)
+            if role:
+                found = {o if o.role else replace(o, role=role) for o in found}
         if budget.cuts == cuts:  # complete: safe to reuse from anywhere
             self._memo[key] = frozenset(found)
         return found
@@ -169,6 +216,9 @@ class ContentTracer:
                 return {self._origin("operation", file, scope, node, f"{operation}|{ext.symbol}")}
             # prompt_build, none, ...: data passes through (message objects, joins, list(...))
             out = self._each(file, scope, arg_nodes, depth, active, budget)
+            role = role_from_symbol(ext.symbol) if operation == "prompt_build" else ""
+            if role:  # SystemMessage(...), ChatCompletionToolMessageParam(...)
+                out = {o if o.role else replace(o, role=role) for o in out}
             if fn is not None and fn.type in ("attribute", "member_expression") and (obj := fn.child_by_field_name("object")) is not None:
                 out |= self._trace(file, scope, obj, depth + 1, active, budget)
             return out
@@ -320,6 +370,27 @@ class ContentTracer:
 
     # ------------------------------------------------------------------ helpers
 
+    def _message_role(self, file: str, node: Node) -> str:
+        """The role of a message written as a dict or object: its `role` entry, when it is a literal."""
+        for p in node.named_children:
+            key, value = p.child_by_field_name("key"), p.child_by_field_name("value")
+            if p.type == "pair" and key is not None and value is not None and value.type == "string":
+                if self._text(file, key).strip("'\"`").casefold() == "role":
+                    return role_from_word(self._text(file, value))
+        return ""
+
+    def _hopped(self, o: Origin, file: str, scope: str, node: Node) -> Origin:
+        """The origin with one more step: the expression it passed through on its way up."""
+        here = (file, node.start_byte, node.end_byte)
+        last = o.via[-1] if o.via else None
+        if here == (o.file, o.start_byte, o.end_byte) or (last is not None and here == (last.file, last.start_byte, last.end_byte)):
+            return o  # the same expression again (a wrapper's inner node, or the origin itself)
+        if len(o.via) >= MAX_HOPS:
+            return o if o.cut else replace(o, cut=True)
+        name = self._text(file, node)[:60] if node.type in ("identifier", "attribute", "member_expression") else ""
+        hop = Hop(file, node.start_byte, node.end_byte, node.start_point[0] + 1, scope, node.type, name)
+        return replace(o, via=(*o.via, hop))
+
     def _origin(self, kind: str, file: str, scope: str, node: Node, detail: str) -> Origin:
         return Origin(kind, file, node.start_byte, node.end_byte, node.start_point[0] + 1, scope, detail)
 
@@ -337,6 +408,29 @@ class ContentTracer:
 
     def _text(self, file: str, node: Node) -> str:
         return self.graph.parsed[file].text(node)
+
+
+def sink_hop(call: ExternalCall, operation: str) -> Hop:
+    """The labelled call a path ends at."""
+    return Hop(call.file, call.start_byte, call.end_byte, call.start_line, call.caller, "sink call", operation)
+
+
+def path_steps(origin: Origin, end: Hop | None = None) -> list[dict[str, JsonValue]]:
+    """The whole path as stored on an edge: the origin, every step, then where it ends."""
+    start = Hop(origin.file, origin.start_byte, origin.end_byte, origin.start_line, origin.scope, origin.kind)
+    steps = [start, *origin.via]
+    if end is not None:
+        steps.append(end)
+    return [h.as_json() for h in steps]
+
+
+def path_attrs(origin: Origin, end: Hop | None = None) -> dict[str, JsonValue]:
+    """The edge attributes that carry a path (`path`, `path_len`, and `path_cut` when steps were dropped)."""
+    steps = path_steps(origin, end)
+    out: dict[str, JsonValue] = {"path": steps, "path_len": len(steps)}  # type: ignore[dict-item]
+    if origin.cut:
+        out["path_cut"] = True
+    return out
 
 
 def _walk_type(node: Node, type_: str) -> list[Node]:

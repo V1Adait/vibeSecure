@@ -21,6 +21,7 @@ from typing import Literal
 
 from tree_sitter import Node as TsNode
 
+from vibesecure.l1.answers import AnswerStore
 from vibesecure.cache.content_hash_cache import ContentHashCache
 from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.resolve.callgraph import CallEdge, CodeGraph
@@ -98,6 +99,7 @@ class AgentContext:
     model: str
     cache: ContentHashCache | None = None
     redact: RedactMap = field(default_factory=dict)
+    answers: AnswerStore | None = None  # answers from the user's coding agent to earlier pending items
 
 
 @dataclass

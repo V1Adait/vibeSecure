@@ -27,7 +27,11 @@ if TYPE_CHECKING:
     from vibesecure.l1.harness import HarnessResult, StoreAccess
     from vibesecure.l1.sql.read import SchemaResult
     from vibesecure.l1.sides import SideResult
+from vibesecure.l1.cli_inputs import CliFlag, CliInputs
+from vibesecure.l1.intent import FunctionIntent
+from vibesecure.l1.launch import LaunchPoint
 from vibesecure.l1.resolve import CallEdge, CodeGraph, ExternalCall
+from vibesecure.l1.resolve.controlflow import build_cfg, failure_summary, find_function, function_facts
 from vibesecure.l1.resolve.structure import Definition
 from vibesecure.l1.usage import UseSite
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
@@ -116,13 +120,30 @@ def _package_attrs(pkg: PackageRecord, cls: ClassifiedPackage | None) -> dict[st
     return attrs
 
 
-def _definition_node(d: Definition) -> Node:
+def _control_flow(code_graph: CodeGraph, d: Definition) -> tuple[dict[str, int] | None, dict[str, Any] | None]:
+    """(counts of branches, loops, early exits and handlers; how it behaves when it fails), or
+    (None, None) when the function's own syntax node is not found exactly or it is too large to model."""
+    pf = code_graph.parsed.get(d.file)
+    fn = find_function(pf, d.start_byte, d.end_byte) if pf is not None and d.kind == "function" else None
+    cfg = build_cfg(pf, fn) if pf is not None and fn is not None else None
+    if cfg is None:
+        return None, None
+    return function_facts(cfg), dict(failure_summary(cfg))
+
+
+def _definition_node(d: Definition, control_flow: dict[str, int] | None = None, failure: dict[str, Any] | None = None, unresolved: list[dict[str, Any]] | None = None) -> Node:
     span = SyntaxSpan(node_type="class_definition" if d.kind == "class" else "function_definition",
                       start_byte=d.start_byte, end_byte=d.end_byte)  # fmt: skip
     attrs: dict[str, Any] = {"qualname": d.qualname}
     if d.kind == "function":
         attrs["method"] = d.is_method
         attrs["params"] = [p.name for p in d.params]
+    if control_flow is not None:
+        attrs["control_flow"] = dict(control_flow)
+    if failure is not None:
+        attrs["failure_behaviour"] = failure
+    if unresolved:
+        attrs["unresolved_calls"] = unresolved  # calls in this function the resolver could not place: what a path through it cannot see
     if d.decorators:
         attrs["decorators"] = list(d.decorators)
     if d.bases:
@@ -224,10 +245,14 @@ def _link(
 
     # Functions and classes the call graph found, with their full extent.
     made: set[str] = set()
+    unresolved_by_caller: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for miss in code_graph.unresolved if code_graph is not None else ():
+        if len(unresolved_by_caller[miss.site.caller]) < 10:
+            unresolved_by_caller[miss.site.caller].append({"line": miss.site.start_line, "callee": miss.site.callee.text[:60], "reason": miss.reason[:80]})
     if code_graph is not None:
         for d in code_graph.definitions.values():
             if d.kind != "module":
-                store.upsert_node(_definition_node(d))
+                store.upsert_node(_definition_node(d, *_control_flow(code_graph, d), unresolved_by_caller.get(d.id)))
                 made.add(d.id)
                 stats.functions += d.kind == "function"
                 stats.classes += d.kind == "class"
@@ -395,6 +420,10 @@ def link_harness(store: GraphStore, harness: "HarnessResult") -> int:
         store.upsert_node(node)
     for edge in harness.edges:
         store.upsert_edge(edge)
+    for node_id, attrs in sorted(harness.attr_updates.items()):  # facts about nodes other stages made (handlers, operations, memory)
+        existing = store.get_node(node_id)
+        if existing is not None:
+            store.upsert_node(existing.model_copy(update={"attrs": {**existing.attrs, **attrs}}))
     return len(harness.nodes)
 
 
@@ -628,6 +657,74 @@ def link_components(store: GraphStore, components: list[Component]) -> int:
             store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "component": comp}}))
             updated += 1
     return updated
+
+
+def link_test_intent(store: GraphStore, intent: "dict[str, FunctionIntent]") -> int:
+    """Put what the repo's tests expect of a function on its node. Tests themselves are not nodes."""
+    marked = 0
+    for function, found in sorted(intent.items()):
+        node = store.get_node(function)
+        if node is None:
+            continue
+        store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "test_intent": found.attrs()}}))
+        marked += 1
+    return marked
+
+
+def link_launch_points(store: GraphStore, points: "list[LaunchPoint]") -> int:
+    """Mark each function that something outside the repo's own code starts, with how we know."""
+    by_function: dict[str, list[LaunchPoint]] = defaultdict(list)
+    for p in points:
+        by_function[p.function].append(p)
+    marked = 0
+    for function, group in sorted(by_function.items()):
+        node = store.get_node(module_id(function.split("::", 1)[0]) if function.endswith("::<module>") else function)
+        if node is None:
+            continue
+        entries = [{"kind": p.kind, "via": p.via, "file": p.file, "line": p.line, "confidence": p.confidence} for p in group]
+        store.upsert_node(node.model_copy(update={"attrs": {**node.attrs, "entry_points": entries}}))
+        marked += 1
+    return marked
+
+
+def link_cli_inputs(store: GraphStore, cli: "CliInputs") -> int:
+    """One RuntimeInput node per command-line flag, read where the arguments are parsed."""
+    merged: dict[str, list[CliFlag]] = defaultdict(list)
+    for flag in cli.flags:
+        merged[flag.name].append(flag)
+    edges = 0
+    for name, flags in sorted(merged.items()):
+        first = flags[0]
+        nid = f"input:cli:{name}"
+        attrs: dict[str, Any] = {
+                "kind": "cli_flag", "positional": first.positional, "required": any(f.required for f in flags),
+                "has_default": any(f.has_default for f in flags), "takes_value": any(f.takes_value for f in flags),
+                "type": first.type_text, "has_choices": any(f.has_choices for f in flags), "aliases": sorted({n for f in flags for n in f.names}),
+                "secret_like": any(f.secret_like for f in flags), "files": sorted({f.file for f in flags})[:10],
+        }  # fmt: skip
+        store.upsert_node(Node(
+            id=nid, type=NodeType.RUNTIME_INPUT, name=name, confidence=0.95, resolved_by=ResolvedBy.STATIC, attrs=attrs,
+            evidence=Evidence(file=first.file, start_line=first.line, end_line=first.line, extraction_method="argparse declaration",
+                              span=SyntaxSpan(node_type="call", start_byte=first.start_byte, end_byte=first.end_byte)),
+        ))  # fmt: skip
+        readers: dict[str, tuple[str, int, int, int]] = {}  # function -> (file, line, start, end) of its parse_args call
+        for f in flags:
+            for call in cli.parsers.get(f.file, ()):
+                readers.setdefault(call.caller, (call.file, call.start_line, call.start_byte, call.end_byte))
+            if not cli.parsers.get(f.file):
+                readers.setdefault(f.function, (f.file, f.line, f.start_byte, f.end_byte))  # no parse call seen: where it is declared
+        for function, (file, line, start, end) in sorted(readers.items()):
+            source = module_id(file) if function.endswith("::<module>") else function
+            if store.get_node(source) is None:
+                continue
+            store.upsert_edge(Edge(
+                source=source, target=nid, type=EdgeType.READS_INPUT, confidence=0.9, resolved_by=ResolvedBy.STATIC,
+                evidence=Evidence(file=file, start_line=line, end_line=line, extraction_method="argparse parse_args",
+                                  span=SyntaxSpan(node_type="call", start_byte=start, end_byte=end)),
+                attrs={"how": "argparse parse_args", "required": any(f.required for f in flags)},
+            ))  # fmt: skip
+            edges += 1
+    return edges
 
 
 def link_runtime_inputs(store: GraphStore, inputs: list[EnvInput], code_graph: CodeGraph | None) -> int:
