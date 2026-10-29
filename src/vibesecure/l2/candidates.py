@@ -34,6 +34,8 @@ class CandidateRun:
     candidates: list[Candidate] = field(default_factory=list)
     error: str = ""  # the query failed: the check did not run
     unverified: int = 0  # routes the engine could not read well enough to judge: counted, never read as clean
+    coverage: str = ""  # what the engine looked at, in words: shown next to the check so "no finding" can be weighed
+    met: set[str] = field(default_factory=set)  # repo functions on the paths the engine examined: if one is an unlabelled role candidate, the engine asks for its role (D10 option B)
     blocked: list[tuple[str, str, str]] = field(default_factory=list)  # (function, route, call): an unresolved call the engine met on a path it examined
 
 

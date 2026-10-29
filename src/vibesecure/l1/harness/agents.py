@@ -100,6 +100,7 @@ class AgentContext:
     cache: ContentHashCache | None = None
     redact: RedactMap = field(default_factory=dict)
     answers: AnswerStore | None = None  # answers from the user's coding agent to earlier pending items
+    on_demand: bool = False  # D3/D10 option A/B: nothing is asked up front; a check that is blocked or meets an unlabelled function asks
 
 
 @dataclass

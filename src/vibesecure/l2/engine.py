@@ -50,6 +50,7 @@ class CheckRun:
     unlocatable: int = 0
     unverified: int = 0  # routes the engine could not read well enough to judge
     not_run: str = ""  # why this check did not run
+    coverage: str = ""  # what the engine looked at (for a claims check: prompts read, claims found, restrictions it did not match)
 
 
 @dataclass
@@ -77,6 +78,7 @@ class L2Result:
         return text
 
 
+MAX_ROLE_ITEMS = 40
 NOT_LABELLED = "needs labelled library calls (none was labelled: no knowledge pack covers the calls, and no model key or coding-agent answers were given)"
 
 
@@ -92,6 +94,7 @@ def run_l2(
     labelled: bool,
     checks_dir: Path | None = None,
     answers: AnswerStore | None = None,
+    ask_roles: bool = False,
 ) -> L2Result:
     """`labelled`: the graph's library calls were labelled by someone: a reviewed knowledge pack, a
     model, or the user's coding agent (or there were no unlabelled calls to wait for). The checks
@@ -117,9 +120,17 @@ def run_l2(
             continue
         run.candidates = len(queried.candidates)
         run.unverified = queried.unverified
+        run.coverage = queried.coverage
         for function, route, call in queried.blocked:
-            item = PendingItem("resolve_call", f"resolve:{function}:{call}", function, f"the call {call} could not be followed on the way from {route}", file=function.split("::", 1)[0])
-            if item not in result.pending:
+            callee, _, line = call.partition(" (line ")  # the id carries the callee's text, never the line
+            item = PendingItem("resolve_call", f"resolve:{function}:{callee}", function, f"the call {call} could not be followed on the way from {route}",
+                               file=function.split("::", 1)[0], line=int(line.rstrip(")")) if line.rstrip(")").isdigit() else 0)  # fmt: skip
+            if all(p.id != item.id for p in result.pending):
+                result.pending.append(item)
+        for fn in sorted(queried.met) if ask_roles else ():  # D10 option B: a path met a function nobody has said is or is not a check
+            node = store.get_node(fn)
+            item = PendingItem("role", f"role:{fn}", fn, f"the {spec.id} check followed a path through this function and nobody has said whether it checks identity, permission or input", file=fn.split("::", 1)[0])
+            if node is not None and node.attrs.get("role_candidate") and all(p.id != item.id for p in result.pending) and len([p for p in result.pending if p.kind == "role"]) < MAX_ROLE_ITEMS:
                 result.pending.append(item)
         kept = prune(queried.candidates)
         run.duplicates, run.over_cap = kept.duplicates, kept.over_cap

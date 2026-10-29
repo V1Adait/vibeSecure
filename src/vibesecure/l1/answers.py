@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
+from vibesecure.l1.capabilities import Capability
 from vibesecure.schema.evidence import Frozen
 
 ANSWERS_FILE = "agent-answers.json"
@@ -60,6 +61,7 @@ class RoleAnswer(Frozen):
     failure: Failure = "unknown"
     neutralises: list[Neutralises] = []
     confidence: float = 0.5
+    by: Literal["agent", "model"] = "agent"  # the model, when the scan asked it itself because a check met this function (D10 option B)
 
 
 class JudgeAnswer(Frozen):
@@ -70,9 +72,37 @@ class JudgeAnswer(Frozen):
     confidence: float = 0.5
 
 
-SCHEMAS: dict[str, type[Frozen]] = {"label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer}
+class ClassifyClaim(Frozen):
+    tag: Capability
+    proposed_tag: str = ""  # snake_case name when tag is "other", otherwise empty
+    why: str = ""
+    quote: str  # copied from the code that uses the package; the claim counts only if it is found there
+
+
+class ClassifyAnswer(Frozen):
+    """What a package is used for in this repo (item kind `classify_package`). Code-backed claims only."""
+
+    summary: str = ""
+    capabilities: list[ClassifyClaim]
+    confidence: float = 0.5
+
+
+class ResolveAnswer(Frozen):
+    """Which repo function(s) a call runs (item kind `resolve_call`). Targets must be repo functions the
+    scan knows; the quote must be in the call's code or a target's first line. `by` says who answered:
+    the user's coding agent, or the model the scan asked itself once a check was blocked (D3 option A)."""
+
+    targets: list[str]
+    evidence_quote: str = ""
+    confidence: float = 0.5
+    by: Literal["agent", "model"] = "agent"
+
+
+SCHEMAS: dict[str, type[Frozen]] = {
+    "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
+}  # fmt: skip
 # Kinds that exist as pending items but cannot be answered yet: the scan has no way to use the answer.
-UNSUPPORTED = ("classify_package", "resolve_call")
+UNSUPPORTED: tuple[str, ...] = ()
 
 
 class AnswerRejected(ValueError):
@@ -119,6 +149,14 @@ class AnswerStore:
         answer = self.get(f"role:{function}", "role")
         return answer if isinstance(answer, RoleAnswer) else None
 
+    def classification(self, package_key: str) -> ClassifyAnswer | None:
+        answer = self.get(f"classify:{package_key}", "classify_package")
+        return answer if isinstance(answer, ClassifyAnswer) else None
+
+    def resolution(self, function: str, callee: str) -> ResolveAnswer | None:
+        answer = self.get(f"resolve:{function}:{callee}", "resolve_call")
+        return answer if isinstance(answer, ResolveAnswer) else None
+
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")
         return answer if isinstance(answer, JudgeAnswer) else None
@@ -158,6 +196,6 @@ def schema_text(kind: str) -> str:
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "AnswerRejected", "AnswerStore", "JudgeAnswer", "LabelAnswer", "RoleAnswer",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
     "SCHEMAS", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip

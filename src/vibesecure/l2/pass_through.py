@@ -226,6 +226,7 @@ def run_pass_through(store: GraphStore, root: Path, spec: CheckSpec) -> Candidat
         if any(w in path_text.lower() for w in public):
             continue
         reach = graph.reach(handler, depth)
+        out.met |= reach
         if graph.guard_checks(handler, kinds, depth) or not graph.has_check(reach, kinds):
             continue  # protected by a guard, or no check at all (the sql check's finding)
         pairs = [graph.judge_path(handler, p, op, kinds) for p, op in graph.work_paths(handler, risky, depth)]

@@ -22,7 +22,8 @@ the agent. It still says nothing about what it did not ask.
 from dataclasses import dataclass
 from typing import Literal
 
-from vibesecure.l1.classify import ClassifiedPackage
+from vibesecure.l1.classify import ClassifiedPackage, pick_use_sites
+from vibesecure.l1.usage import UseSite
 from vibesecure.l1.labels import STDLIB, LabelResult, _wanted, label_package
 from vibesecure.l1.resolve.callgraph import CodeGraph
 
@@ -43,7 +44,7 @@ class PendingItem:
 
 def collect_pending(
     code_graph: CodeGraph | None, labels: LabelResult, classified: list[ClassifiedPackage], unreviewed_roles: list[str],
-    has_model: bool,
+    has_model: bool, uses: dict[str, list[UseSite]] | None = None,
 ) -> list[PendingItem]:  # fmt: skip
     items: list[PendingItem] = []
     why_unlabelled = "no knowledge pack covers it, and no model or coding agent has labelled it" if not has_model else "the model could not label it"
@@ -61,7 +62,9 @@ def collect_pending(
             items.append(PendingItem("label_call", f"label:{pkg}:{ext.symbol}", f"{pkg} {ext.symbol}", why_unlabelled, ext.file, ext.start_line))
     for c in sorted(classified, key=lambda c: c.key):
         if c.state.value in ("used", "imported_for_effect") and c.status in ("unclassified", "unresolved"):
-            items.append(PendingItem("classify_package", f"classify:{c.key}", c.key, c.reason or "nothing has classified this package"))
+            sites = pick_use_sites((uses or {}).get(c.key, []))  # the first site a classifier would be shown
+            items.append(PendingItem("classify_package", f"classify:{c.key}", c.key, c.reason or "nothing has classified this package",
+                                     sites[0].file if sites else "", sites[0].start_line if sites else 0))  # fmt: skip
     for function in sorted(unreviewed_roles):
         file = function.split("::", 1)[0]
         items.append(PendingItem("role", f"role:{function}", function, "nobody has said whether this function checks identity, permission or input", file))

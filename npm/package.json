@@ -1,0 +1,9 @@
+{
+  "name": "vibesecure",
+  "version": "0.1.0",
+  "description": "npx wrapper for vibesecure: runs the Python package through uvx. Needs uv installed.",
+  "private": true,
+  "bin": { "vibesecure": "bin/vibesecure.js" },
+  "files": ["bin/vibesecure.js"],
+  "engines": { "node": ">=18" }
+}

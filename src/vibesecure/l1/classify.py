@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
+from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore, ClassifyAnswer
 from vibesecure.l1.capabilities import DEFINITIONS, Capability
 from vibesecure.l1.installed import InstalledPackage
 from vibesecure.l1.inventory import Inventory, PackageRecord, PackageState
@@ -37,7 +38,7 @@ from vibesecure.model.decisions import (
 from vibesecure.model.structured import run_structured
 from vibesecure.schema.evidence import Frozen
 
-PROMPT_VERSION = "2"  # 2: the vocabulary gained defences and concurrency (2026-10-28)
+PROMPT_VERSION = "3"  # 2: the vocabulary gained defences and concurrency (2026-10-28); 3: telemetry_export (2026-10-29)
 KIND = "classify-package"
 MAX_SITES = 8
 MAX_RECHECKS = 4
@@ -384,6 +385,7 @@ class ClassifyContext:
     workers: int = 8
     decisions: DecisionsAdapter | None = None
     decisions_model: str = DEFAULT_DECISIONS_MODEL
+    answers: AnswerStore | None = None  # the user's coding agent's answers to earlier pending items
 
 
 def _selected(pkg: PackageRecord) -> tuple[bool, str]:
@@ -399,6 +401,28 @@ def _selected(pkg: PackageRecord) -> tuple[bool, str]:
     return False, reasons.get(pkg.state, "not used")
 
 
+def _classify_from_agent(pkg: PackageRecord, uses: list[UseSite], answer: ClassifyAnswer, metadata_source: str, hints: list[str], ctx: ClassifyContext) -> ClassifiedPackage | None:
+    """The user's coding agent's classification, held to a model's rule: a capability counts only
+    when its quote is found in the code that uses the package (registry text cannot back it).
+    Nothing verified means the answer is not used and the package stays as it was."""
+    sites: dict[str, tuple[UseSite, str]] = {}
+    for use in pick_use_sites(uses):
+        sl = use_site_slice(ctx.root, use, ctx.redact)
+        if sl is not None:
+            sites[f"U{len(sites) + 1}"] = (use, sl.text)
+    claims = []
+    for claim in answer.capabilities:
+        ref = next((sid for sid, (_, text) in sites.items() if _quote_in(claim.quote, text)), "")
+        claims.append(ClaimOut(tag=claim.tag, proposed_tag=claim.proposed_tag, why=claim.why, evidence=[EvidenceOut(source="use_site", ref=ref, quote=claim.quote)]))
+    kept, _, rejected = verify(ClassificationOut(package_summary=answer.summary, capabilities=claims, confidence=answer.confidence), {}, sites, bool(sites), "agent")
+    if not kept and answer.capabilities:
+        return None
+    return ClassifiedPackage(
+        key=pkg.key, state=pkg.state, status="classified", capabilities=kept, rejected=rejected, summary=answer.summary[:300],
+        confidence=round(max(0.0, min(AGENT_CONFIDENCE_CAP, answer.confidence)), 2), model="agent", metadata_source=metadata_source, hints=hints,
+    )  # fmt: skip
+
+
 def _classify_one(
     pkg: PackageRecord,
     uses: list[UseSite],
@@ -411,6 +435,11 @@ def _classify_one(
     version = pkg.versions[0] if pkg.versions else None
     meta = lookup(pkg.ecosystem, pkg.name, version, installed, ctx.fetch, ctx.cache)
     hints = [c for c in meta.classifiers if "artificial intelligence" in c.lower()][:3]
+    answer = ctx.answers.classification(pkg.key) if ctx.answers is not None else None
+    if answer is not None:
+        agent = _classify_from_agent(pkg, uses, answer, meta.source, hints, ctx)
+        if agent is not None:
+            return agent
     if ctx.adapter is None:
         return ClassifiedPackage(
             key=pkg.key, state=pkg.state, status="unclassified", reason="no model configured",
@@ -498,17 +527,22 @@ def _classify_one(
     )  # fmt: skip
 
 
+def uses_by_package(inventory: Inventory) -> dict[str, list[UseSite]]:
+    out: dict[str, list[UseSite]] = defaultdict(list)
+    index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
+    for use in inventory.uses:
+        key = index.get((use.file, use.binding))
+        if key:
+            out[key].append(use)
+    return out
+
+
 def classify_inventory(
     inventory: Inventory,
     installed: list[InstalledPackage],
     ctx: ClassifyContext,
 ) -> list[ClassifiedPackage]:
-    uses_by_key: dict[str, list[UseSite]] = defaultdict(list)
-    index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
-    for use in inventory.uses:
-        key = index.get((use.file, use.binding))
-        if key:
-            uses_by_key[key].append(use)
+    uses_by_key = uses_by_package(inventory)
     installed_by_key = {f"{i.ecosystem}:{i.name}": i for i in installed}
 
     def work(pkg: PackageRecord) -> ClassifiedPackage:

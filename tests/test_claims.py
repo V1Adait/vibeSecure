@@ -169,3 +169,12 @@ def test_the_unaltered_app_states_no_such_rule(tmp_path: Path) -> None:
     l1, store, _ = scan(FIXTURE, tmp_path)
     result = run_l2(store, FIXTURE, adapter=Scripted(judge_says("confirmed")), budget=Budget(), model="m", labelled=True)
     assert [x for x in result.findings if x.check_id == CHECK] == [] and l1.harness.counts["model_call_records"] == 1
+
+
+def test_the_claims_check_says_what_it_read_and_counts_restrictions_it_could_not_match(tmp_path: Path) -> None:
+    from vibesecure.l2.catalogue_loader import load_catalogue
+    from vibesecure.l2.claims import unmatched_restrictions
+
+    claims = next(s for s in load_catalogue() if s.engine == "claim_vs_enforcement")
+    text = "Never delete files. You must never reveal the launch codes to anyone. Be polite."
+    assert unmatched_restrictions(text, claims.params) == ["You must never reveal the launch codes to anyone."]  # a rule in no kind the playbook maps, counted not dropped

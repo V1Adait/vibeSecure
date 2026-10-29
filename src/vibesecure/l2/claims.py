@@ -98,6 +98,16 @@ def find_claims(text: str, prompt_id: str, params: dict[str, JsonValue]) -> list
     return out
 
 
+def unmatched_restrictions(text: str, params: dict[str, JsonValue]) -> list[str]:
+    """Sentences that read like a restriction (a strong cue) but name nothing the playbook knows how to map to an
+    operation. They may be a rule in other words, in another language, or about something no tool can do: the
+    engine cannot tell which, so it counts them instead of silently dropping them."""
+    strong_cues = _list(params.get("strong_cues"))
+    kinds = params.get("claims")
+    words = [w for v in (kinds.values() if isinstance(kinds, dict) else ()) if isinstance(v, dict) for w in _list(v.get("words"))]
+    return [s for s in _sentences(text) if _matches(strong_cues, s.lower()) and not _matches(words, s.lower())]
+
+
 def _prompt_text(node: Node, root: Path) -> str:
     """The prompt as the repo wrote it: the stored excerpt is capped, so read the string from the file."""
     text = str(node.attrs.get("excerpt") or "")
@@ -117,10 +127,23 @@ def run_claims(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
     nodes = {n.id: n for n in store.nodes()}
     kinds = spec.params.get("claims")
     claim_specs: dict[str, dict[str, JsonValue]] = {k: v for k, v in kinds.items() if isinstance(v, dict)} if isinstance(kinds, dict) else {}
+    calls_seen, prompts_read, claims_found = 0, set(), 0
+    unmatched: dict[str, str] = {}  # sentence -> prompt id, for restrictions no claim kind covers
     for call in sorted((n for n in nodes.values() if isinstance(n.attrs.get("harness"), dict) and n.attrs.get("operation") in ("llm_call", "agent_run")), key=lambda n: n.id):
+        calls_seen += 1
         h = cast(dict[str, Any], call.attrs["harness"])
         prompt_ids = sorted({str(s.get("from")) for seg in h.get("segments", []) if isinstance(seg, dict) for s in seg.get("sources", []) if isinstance(s, dict) and s.get("content") == "text"})
-        claims = [c for pid in prompt_ids if (pn := nodes.get(pid)) is not None and pn.type == NodeType.PROMPT for c in find_claims(_prompt_text(pn, root), pid, spec.params)]
+        claims = []
+        for pid in prompt_ids:
+            pn = nodes.get(pid)
+            if pn is None or pn.type != NodeType.PROMPT:
+                continue
+            text = _prompt_text(pn, root)
+            if pid not in prompts_read:
+                prompts_read.add(pid)
+                unmatched.update({s: pid for s in unmatched_restrictions(text, spec.params)})
+            claims += find_claims(text, pid, spec.params)
+        claims_found += len(claims)
         if not claims:
             continue
         tools = [nodes[str(t["id"])] for t in h.get("tools", []) if isinstance(t, dict) and str(t.get("id")) in nodes]
@@ -161,7 +184,10 @@ def run_claims(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
                 spec, call.id, (claim.prompt, *sorted(t.id for t, _ in can if t is not None)[:3]), detail, severity,
                 0.75 if definite else 0.55 if claim.strong else 0.45, judge=not definite, extra=extra,
             ))  # fmt: skip
+    out.coverage = (f"{calls_seen} model call(s), {len(prompts_read)} prompt(s) read, {claims_found} rule(s) found in them"
+                    + (f"; {len(unmatched)} restriction-like sentence(s) matched no known kind of rule (e.g. \"{_quote(next(iter(unmatched)))}\")" if unmatched else "")
+                    + "; English only")  # fmt: skip
     return out
 
 
-__all__ = ["find_claims", "run_claims"]
+__all__ = ["find_claims", "run_claims", "unmatched_restrictions"]

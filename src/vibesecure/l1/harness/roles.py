@@ -25,11 +25,12 @@ special case, and an attribute `role` on the function itself, which also covers 
 framework calls where the repo's own code never does.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
-from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP
+from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore
+from vibesecure.l1.pending import PendingItem
 from vibesecure.l1.harness.agents import AgentContext
 from vibesecure.l1.inventory import is_test_path
 from vibesecure.l1.labels import Failure, Neutralises
@@ -179,8 +180,31 @@ def _apply_agent_roles(res: RoleResult, cg: CodeGraph, ctx: AgentContext, pendin
         res.labels[func.id] = RoleLabel(
             function=func.id, role=answer.role, operation=OPERATION_OF[answer.role], failure=_own_failure(cg, func) or answer.failure,
             neutralises=tuple(answer.neutralises) if answer.role == "sanitiser" else (),
-            confidence=max(0.0, min(AGENT_CONFIDENCE_CAP, answer.confidence)), quote=" ".join(quote.split())[:160], model="agent",
+            confidence=max(0.0, min(AGENT_CONFIDENCE_CAP, answer.confidence)), quote=" ".join(quote.split())[:160], model="agent" if answer.by == "agent" else ctx.model,
         )  # fmt: skip
+
+
+def ask_for_roles(cg: CodeGraph, ctx: AgentContext, items: list[PendingItem], answers: AnswerStore) -> int:
+    """D10 option B: ask the model about the functions a check met and nobody has labelled, nothing
+    else. Verified labels, and "not a check" findings, are stored as answers tagged as the model's, so
+    a second pass uses them and a repeat scan replays them. Returns how many answers were stored."""
+    if ctx.adapter is None:
+        return 0
+    wanted = [cg.definitions[i.subject] for i in items if i.kind == "role" and i.subject in cg.definitions and answers.role(i.subject) is None]
+    if not wanted:
+        return 0
+    asked = label_roles(cg, replace(ctx, answers=None, on_demand=False), wanted)
+    stored = 0
+    for d in wanted:
+        label = asked.labels.get(d.id)
+        if label is None and d.id in asked.unreviewed:
+            continue  # no answer, or one the checks rejected: stays unreviewed
+        raw: dict[str, object] = {"role": "none", "by": "model"} if label is None else {
+            "role": label.role, "evidence_quote": label.quote, "failure": label.failure, "neutralises": list(label.neutralises), "confidence": label.confidence, "by": "model",
+        }  # fmt: skip
+        answers.submit(f"role:{d.id}", "role", raw)
+        stored += 1
+    return stored
 
 
 def label_roles(cg: CodeGraph, ctx: AgentContext, ordered: list[Definition]) -> RoleResult:
@@ -191,7 +215,7 @@ def label_roles(cg: CodeGraph, ctx: AgentContext, ordered: list[Definition]) -> 
     if ctx.answers is not None and len(ctx.answers):
         _apply_agent_roles(res, cg, ctx, pending, labelled)
         pending = [d for d in pending if d.id not in labelled]
-    if ctx.adapter is None or not pending:
+    if ctx.adapter is None or ctx.on_demand or not pending:
         res.unreviewed = [d.id for d in pending]
         return res
     for start in range(0, len(pending), FUNCTIONS_PER_CALL):
