@@ -18,6 +18,9 @@ from vibesecure.l0.types import RAN
 from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
+from vibesecure.l1.pending import count_by_kind
+from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore
+from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
 from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.graph.atoms import build_atom_graph
@@ -30,6 +33,7 @@ from vibesecure.l1.registry import Fetch, http_fetch
 from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
 from vibesecure.l1.sql.pgbinary import ensure_pglast
+from vibesecure.l1.harness.mcp_scanner import NOTHING_TO_CHECK, ensure_mcp_scanner
 from vibesecure.model.budget import Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
@@ -113,6 +117,29 @@ def print_l1(l1: L1Result) -> None:
               f"{sum(e.has_default for e in envs)} have a default")  # fmt: skip
         if late_secret:
             print(f"    secret-like and silently empty when missing: {', '.join(late_secret[:8])}" + (" ..." if len(late_secret) > 8 else ""))
+    if l1.launch_points:
+        kinds = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in sorted(Counter(p.kind for p in l1.launch_points).items()))
+        print(f"  other entry points (not routes): {len({p.function for p in l1.launch_points})} function(s): {kinds}")
+    if l1.pending:
+        kinds = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in count_by_kind(l1.pending).items())
+        by_source = ", ".join(f"{n} from {s}" for s, n in l1.labels.by_source().items()) or "none"
+        print(f"  unreviewed: {len(l1.pending)} item(s) wait for a model key or your coding agent ({kinds}); library calls labelled: {by_source}")
+    if l1.harness.roles.candidates:
+        print(f"  role labels (repo functions that are checks): {l1.harness.roles.summary()}"
+              + ("  (set OPENROUTER_API_KEY to review them)" if l1.models.adapter is None and l1.harness.roles.unreviewed else ""))  # fmt: skip
+    if l1.test_intent:
+        cases = len({t for i in l1.test_intent.values() for t in i.tests})
+        raising = sum(any(k == "raises" for k, _ in i.expects) for i in l1.test_intent.values())
+        print(f"  tests as intent: {cases} test(s) exercise {len(l1.test_intent)} function(s); {raising} are expected to raise in some case")
+    flags = l1.cli_inputs.flags
+    if flags:
+        loud = [f.name for f in flags if f.secret_like]
+        print(f"  command-line flags: {len(flags)} declared, {sum(f.required for f in flags)} required"
+              + (f"; secret-like (visible in the process list): {', '.join(loud[:6])}" if loud else ""))  # fmt: skip
+    mcp = l1.mcp_scan
+    print(f"  tool descriptions and prompts (mcp-scanner, static): " + (f"{mcp.tools_scanned} tool(s) and {mcp.prompts_scanned} prompt(s) checked, {len(mcp.findings)} flagged" if mcp.ran else f"not run ({mcp.not_run_reason})"))
+    for f in mcp.findings[:5]:
+        print(f"    [{f.severity.value}] {f.message[:140]}")
     print(f"  package registry: {l1.registry.summary()}")
     for f in l1.registry.findings[:10]:
         print(f"    [{f.severity.value}] {f.title} ({f.evidence.file}:{f.evidence.start_line})")
@@ -238,6 +265,8 @@ def print_l2(l2: L2Result) -> None:
         print(f"  ... and {len(l2.findings) - 25} more")
     for r in l2.not_run:
         print(f"  not run: {r.check_id}: {r.not_run}")
+    if l2.pending:
+        print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (a model key or your coding agent can judge them)")
     for finding, quote in l2.suppressed[:5]:
         print(f"  suppressed: {finding.message[:100]} (the code shown prevents it: {quote[:80]})")
 
@@ -253,6 +282,7 @@ def scan(
     metadata_fetch: Fetch | None = http_fetch,
     typescript_server: bool = False,
     sql_parser: bool = False,
+    mcp_descriptions: bool = False,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -266,6 +296,7 @@ def scan(
     cache_dir = cache_dir or default_cache_dir()
     store = SqliteGraphStore(out_dir / "graph.db")
     cache = ContentHashCache(out_dir / "cache")
+    answers = AnswerStore.in_dir(out_dir)  # what the user's coding agent answered on an earlier pass
     try:
         print(f"Scanning {len(list_files(target))} files: running the L0 scanners first...", file=sys.stderr, flush=True)
         started = perf_counter()
@@ -277,16 +308,18 @@ def scan(
             budget=Budget(),
             ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
             pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
-            progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True),
+            mcp_scanner=(lambda: ensure_mcp_scanner(cache_dir)) if mcp_descriptions else None,
+            progress=lambda phase, secs: print(f"  [{phase}: {secs:.0f}s]", file=sys.stderr, flush=True), answers=answers,
         )  # fmt: skip
         started = perf_counter()
         l2 = run_l2(
             store, target, adapter=l1.models.adapter, budget=l1.budget, model=l1.models.model, cache=cache, redact=redactions(result),
-            model_ran=l1.models.adapter is not None and bool(l1.labels.labels),
+            labelled=bool(l1.labels.labels) or not any(p.kind == "label_call" for p in l1.pending), answers=answers,
         )  # fmt: skip
         l2_seconds = perf_counter() - started
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
         view: SecurityView = build_security_view(store)
+        write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(result))
     finally:
         store.close()
         cache.close()
@@ -295,7 +328,11 @@ def scan(
     print_l2(l2)
     print(f"  L0 scanners took {l0_seconds:.0f}s")
     reg = l1.registry
-    verdict = combined_verdict(result, l2, reg.findings, [] if reg.ran else [f"package registry check ({reg.not_run_reason})"])
+    pending = [*l1.pending, *l2.pending]
+    mcp = l1.mcp_scan
+    l1_not_run = ([] if reg.ran else [f"package registry check ({reg.not_run_reason})"]) + (
+        [f"mcp-scanner ({mcp.not_run_reason})"] if not mcp.ran and mcp.not_run_reason != NOTHING_TO_CHECK else [])
+    verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending))
     written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
@@ -340,6 +377,21 @@ def show_graph(out_dir: Path, node: str | None = None, paths: bool = False, kind
     return EXIT_CLEAN
 
 
+def review(args: argparse.Namespace) -> int:
+    try:
+        if args.review_command == "next":
+            print(json.dumps(next_items(args.out, args.kind, args.limit), indent=1))
+        elif args.review_command == "verdict":
+            print(json.dumps(review_verdict(args.out), indent=1))
+        else:
+            text = Path(args.answer[1:]).read_text(encoding="utf-8") if args.answer.startswith("@") else args.answer
+            print(record_answer(args.out, args.id, json.loads(text)))
+    except (OSError, ValueError, AnswerRejected) as exc:  # a missing queue, bad JSON, an unknown id or an answer of the wrong shape
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vibesecure")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -348,6 +400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     scan_parser.add_argument("--no-model", action="store_true", help="never call a model (deterministic mapping only)")
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
+    scan_parser.add_argument("--no-mcp-scanner", action="store_true", help="do not install or run Cisco mcp-scanner on tool descriptions (static mode, offline)")
     scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
     graph_parser = sub.add_parser("graph", help="show the security view of a finished scan (routes, inputs, agents, risky calls, findings)")
     graph_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans", help="the scan's output directory")
@@ -357,12 +410,32 @@ def main(argv: Sequence[str] | None = None) -> int:
     graph_parser.add_argument("--json", action="store_true", help="print the view as JSON")
     graph_parser.add_argument("--html", action="store_true", help="write graph.html (the interactive graph) into the scan directory")
     graph_parser.add_argument("--open", action="store_true", dest="open_page", help="write graph.html and open it in the browser")
+    review_parser = sub.add_parser("review", help="hand the scan's open questions to your coding agent, and take its answers back")
+    review_sub = review_parser.add_subparsers(dest="review_command", required=True)
+    next_parser = review_sub.add_parser("next", help="show the next unanswered items, with the code and the answer schema (JSON)")
+    next_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    next_parser.add_argument("--kind", choices=list(SCHEMAS))
+    next_parser.add_argument("--limit", type=int, default=5)
+    answer_parser = review_sub.add_parser("answer", help="record an answer for one item; it takes effect on the next scan")
+    answer_parser.add_argument("id", help="the item id, from `review next`")
+    answer_parser.add_argument("answer", help="the answer as a JSON object, or @file to read it from a file")
+    answer_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
+    verdict_parser = review_sub.add_parser("verdict", help="where the review stands (JSON)")
+    verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    mcp_parser = sub.add_parser("mcp", help="serve the review queue to your coding agent over stdio (no network)")
+    mcp_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans", help="the scan's output directory")
     args = parser.parse_args(argv)
+    if args.command == "mcp":
+        from vibesecure.cli.mcp_server import serve  # imported here: the server's dependencies load only when it is used
+
+        return serve(args.out)
+    if args.command == "review":
+        return review(args)
     if args.command == "graph":
         return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json, html=args.html, open_page=args.open_page)
     return scan(
         args.path, args.out, use_model=not args.no_model,
-        typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser,
+        typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser, mcp_descriptions=not args.no_mcp_scanner,
     )  # fmt: skip
 
 

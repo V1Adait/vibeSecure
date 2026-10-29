@@ -41,7 +41,7 @@ def scan_to(out: Path, repo: Path = ROUTES) -> tuple[L0Result, L1Result, L2Resul
     store, adapter = SqliteGraphStore(out / GRAPH_FILE), Scripted(scripted(RULES, PACKAGES))
     l0 = l0_for(files)
     l1 = run_l1(repo, files, store, None, l0=l0, models=ModelSetup(adapter, None, "test/model", "none", "t"), budget=Budget(), fetch=None, work_dir=out / "w")
-    l2 = run_l2(store, repo, adapter=adapter, budget=l1.budget, model="test/model", model_ran=bool(l1.labels.labels))
+    l2 = run_l2(store, repo, adapter=adapter, budget=l1.budget, model="test/model", labelled=bool(l1.labels.labels))
     store.close()
     return l0, l1, l2
 
@@ -58,12 +58,12 @@ def scanned(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, L0Result, L
 def test_findings_decide_the_verdict(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
     _, l0, _, l2 = scanned
     v = combined_verdict(l0, l2)
-    assert v.status == ISSUES_FOUND and v.counts == {"high": 2} and v.did_not_run == []
-    assert v.text == "ISSUES FOUND: 2 high (2 from checks over the repo map, 0 from code scanners)"
+    assert v.status == ISSUES_FOUND and v.counts == {"high": 2, "medium": 1} and v.did_not_run == []
+    assert v.text == "ISSUES FOUND: 2 high, 1 medium (3 from checks over the repo map, 0 from code scanners)"
 
 
 def test_a_scan_where_something_did_not_run_is_incomplete_not_clean() -> None:
-    nothing = L2Result(runs=[CheckRun("route-without-auth", "t", not_run="needs the model-labelled calls (no API key)")])
+    nothing = L2Result(runs=[CheckRun("route-without-auth", "t", not_run="needs labelled library calls (none was labelled)")])
     v = combined_verdict(l0_for(["a.ts"]), nothing)
     assert v.status == INCOMPLETE and "route-without-auth did not run" in v.text and "no issues found in what ran" in v.text
     broken = l0_for(["a.ts"], runs=[ToolRun(tool="gitleaks", status=ToolStatus.FAILED, detail="boom")])
@@ -92,10 +92,10 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     assert [p.name for p in paths] == [REPORT_FILE, SARIF_FILE, HTML_FILE, VIEW_FILE, STATS_FILE, GRAPH_FILE]
     report = json.loads((out / REPORT_FILE).read_text(encoding="utf-8"))
     assert report["format"] == "vibesecure.report/1" and report["verdict"]["status"] == "issues_found" and report["tool"]["name"] == "vibesecure"
-    assert [f["check_id"] for f in report["findings"]] == ["route-without-auth", "route-without-auth"]
+    assert [f["check_id"] for f in report["findings"]] == ["route-without-auth", "route-without-auth", "secret-env-fails-open"]
     first = report["findings"][0]
     assert first["layer"] == "l2" and first["fix_type"] == "generated" and first["needs_verification"] is True and first["evidence"]["span"]["start_byte"] is not None
-    assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True}
+    assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True, "auth-after-risky-work": True, "untrusted-content-steers-privileged-model": True, "untrusted-input-to-dangerous-call": True, "prompt-only-constraint": True, "lethal-trifecta": True, "unbounded-agent-loop": True, "memory-shared-across-users": True, "secret-env-fails-open": True, "unlocked-shared-state": True, "check-fails-open": True, "tool-acts-with-app-privilege": True}
     assert report["model_use"]["calls"] > 0 and report["model_use"]["cost_usd"] >= 0 and "label-symbols" in report["model_use"]["by_step"]
     assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE}
 
@@ -144,7 +144,7 @@ def test_graph_command_prints_the_sections_and_the_finding_paths(scanned: tuple[
     out, *_ = scanned
     assert show_graph(out) == EXIT_CLEAN
     text = capsys.readouterr().out
-    for heading in ("ENTRY POINTS (4)", "GUARDS", "RISKY OPERATIONS", "FINDING PATHS (2)"):
+    for heading in ("ENTRY POINTS (4)", "GUARDS", "RISKY OPERATIONS", "FINDING PATHS (3)"):
         assert heading in text
     assert "DELETE /api/notes/:id" in text and "[high] 1 finding(s): route-without-auth" in text
     assert "guarded_by -> guard: logRequest" in text and "reaches -> db_write" in text
@@ -156,7 +156,7 @@ def test_graph_command_node_paths_kind_and_json_options(scanned: tuple[Path, L0R
     node_text = capsys.readouterr().out
     assert "kind: entry" in node_text and "findings:" in node_text and "goes to:" in node_text and "route-without-auth" in node_text
     show_graph(out, paths=True)
-    assert capsys.readouterr().out.startswith("FINDING PATHS (2)")
+    assert capsys.readouterr().out.startswith("FINDING PATHS (3)")
     show_graph(out, kind="guard")
     only_guards = capsys.readouterr().out
     assert "GUARDS" in only_guards and "ENTRY POINTS" not in only_guards
@@ -187,7 +187,7 @@ def test_the_graph_command_is_reachable_from_the_cli(scanned: tuple[Path, L0Resu
 def test_formatting_helpers_work_on_a_view_directly(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
     out, *_ = scanned
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
-    assert format_view(view).startswith("Security view:") and format_paths(view).startswith("FINDING PATHS (2)") and "GET /health" in format_view(view)
+    assert format_view(view).startswith("Security view:") and format_paths(view).startswith("FINDING PATHS (3)") and "GET /health" in format_view(view)
     assert "No node" in format_node(view, "zzz")
 
 
@@ -200,9 +200,9 @@ def test_sarif_has_one_result_per_finding_with_the_stable_id_and_location(scanne
     raw = json.loads((out / SARIF_FILE).read_text(encoding="utf-8"))
     assert raw["version"] == "2.1.0" and raw["$schema"].endswith("sarif-2.1.0.json")
     run = load(out / SARIF_FILE).runs[0]  # reads back through the SARIF models
-    assert run.tool.driver.name == "vibesecure" and [r.id for r in run.tool.driver.rules or []] == ["route-without-auth"]
+    assert run.tool.driver.name == "vibesecure" and [r.id for r in run.tool.driver.rules or []] == ["route-without-auth", "secret-env-fails-open"]
     results = run.results or []
-    assert len(results) == 2 and {r.rule_id for r in results} == {"route-without-auth"}
+    assert len(results) == 3 and {r.rule_id for r in results} == {"route-without-auth", "secret-env-fails-open"}
     first, ids = results[0], {f.id for f in l2.findings}
     assert {r.partial_fingerprints["vibesecure/stableId/v1"] for r in results if r.partial_fingerprints} == ids
     assert first.level == Level.ERROR and first.properties and first.properties["fixType"] == "generated" and first.properties["needsVerification"] is True

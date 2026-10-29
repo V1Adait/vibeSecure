@@ -76,19 +76,21 @@ def guarded_route(tmp: Path, guard_code: str, guard_name: str) -> G:
     return g
 
 
-def l2(g: G, tmp: Path, decide: Any = None, model_ran: bool = True, checks_dir: Path | None = None, budget: Budget | None = None) -> tuple[L2Result, Scripted | None]:
+def l2(g: G, tmp: Path, decide: Any = None, labelled: bool = True, checks_dir: Path | None = None, budget: Budget | None = None) -> tuple[L2Result, Scripted | None]:
     adapter = Scripted(decide) if decide is not None else None
-    result = run_l2(g.store, tmp, adapter=adapter, budget=budget or Budget(), model="test/model", model_ran=model_ran, checks_dir=checks_dir)
+    result = run_l2(g.store, tmp, adapter=adapter, budget=budget or Budget(), model="test/model", labelled=labelled, checks_dir=checks_dir)
     return result, adapter
 
 
 # ------------------------------------------------------------------------------------- the catalogue
 
 
-def test_the_three_checks_are_in_the_catalogue_with_a_fix_type_and_a_lane() -> None:
+def test_the_checks_are_in_the_catalogue_with_a_fix_type_a_lane_and_something_to_run() -> None:
     specs = {s.id: s for s in load_catalogue()}
-    assert set(specs) == {"route-without-auth", "table-without-rls", "untrusted-input-to-memory-or-tool"}
-    assert all(s.fix_type in FixType and s.query.strip() and s.owasp for s in specs.values())
+    assert set(specs) == {"route-without-auth", "table-without-rls", "untrusted-input-to-memory-or-tool", "auth-after-risky-work", "untrusted-content-steers-privileged-model", "untrusted-input-to-dangerous-call", "prompt-only-constraint", "lethal-trifecta",
+        "unbounded-agent-loop", "memory-shared-across-users", "secret-env-fails-open", "unlocked-shared-state", "check-fails-open", "tool-acts-with-app-privilege"}
+    assert all(s.fix_type in FixType and (s.query.strip() or s.params) and s.owasp and s.references for s in specs.values() if s.engine != 'sql' or s.id.startswith(('auth-', 'untrusted-content', 'untrusted-input-to-dangerous', 'prompt-only', 'lethal', 'unbounded', 'memory-shared', 'secret-env', 'unlocked', 'check-fails', 'tool-acts')))
+    assert all(s.fix_type in FixType and s.query.strip() and s.owasp for s in specs.values() if s.engine == 'sql')
     assert {s.lane for s in specs.values()} == {"app", "ai"}
 
 
@@ -149,9 +151,9 @@ def test_a_row_whose_subject_is_not_in_the_graph_is_counted_not_guessed(tmp_path
 def test_without_model_labels_no_check_runs_and_none_reports_clean(tmp_path: Path) -> None:
     g = G()
     route(g, "x", "/api/x")
-    result, _ = l2(g, tmp_path, model_ran=False)
-    assert result.findings == [] and len(result.not_run) == 3 and all("no API key" in r.not_run for r in result.runs)
-    assert result.summary().startswith("0 of 3 checks ran")
+    result, _ = l2(g, tmp_path, labelled=False)
+    assert result.findings == [] and len(result.not_run) == 14 and all("none was labelled" in r.not_run for r in result.runs)
+    assert result.summary().startswith("0 of 14 checks ran")
 
 
 # ------------------------------------------------------------------------------------- the findings
@@ -210,7 +212,7 @@ def test_the_judge_reads_only_flagged_rows_in_one_fenced_call_with_a_fixed_prefi
 def test_a_mitigation_quoted_from_real_code_suppresses_the_finding_and_is_listed(tmp_path: Path) -> None:
     g = guarded_route(tmp_path, GUARD_CODE, "requireSession")
     result, _ = l2(g, tmp_path, judge_says("mitigated", "if (!user) return res.status(401).end();"))
-    assert result.findings == [] and result.runs[0].suppressed == 1
+    assert result.findings == [] and next(r for r in result.runs if r.check_id == "route-without-auth").suppressed == 1
     (finding, quote) = result.suppressed[0]
     assert quote == "if (!user) return res.status(401).end();" and finding.check_id == "route-without-auth"
     assert g.store.findings_for_node("src/server.ts::endpoint:POST /api/notes") == []  # not stored as a finding
@@ -299,7 +301,7 @@ def scan_and_check(root: Path, tmp: Path, decide: Any) -> tuple[L1Result, L2Resu
     store, adapter = SqliteGraphStore(), Scripted(decide)
     l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(adapter, None, "test/model", "none", "t"), budget=Budget(), fetch=None, work_dir=tmp / "w",
                 pglast=lambda: Path("."))  # fmt: skip
-    result = run_l2(store, root, adapter=adapter, budget=Budget(), model="test/model", model_ran=bool(l1.labels.labels))
+    result = run_l2(store, root, adapter=adapter, budget=Budget(), model="test/model", labelled=bool(l1.labels.labels))
     return l1, result, store
 
 
@@ -354,5 +356,5 @@ def test_finding_ids_do_not_change_when_unrelated_lines_are_added_above_them(tmp
     server.write_text("// a header comment\n\n\n" + server.read_text(encoding="utf-8"), encoding="utf-8")
     _, before, _ = scan_and_check(FIXTURES / "l2-routes", tmp_path / "a", decide)
     _, after, _ = scan_and_check(copy, tmp_path / "b", decide)
-    assert {f.id for f in before.findings} == {f.id for f in after.findings} and len(before.findings) == 2
+    assert {f.id for f in before.findings} == {f.id for f in after.findings} and len(before.findings) == 3
     assert {f.evidence.start_line for f in before.findings} != {f.evidence.start_line for f in after.findings}  # the lines did move

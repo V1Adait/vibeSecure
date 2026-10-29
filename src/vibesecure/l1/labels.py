@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Literal, get_args
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
+from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore
 from vibesecure.l1.capabilities import Capability
 from vibesecure.l1.classify import ClassifiedPackage
 from vibesecure.l1.knowledge import CONFIDENCE, UnsafeArg, load_knowledge
@@ -150,7 +151,7 @@ class SymbolLabel(Frozen):
     failure: Failure = "unknown"
     neutralises: list[Neutralises] = []
     unsafe_args: list[UnsafeArg] = []  # arguments that make the call unsafe (knowledge packs)
-    source: Literal["model", "knowledge"] = "model"
+    source: Literal["model", "knowledge", "agent"] = "model"
     knowledge_status: str = ""  # drafted or reviewed, for a label from a knowledge pack
 
 
@@ -159,6 +160,7 @@ class LabelResult:
     labels: dict[tuple[str, str, bool], SymbolLabel] = field(default_factory=dict)
     asked: int = 0  # symbols sent to the model (cache misses)
     from_knowledge: int = 0  # symbols labelled from a knowledge pack, with no model
+    from_agent: int = 0  # symbols labelled by the user's coding agent
     cached: int = 0
     unresolved: list[str] = field(default_factory=list)  # "package: symbol (why)"
     skipped_packages: list[str] = field(default_factory=list)  # classified with nothing worth labelling
@@ -166,6 +168,13 @@ class LabelResult:
 
     def get(self, ext: ExternalCall) -> SymbolLabel | None:
         return self.labels.get((label_package(ext), ext.symbol, ext.derived))
+
+    def by_source(self) -> dict[str, int]:
+        """How many labels each kind of source gave: knowledge pack, model, or the user's coding agent."""
+        counts: dict[str, int] = {}
+        for label in self.labels.values():
+            counts[label.source] = counts.get(label.source, 0) + 1
+        return dict(sorted(counts.items()))
 
 
 def label_package(ext: ExternalCall) -> str:
@@ -186,6 +195,7 @@ class LabelContext:
     decisions: DecisionsAdapter | None = None
     decisions_model: str = ""
     workers: int = 8
+    answers: AnswerStore | None = None  # the user's coding agent's answers to earlier pending items
 
 
 def _cache_key(package: str, version: str, symbol: str, derived: bool) -> str:
@@ -260,6 +270,28 @@ def _second_opinion(ctx: LabelContext, label: SymbolLabel, site: str) -> SymbolL
     return label.model_copy(update=update)
 
 
+def _apply_agent_labels(result: "LabelResult", grouped: dict[str, dict[tuple[str, bool], list[ExternalCall]]], ctx: LabelContext) -> None:
+    """Labels the user's coding agent gave. Checked like a model's: data arguments must be positions
+    or names seen at a call site, confidence is capped, and the label says where it came from."""
+    assert ctx.answers is not None
+    for pkg in sorted(grouped):
+        for (symbol, derived), calls in sorted(grouped[pkg].items()):
+            if (pkg, symbol, derived) in result.labels:
+                continue  # a reviewed knowledge pack outranks an agent
+            answer = ctx.answers.label(pkg, symbol)
+            if answer is None:
+                continue
+            _, site_text = _content(pkg, "", [("S1", symbol, derived, calls)], ctx)
+            args, notes = _verified(SymbolLabelOut(id="S1", operation=answer.operation, returns_external_data=answer.returns_external_data,
+                                                   data_arguments=answer.data_arguments, confidence=answer.confidence), site_text.get("S1", ""))  # fmt: skip
+            result.labels[(pkg, symbol, derived)] = SymbolLabel(
+                package=pkg, symbol=symbol, derived=derived, operation=answer.operation, returns_external_data=answer.returns_external_data,
+                data_arguments=args, confidence=max(0.0, min(AGENT_CONFIDENCE_CAP, answer.confidence)), notes=notes, failure=answer.failure,
+                neutralises=answer.neutralises if answer.operation in ("sanitise", "validate") else [], source="agent",
+            )  # fmt: skip
+            result.from_agent += 1
+
+
 def label_symbols(
     code_graph: CodeGraph | None,
     inventory: Inventory,
@@ -287,6 +319,8 @@ def label_symbols(
                     unsafe_args=list(entry.unsafe_args), source="knowledge", knowledge_status=entry.status, notes=[entry.why],
                 )  # fmt: skip
                 result.from_knowledge += 1
+    if ctx.answers is not None and len(ctx.answers):
+        _apply_agent_labels(result, grouped, ctx)
     adapter = ctx.adapter
     if adapter is None:
         result.note = "the rest of the library calls are not labelled: no model"
@@ -369,6 +403,7 @@ def summary(result: LabelResult) -> str:
     return (
         f"{len(result.labels)} library functions labelled ({result.asked} asked, {result.cached} from cache"
         + (f", {result.from_knowledge} from knowledge packs" if result.from_knowledge else "")
+        + (f", {result.from_agent} by your coding agent" if result.from_agent else "")
         + (f", {len(result.unresolved)} unresolved" if result.unresolved else "")
         + f"): {shown or 'nothing security-relevant'}"
         + (f"; {result.note}" if result.note else "")

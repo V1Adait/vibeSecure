@@ -38,6 +38,9 @@ _SITE_LINE = re.compile(r"^U1 \|[^\n]*\n(?:[ \t]*\d+ \|[ \t]*\n)*[ \t]*\d+ \|[ \
 
 
 def labeller(request: ModelRequest) -> dict[str, Any]:
+    if request.kind == "label-roles":  # D10: by default no repo function is a check
+        markers = re.findall(r"^(F\d+) \|", request.code_slice, re.M)
+        return {"functions": [{"id": m, "role": "none", "evidence_quote": "", "failure": "unknown", "neutralises": [], "confidence": 0.9} for m in markers]}
     if request.kind != "label-symbols":
         # classification: back an llm_client claim with a quote of the first use site's first line
         line = _SITE_LINE.search(request.code_slice)

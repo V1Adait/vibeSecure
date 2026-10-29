@@ -8,8 +8,9 @@ from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
 from vibesecure.graph.store import GraphStore
-from vibesecure.l0.coverage import classify
+from vibesecure.l0.coverage import classify, package_bin_files
 from vibesecure.l0.scan import L0Result
+from vibesecure.l1.answers import AnswerStore
 from vibesecure.l1.capabilities import AI_CAPABILITIES
 from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_inventory, mapping_coverage
 from vibesecure.l1.config import ConfigIngest, ingest
@@ -19,10 +20,11 @@ from vibesecure.l1.gaps import Ledger, build_ledger
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
+from vibesecure.l1.harness.prompt_files import build_prompt_files
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.labels import LabelContext, LabelResult, label_symbols
 from vibesecure.l1.link import (
-    LinkStats, link, attach_file_findings, link_components, link_config, link_runtime_inputs, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
+    LinkStats, link, attach_file_findings, link_cli_inputs, link_components, link_config, link_launch_points, link_runtime_inputs, link_test_intent, link_endpoints, link_entrypoints, link_harness, link_operations, link_schema, link_sides, package_id,
 )  # fmt: skip
 from vibesecure.l1.operations import OperationGraph, build_operations
 from vibesecure.l1.registry import Fetch, http_fetch
@@ -31,6 +33,11 @@ from vibesecure.l1.components import Component, find_components
 from vibesecure.l1.dependencies import PackageDeps, dependency_facts
 from vibesecure.l1.manifests import read_declared
 from vibesecure.l1.runtime_inputs import EnvInput, find_env_reads, group_env_inputs
+from vibesecure.l1.cli_inputs import CliInputs, find_cli_flags
+from vibesecure.l1.intent import FunctionIntent, find_test_intent
+from vibesecure.l1.launch import LaunchPoint, find_launch_points
+from vibesecure.l1.pending import PendingItem, collect_pending
+from vibesecure.l1.harness.mcp_scanner import McpScanResult, scan_tool_descriptions
 from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
 from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -89,6 +96,11 @@ class L1Result:
     components: list[Component] = field(default_factory=list)  # the apps, services and packages in the repo
     dependencies: dict[str, PackageDeps] = field(default_factory=dict)  # package key -> direct, dev, versions, pulled in by
     env_inputs: list[EnvInput] = field(default_factory=list)  # environment variables and what each read does when one is missing
+    mcp_scan: McpScanResult = field(default_factory=McpScanResult)  # tool descriptions checked by mcp-scanner (static, offline)
+    pending: list[PendingItem] = field(default_factory=list)  # judgements nobody has given: unreviewed, not clean
+    launch_points: list[LaunchPoint] = field(default_factory=list)  # non-route entry points: console scripts, main guards, library-registered functions
+    cli_inputs: CliInputs = field(default_factory=CliInputs)  # command-line flags
+    test_intent: dict[str, FunctionIntent] = field(default_factory=dict)  # what the repo's tests expect of the functions they call
     code_graph: CodeGraph | None = None
     endpoints: list[EndpointDef] = field(default_factory=list)
 
@@ -136,7 +148,9 @@ def run_l1(
     work_dir: Path | None = None,
     ts_server: Callable[[], Path | None] | None = None,
     pglast: Callable[[], Path | None] | None = None,
+    mcp_scanner: Callable[[], Path] | None = None,
     progress: Callable[[str, float], None] | None = None,
+    answers: AnswerStore | None = None,
 ) -> L1Result:
     clock = PhaseClock(on_done=progress)
     models = models or model_setup()
@@ -163,27 +177,38 @@ def run_l1(
                               inventory, classified, package_ids)  # fmt: skip
     endpoints = entry.endpoints
     clock.mark("routes")
-    residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact), endpoints)
+    launch_points = find_launch_points(root, files, code_graph, endpoints) if code_graph is not None else []
+    cli_inputs = find_cli_flags(code_graph) if code_graph is not None else CliInputs()
+    test_intent = find_test_intent(root, files, code_graph) if code_graph is not None else {}
+    residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
     clock.mark("dynamic calls (model)")
-    unvendored = [f for f in files if classify(f)[0] != "vendored"]
+    kept = package_bin_files(root, files)
+    unvendored = [f for f in files if classify(f, kept)[0] != "vendored"]
     sides = build_sides(root, unvendored, code_graph, inventory, endpoints)
     clock.mark("browser vs server")
     label_ctx = LabelContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
-        decisions=models.decisions, decisions_model=models.decisions_model,
+        decisions=models.decisions, decisions_model=models.decisions_model, answers=answers,
     )  # fmt: skip
     labels = label_symbols(code_graph, inventory, classified, label_ctx)
     clock.mark("label library calls (model)")
     label_gaps(residue, code_graph, labels, label_ctx, endpoints)
     clock.mark("label unexplained calls (model)")
     operations = build_operations(code_graph, labels, package_ids)
+    env_reads = find_env_reads(root, unvendored)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
-        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
+        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
-        config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"])  # fmt: skip
+        config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"], env_reads=env_reads)  # fmt: skip
+    prompt_files = build_prompt_files(root, unvendored, operations)
+    harness.nodes += prompt_files.nodes
+    harness.edges += prompt_files.edges
+    harness.counts["prompts"] += prompt_files.prompt_files
+    harness.counts["prompt_files"] += prompt_files.prompt_files
+    mcp_scan = scan_tool_descriptions(harness.nodes, work_dir or default_cache_dir() / "work", mcp_scanner, root)
     clock.mark("agents, prompts, flows")
     config = ingest(root, unvendored)
-    env_inputs = group_env_inputs(find_env_reads(root, unvendored), {v.name: list(v.defined_in) for v in config.env_vars})
+    env_inputs = group_env_inputs(env_reads, {v.name: list(v.defined_in) for v in config.env_vars})
     schema = read_schema(root, unvendored, pglast)
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
     clock.mark("config, SQL, ledger")
@@ -197,15 +222,19 @@ def run_l1(
         link_sides(store, sides, config)
         link_schema(store, schema, harness.store_access)
         attach_file_findings(store, stats.unattached)
-        for finding in registry.findings:  # on the package node the finding is about
+        for finding in [*registry.findings, *mcp_scan.findings]:  # on the package or tool node the finding is about
             store.upsert_finding(finding)
             if store.get_node(finding.node_ids[0]) is not None:
                 store.attach_finding(finding.node_ids[0], finding.id)
         link_runtime_inputs(store, env_inputs, code_graph)
+        link_launch_points(store, launch_points)
+        link_cli_inputs(store, cli_inputs)
+        link_test_intent(store, test_intent)
         link_components(store, components)
     clock.mark("store graph")
+    pending = collect_pending(code_graph, labels, classified, harness.roles.unreviewed, models.adapter is not None)
     return L1Result(
-        inventory=inventory, classified=classified, link=stats, budget=budget, models=models,
+        inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
     )  # fmt: skip

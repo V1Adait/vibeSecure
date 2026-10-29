@@ -18,6 +18,7 @@ from typing import Literal
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
 from vibesecure.graph.store import GraphStore
+from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore
 from vibesecure.l1.slices import RedactMap, build_slice
 from vibesecure.l1.untrusted import code_without_comments, fence, normalise_for_match
 from vibesecure.l2.candidates import Candidate
@@ -60,6 +61,7 @@ class JudgeContext:
     cache: ContentHashCache | None = None
     redact: RedactMap | None = None
     workers: int = 8
+    answers: AnswerStore | None = None  # verdicts from the user's coding agent
 
 
 @dataclass(frozen=True)
@@ -114,11 +116,31 @@ def _judge_one(c: Candidate, nodes: list[Node], ctx: JudgeContext) -> Verdict:
     return Verdict(c, v.verdict, confidence=conf)
 
 
+def _agent_verdict(c: Candidate, nodes: list[Node], ctx: JudgeContext) -> Verdict | None:
+    """The user's coding agent's verdict on this row, held to the same rule as a model's: it can
+    suppress a finding only by quoting code, in what the judge would have been shown, that prevents it."""
+    answer = ctx.answers.judge(c.check.id, c.subject) if ctx.answers is not None else None
+    if answer is None:
+        return None
+    blocks, shown = _blocks(nodes, ctx)
+    if not blocks:
+        return Verdict(c, "unjudged", why="the code could not be read")
+    conf = max(0.0, min(AGENT_CONFIDENCE_CAP, answer.confidence))
+    if answer.verdict == "mitigated":
+        if len(answer.mitigation_quote) >= 4 and normalise_for_match(answer.mitigation_quote) in normalise_for_match(shown):
+            return Verdict(c, "mitigated", answer.mitigation_quote[:200], conf)
+        return Verdict(c, "unclear", why="your coding agent claimed a mitigation without a quote found in the code")
+    return Verdict(c, answer.verdict, confidence=conf)
+
+
 def judge_candidates(store: GraphStore, candidates: list[Candidate], ctx: JudgeContext) -> list[Verdict]:
     """A verdict per candidate, in the order given. Candidates not marked `judge` are not touched."""
     todo = [c for c in candidates if c.judge]
     verdicts: dict[tuple[str, tuple[str, ...], str], Verdict] = {}
     key = lambda c: (c.subject, c.related, c.check.id)  # noqa: E731
+    prepared_by_agent = {key(c): v for c in todo if (v := _agent_verdict(c, _nodes(store, c), ctx)) is not None}
+    verdicts.update(prepared_by_agent)
+    todo = [c for c in todo if key(c) not in prepared_by_agent]
     if ctx.adapter is None:
         for c in todo:
             verdicts[key(c)] = Verdict(c, "unjudged", why="no model")

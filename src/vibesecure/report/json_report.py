@@ -20,6 +20,7 @@ from vibesecure.graph.view import SecurityView
 from vibesecure.l0.scan import L0Result
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2.engine import L2Result
+from vibesecure.l1.pending import count_by_kind
 from vibesecure.report.verdict import ScanVerdict
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.report.common import ordered, tool_version
@@ -38,7 +39,7 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "tool": {"name": "vibesecure", "version": tool_version()},
         "target": str(target),
         "verdict": {"status": verdict.status, "text": verdict.text, "counts": verdict.counts, "did_not_run": verdict.did_not_run},
-        "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l1.registry.findings, *l2.findings])],
+        "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l1.registry.findings, *l1.mcp_scan.findings, *l2.findings])],
         "suppressed": [{"finding": f.model_dump(mode="json"), "prevented_by": quote} for f, quote in l2.suppressed],
         "vendored_findings": len(l0.vendored_findings),
         "scanners": [{"tool": r.tool, "version": r.version, "status": r.status.value, "detail": r.detail} for r in l0.runs],
@@ -63,6 +64,23 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
                        for c in l1.components],
         "environment_variables": [{"name": e.name, **{k: v for k, v in e.attrs().items() if k not in ("kind", "files", "defined_in")}}
                                   for e in l1.env_inputs],
+        "entry_points": [{"function": p.function, "kind": p.kind, "via": p.via, "file": p.file, "line": p.line, "confidence": p.confidence}
+                         for p in l1.launch_points],
+        "command_line_flags": [{"name": f.name, "aliases": list(f.names), "positional": f.positional, "required": f.required, "has_default": f.has_default,
+                                "takes_value": f.takes_value, "secret_like": f.secret_like, "file": f.file, "line": f.line} for f in l1.cli_inputs.flags],
+        "tool_descriptions": {"ran": l1.mcp_scan.ran, "not_run_reason": l1.mcp_scan.not_run_reason, "tools_scanned": l1.mcp_scan.tools_scanned, "prompts_scanned": l1.mcp_scan.prompts_scanned,
+                              "scanner": "cisco-ai-mcp-scanner 4.8.7 (static, yara)", "flagged": len(l1.mcp_scan.findings)},
+        "pending_review": {
+            "total": len(l1.pending) + len(l2.pending), "by_kind": count_by_kind([*l1.pending, *l2.pending]),
+            "label_sources": l1.labels.by_source(),
+            "items": [{"kind": i.kind, "id": i.id, "subject": i.subject, "why": i.why, "file": i.file, "line": i.line} for i in [*l1.pending, *l2.pending][:200]],
+        },
+        "role_labels": {"summary": l1.harness.roles.summary(), "asked": l1.harness.roles.asked, "rejected": l1.harness.roles.rejected,
+                        "labels": [{"function": f, "role": r.role, "operation": r.operation, "failure": r.failure, "neutralises": list(r.neutralises),
+                                    "confidence": r.confidence, "quote": r.quote} for f, r in sorted(l1.harness.roles.labels.items())],
+                        "unreviewed": sorted(l1.harness.roles.unreviewed)},
+        "test_intent": {"functions_with_tests": len(l1.test_intent), "test_cases": len({t for i in l1.test_intent.values() for t in i.tests}),
+                        "functions": {f: i.attrs() for f, i in sorted(l1.test_intent.items())}},
         "dependency_tree": {"locked_packages": len(l1.dependencies), "direct": sum(d.direct for d in l1.dependencies.values()),
                             "dev_only": sum(d.dev for d in l1.dependencies.values()), "note": l0.dependency_note},
         "outputs": {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},
@@ -100,7 +118,7 @@ def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Resul
     report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     write_json(report, build_report(target, verdict, l0, l1, l2))
     write_json(view_path, view.model_dump(mode="json"))
-    write_sarif(sarif, l0, l2, l1.registry.findings)
+    write_sarif(sarif, l0, l2, [*l1.registry.findings, *l1.mcp_scan.findings])
     page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target))
     write_json(stats, build_run_stats(l0, l1, l0_seconds, l2_seconds))
     return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE]

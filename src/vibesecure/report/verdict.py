@@ -26,9 +26,10 @@ class ScanVerdict:
     did_not_run: list[str] = field(default_factory=list)
 
 
-def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = ()) -> ScanVerdict:
+def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = (), pending: int = 0) -> ScanVerdict:
     """`l1_findings` and `l1_not_run`: findings and checks of the repo-map stage itself (the
-    registry existence check)."""
+    registry existence check). `pending`: judgements nobody has given (no model key, no agent
+    answers, the cap): work was left unreviewed, so a scan without findings is incomplete."""
     findings = [*l0.project_findings, *l1_findings, *l2.findings]
     counts = Counter(f.severity for f in findings)
     by_severity = {s.value: counts[s] for s in ORDER if counts[s]}
@@ -41,7 +42,11 @@ def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] 
         text += f", {len(l1_findings)} from the package registry check)" if l1_findings else ")"
         if did_not_run:
             text += f"; partial, {len(did_not_run)} scanner(s) or check(s) did not run"
+        if pending:
+            text += f"; {pending} item(s) are unreviewed"
         return ScanVerdict(ISSUES_FOUND, text, by_severity, did_not_run)
+    if pending and not did_not_run:
+        return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {pending} item(s) are unreviewed (they need a model key or your coding agent)", by_severity, did_not_run)
     if did_not_run:
         names = ", ".join(d.split(" (")[0] for d in did_not_run[:4]) + (" and more" if len(did_not_run) > 4 else "")
         return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {names} did not run", by_severity, did_not_run)
