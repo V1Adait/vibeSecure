@@ -38,6 +38,8 @@ def _label(name: str, node_id: str, kind: str) -> str:
     text = " ".join(str(name or node_id).split())
     if kind == "Module" and "/" in text:
         text = text.rsplit("/", 1)[1]  # the file name; the full path is in the node's id
+    if kind == "Prompt":
+        text = "prompt in " + node_id.split("::", 1)[0].rsplit("/", 1)[-1]  # the prompt's own text can be a page long
     return text[:LABEL_CAP]
 
 
