@@ -50,7 +50,7 @@ You get the loop and some call sites near it, marked D1, D2 and so on. Each call
 
 Decide:
 1. is_agent_loop: true if the loop repeatedly asks a language model what to do and carries out what it asks (runs tools), false otherwise.
-2. For each call site: role "runs_tool" if it runs the tool the model asked for, "gate" if it decides whether that tool may run now (a policy check, a confirmation request, a risk check), "other" otherwise.
+2. For each call site: role "runs_tool" if it runs the tool the model asked for, "gate" if it decides whether that tool may run now (a policy check, a confirmation request, a risk check), "other" otherwise. A tool is a function the model picks: its name or arguments come from the model's reply. A function the application always calls, with the model's text only as its input, is not a tool: for example the application under test that a red-team or evaluation loop sends attack prompts to, a callback the user supplies to be tested, a scorer or a metric. Mark those "other", and answer is_agent_loop false when no call site in the loop runs a tool the model picked.
 3. step_limit_quote: the code that limits how many times the loop can run (for example the range bound or the counter check), copied exactly; an empty string if nothing limits it. bounded: true only if such a limit exists.
 4. deferral_quote: code that stores or holds a requested action until a person confirms it, copied exactly; an empty string if there is none.
 
