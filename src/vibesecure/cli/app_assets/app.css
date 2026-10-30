@@ -258,3 +258,7 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margi
 .gdetail-body { display: flex; flex-direction: column; gap: 6px; }
 .gcode { margin: 0; padding: 8px; background: #f6f7fa; border: 1px solid var(--line); border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 160px; }
 .gdetail-body .small { overflow-wrap: anywhere; }
+.gpathnote { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.gpathnote[hidden], .gregroup[hidden] { display: none; }
+.gregroup { margin-top: 8px; }
+.gpathbtn { margin-top: 4px; }

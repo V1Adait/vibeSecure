@@ -80,31 +80,152 @@
     host.appendChild(root);
     var ctx = canvas.getContext('2d');
 
-    // the focused view (model calls, tools, gates and the untrusted paths to them) is the default when the scan has one
+    // The focused view (model calls, tools, gates and the untrusted paths to them) is the default when the scan has one. It is laid
+    // out in fixed columns, with rows ordered to cut crossings; inputs and library calls are grouped, parallel links merged into one
+    // line with a count, and a node's own path can be shown alone. The full graph keeps the force layout.
     var focusMode = opts.focus !== undefined ? opts.focus : (data.totals.focus_nodes || 0) >= 3;
-    var nodes = data.nodes.filter(function (n) { return !focusMode || n.focus; }).map(function (n) { return Object.assign({}, n, { r: Math.min(15, 2.6 + Math.sqrt(n.degree || 0) * 1.05 + (n.findings ? 1.5 : 0)) }); });
-    var byId = {};
-    nodes.forEach(function (n) { byId[n.id] = n; });
-    var links = data.members.concat(data.edges).filter(function (e) { return byId[e.s] && byId[e.t]; })
-      .map(function (e) { return { source: e.s, target: e.t, type: e.type }; });
-    var neighbours = {};
-    links.forEach(function (l) {
-      (neighbours[l.source] = neighbours[l.source] || []).push(l.target);
-      (neighbours[l.target] = neighbours[l.target] || []).push(l.source);
-    });
+    var fullNodes = data.nodes.map(function (n) { return Object.assign({}, n, { r: Math.min(15, 2.6 + Math.sqrt(n.degree || 0) * 1.05 + (n.findings ? 1.5 : 0)) }); });
+    var fullById = {};
+    fullNodes.forEach(function (n) { fullById[n.id] = n; });
+    var TELLING = { passes_untrusted_to: 1, guarded_by: 1, delegates_to: 1, egresses_to: 1, writes_to: 1, reads_input: 1, invokes: 1, spawns: 1 };
 
+    var nodes = [], links = [], byId = {}, neighbours = {}, sim = null, groupOf = {};
+    var view = { path: null, expanded: {} };   // path: the node id whose path is shown alone
     var state = { hidden: {}, labels: true, links: true, onlyFindings: false, hover: null, selected: null, found: null, tf: d3.zoomIdentity, w: 0, h: 0 };
+    var COL_GAP = 400, TOP_PAD = 215, counts = null, pathNote = null, regroup = null;
+    var RANK = { none: 0, info: 1, low: 2, medium: 3, high: 4, critical: 5 };
 
-    var COL_GAP = 380;
-    function colX(n) { return (columnOf(n.type) - (COLUMNS.length - 1) / 2) * COL_GAP; }
-    var sim = d3.forceSimulation(nodes)
-      .force('link', d3.forceLink(links).id(function (n) { return n.id; })
-        .distance(function (l) { return l.type === 'in' ? 30 : 74; }).strength(function (l) { return focusMode ? 0.05 : l.type === 'in' ? 0.9 : 0.22; }))
-      .force('charge', d3.forceManyBody().strength(focusMode ? -260 : -46).distanceMax(focusMode ? 420 : 300))
-      .force('x', d3.forceX(focusMode ? colX : 0).strength(focusMode ? 0.9 : 0.035)).force('y', d3.forceY().strength(focusMode ? 0.012 : 0.035))
-      .force('collide', d3.forceCollide().radius(function (n) { return n.r + (focusMode ? 13 : 2.5); }))
-      .alphaDecay(0.035).stop();
-    for (var i = 0; i < 220; i++) sim.tick();   // settle before the first frame so the picture opens composed
+    function libraryOf(n) { return n.type === 'Operation' && n.label.indexOf('.') > 0 ? n.label.split('.')[0] : null; }
+    function groupKey(n) {
+      if (n.type === 'Source' || n.type === 'RuntimeInput') return 'grp:' + n.type;
+      var lib = libraryOf(n);
+      return lib ? 'grp:' + lib : null;
+    }
+    function groupLabel(key, members) {
+      if (key === 'grp:Source') return 'Untrusted text (' + members.length + ')';
+      if (key === 'grp:RuntimeInput') return 'Environment inputs (' + members.length + ')';
+      return key.slice(4) + ' calls (' + members.length + ')';
+    }
+
+    // the nodes one view draws: the focus set, or one node's path
+    function pathSet(id) {
+      var out = {}, order = { Source: 0, RuntimeInput: 0, Operation: 1, LLMCall: 1, Tool: 1, ApprovalGate: 1, Function: 2, Class: 3, Module: 4 };
+      var incoming = {}, outgoing = {};
+      data.edges.forEach(function (e) {
+        if (!TELLING[e.type] || !fullById[e.s] || !fullById[e.t]) return;
+        (outgoing[e.s] = outgoing[e.s] || []).push(e.t); (incoming[e.t] = incoming[e.t] || []).push(e.s);
+      });
+      out[id] = fullById[id];
+      function walk(map, depth) {
+        var frontier = [id];
+        for (var d = 0; d < depth; d++) {
+          var next = [];
+          frontier.forEach(function (x) {
+            (map[x] || []).map(function (y) { return fullById[y]; })
+              .sort(function (a, b) { return (order[a.type] === undefined ? 5 : order[a.type]) - (order[b.type] === undefined ? 5 : order[b.type]); })
+              .slice(0, 4).forEach(function (y) { if (!out[y.id]) { out[y.id] = y; next.push(y.id); } });
+          });
+          frontier = next;
+        }
+      }
+      walk(incoming, 3); walk(outgoing, 2);
+      return Object.keys(out).map(function (k) { return out[k]; });
+    }
+
+    function rebuild() {
+      if (sim) { sim.stop(); sim = null; }
+      var base = !focusMode ? fullNodes : view.path ? pathSet(view.path) : fullNodes.filter(function (n) { return n.focus; });
+      var inBase = {};
+      base.forEach(function (n) { inBase[n.id] = n; });
+      groupOf = {};
+      var display = [];
+      if (focusMode && !view.path) {
+        var buckets = {}, made = {};
+        base.forEach(function (n) { var key = groupKey(n); if (key) (buckets[key] = buckets[key] || []).push(n); });
+        base.forEach(function (n) {
+          var key = groupKey(n);
+          var small = key && buckets[key].length < 3 && n.type !== 'Source' && n.type !== 'RuntimeInput';
+          if (!key || small || view.expanded[key]) { display.push(n); return; }
+          groupOf[n.id] = key;
+          if (made[key]) return;
+          var ms = buckets[key], worst = '', cnt = 0;
+          ms.forEach(function (m) { cnt += m.findings || 0; if ((RANK[m.severity] || 0) > (RANK[worst] || 0)) worst = m.severity; });
+          made[key] = Object.assign({}, ms[0], {
+            id: key, group: true, members: ms, label: groupLabel(key, ms), findings: cnt, severity: worst, titles: [],
+            degree: ms.length * 2, r: Math.min(20, 9 + Math.sqrt(ms.length) * 2.2)
+          });
+          display.push(made[key]);
+        });
+      } else display = base.slice();
+      nodes = display.map(function (n) { return focusMode && !n.group ? Object.assign(n, { r: Math.min(14, 6 + Math.sqrt(n.degree || 0) * 0.7 + (n.findings ? 1.5 : 0)) }) : n; });
+      byId = {};
+      nodes.forEach(function (n) { byId[n.id] = n; });
+      if (focusMode) {
+        var merged = {};
+        data.edges.forEach(function (e) {
+          if (!inBase[e.s] || !inBase[e.t] || e.type === 'imports' || (view.path && !TELLING[e.type])) return;
+          var s = groupOf[e.s] || e.s, t = groupOf[e.t] || e.t;
+          if (s === t || !byId[s] || !byId[t]) return;
+          var key = s + '\u0001' + t + '\u0001' + e.type;
+          if (!merged[key]) merged[key] = { source: s, target: t, type: e.type, count: 0 };
+          merged[key].count++;
+        });
+        links = Object.keys(merged).map(function (key) { return merged[key]; });
+      } else {
+        links = data.members.concat(data.edges).filter(function (e) { return byId[e.s] && byId[e.t]; }).map(function (e) { return { source: e.s, target: e.t, type: e.type, count: 1 }; });
+      }
+      neighbours = {};
+      links.forEach(function (l) {
+        (neighbours[l.source] = neighbours[l.source] || []).push(l.target);
+        (neighbours[l.target] = neighbours[l.target] || []).push(l.source);
+      });
+      if (focusMode) {
+        layoutColumns();
+        links.forEach(function (l) { l.source = byId[l.source]; l.target = byId[l.target]; l.hot = (RANK[l.source.severity] || 0) >= 3 || (RANK[l.target.severity] || 0) >= 3; });
+      } else {
+        sim = d3.forceSimulation(nodes)
+          .force('link', d3.forceLink(links).id(function (n) { return n.id; }).distance(function (l) { return l.type === 'in' ? 30 : 74; }).strength(function (l) { return l.type === 'in' ? 0.9 : 0.22; }))
+          .force('charge', d3.forceManyBody().strength(-46).distanceMax(300))
+          .force('x', d3.forceX().strength(0.035)).force('y', d3.forceY().strength(0.035))
+          .force('collide', d3.forceCollide().radius(function (n) { return n.r + 2.5; }))
+          .alphaDecay(0.035).stop();
+        for (var i = 0; i < 160; i++) sim.tick();   // settle before the first frame so the picture opens composed
+        sim.on('tick', draw);
+      }
+      state.hover = null; state.selected = null; state.found = null;
+      if (counts) counts.textContent = nodes.length.toLocaleString() + ' of ' + data.totals.nodes.toLocaleString() + ' nodes';
+      if (pathNote) { pathNote.hidden = !view.path; if (view.path && fullById[view.path]) pathNote.firstChild.textContent = 'Path of ' + fullById[view.path].label; }
+      if (regroup) regroup.hidden = !Object.keys(view.expanded).some(function (key) { return view.expanded[key]; });
+      if (state.w) fit(); else draw();
+    }
+
+    // fixed columns; rows evenly spaced and ordered by the barycentre of their neighbours to cut crossings
+    function layoutColumns() {
+      var cols = COLUMNS.map(function () { return []; });
+      nodes.slice().sort(function (a, b) { return a.type < b.type ? -1 : a.type > b.type ? 1 : a.label < b.label ? -1 : 1; })
+        .forEach(function (n) { cols[columnOf(n.type)].push(n); });
+      var rowGap = 52, tallest = Math.max.apply(null, cols.map(function (c) { return c.length; }).concat([1]));
+      var height = Math.max(tallest, 3) * rowGap;
+      function place() {
+        cols.forEach(function (c, ci) {
+          c.forEach(function (n, i) { n.x = (ci - (COLUMNS.length - 1) / 2) * COL_GAP; n.y = c.length === 1 ? 0 : ((i + 0.5) / c.length - 0.5) * height; });
+        });
+      }
+      place();
+      for (var sweep = 0; sweep < 8; sweep++) {
+        var order = cols.map(function (_, i) { return i; });
+        if (sweep % 2) order.reverse();
+        order.forEach(function (ci) {
+          var c = cols[ci];
+          c.forEach(function (n) {
+            var ys = (neighbours[n.id] || []).map(function (id) { return byId[id]; }).filter(function (m) { return m && columnOf(m.type) !== ci; }).map(function (m) { return m.y; });
+            n.bary = ys.length ? ys.reduce(function (a, b) { return a + b; }, 0) / ys.length : n.y;
+          });
+          c.sort(function (a, b) { return a.bary - b.bary; });
+        });
+        place();
+      }
+    }
 
     function visible(n) {
       if (state.hidden[n.type]) return false;
@@ -123,9 +244,9 @@
       if (!nodes.length || !state.w) return;
       var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       nodes.forEach(function (n) { if (n.x < x0) x0 = n.x; if (n.x > x1) x1 = n.x; if (n.y < y0) y0 = n.y; if (n.y > y1) y1 = n.y; });
-      // fit into the space the panels leave free: right of the project card, below the search bar
-      var padL = state.w > 1000 ? 290 : 20, padT = 170, aw = state.w - padL - 20, ah = state.h - padT - 20;
-      var k = Math.min(1.1, 0.92 * Math.min(aw / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0)));
+      // fit into the space the panels leave free: right of the project card, below the search bar and the column headers
+      var padL = state.w > 1000 ? 290 : 20, padT = focusMode ? TOP_PAD : 170, aw = state.w - padL - 40, ah = state.h - padT - 24;
+      var k = Math.min(focusMode ? 1.8 : 1.1, 0.94 * Math.min(aw / Math.max(1, x1 - x0 + 160), ah / Math.max(1, y1 - y0 + 60)));
       var t = d3.zoomIdentity.translate(padL + aw / 2 - k * (x0 + x1) / 2, padT + ah / 2 - k * (y0 + y1) / 2).scale(k);
       d3.select(canvas).call(zoom.transform, t);
     }
@@ -133,10 +254,13 @@
     d3.select(canvas).call(zoom).on('dblclick.zoom', null);
 
     function at(ev) {
-      var r = canvas.getBoundingClientRect();
-      var p = state.tf.invert([ev.clientX - r.left, ev.clientY - r.top]);
-      var n = sim.find(p[0], p[1], 9 / state.tf.k + 4);
-      return n && visible(n) ? n : null;
+      var r = canvas.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, best = null, bestD = Infinity, k = state.tf.k;
+      nodes.forEach(function (n) {
+        if (!visible(n)) return;
+        var dx = n.x * k + state.tf.x - px, dy = n.y * k + state.tf.y - py, d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= Math.max(n.r * k + 4, 9) && d < bestD) { best = n; bestD = d; }
+      });
+      return best;
     }
 
     // ---- drawing ----
@@ -146,7 +270,18 @@
       return n !== focus && (neighbours[focus.id] || []).indexOf(n.id) < 0;
     }
     function showLabel(n) {
-      return n === state.hover || n === state.selected || n === state.found || (state.labels && (HUBS[n.type] || focusMode || (n.type === 'Module' && (n.degree || 0) >= 8) || (n.severity === 'critical' && n.findings)));
+      if (n === state.hover || n === state.selected || n === state.found) return true;
+      if (!state.labels) return false;
+      if (focusMode) return !!(view.path || n.group || (RANK[n.severity] || 0) >= 3 || n.type === 'Tool' || n.type === 'ApprovalGate' || n.type === 'Agent');
+      return !!(HUBS[n.type] || (n.type === 'Module' && (n.degree || 0) >= 8) || (n.severity === 'critical' && n.findings));
+    }
+
+    // a curve from a to b that leaves and arrives horizontally, so links between columns do not cut across the nodes
+    function edgePath(a, b) {
+      var dx = b.x - a.x, c1x, c2x;
+      if (Math.abs(dx) < 1) { c1x = a.x + 70; c2x = b.x + 70; } else { c1x = a.x + dx / 2; c2x = a.x + dx / 2; }
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.bezierCurveTo(c1x, a.y, c2x, b.y, b.x, b.y);
+      return { x: (a.x + 3 * c1x + 3 * c2x + b.x) / 8, y: (4 * a.y + 4 * b.y) / 8, dirx: b.x - c2x };
     }
 
     function draw() {
@@ -155,24 +290,30 @@
       ctx.clearRect(0, 0, state.w, state.h);
       ctx.save();
       ctx.translate(state.tf.x, state.tf.y); ctx.scale(state.tf.k, state.tf.k);
-      var k = state.tf.k, focus = state.hover || state.selected;
+      var k = state.tf.k, focus = state.hover || state.selected, pills = [];
 
       if (state.links) {
         ctx.lineCap = 'round';
         links.forEach(function (l) {
           var a = l.source, b = l.target;
           if (!visible(a) || !visible(b)) return;
-          var hot = focus && (a === focus || b === focus);
-          var risk = l.type === 'passes_untrusted_to', style = EDGES[l.type];
-          ctx.strokeStyle = focusMode && style ? style[0] : risk ? 'rgba(224,100,42,.65)' : hot ? 'rgba(60,80,130,.55)' : l.type === 'in' ? 'rgba(90,110,160,.10)' : 'rgba(90,110,160,.17)';
-          ctx.lineWidth = (risk ? 1.6 : hot ? 1.4 : focusMode ? 1 : 0.7) / Math.sqrt(k);
-          ctx.globalAlpha = focus && !hot ? 0.2 : focusMode && !risk && l.type !== 'guarded_by' ? 0.55 : 1;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-          if (focusMode) {   // an arrowhead near the target says which way it flows
-            var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / len, uy = dy / len, s = 5 / Math.sqrt(k);
-            var px = b.x - ux * (b.r + 3), py = b.y - uy * (b.r + 3);
-            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - ux * s - uy * s * 0.6, py - uy * s + ux * s * 0.6); ctx.lineTo(px - ux * s + uy * s * 0.6, py - uy * s - ux * s * 0.6); ctx.closePath();
+          var hot = focus && (a === focus || b === focus), style = EDGES[l.type];
+          if (focusMode) {
+            // grey and faint unless the link is tied to a finding, is on a path shown alone, or touches the node under the pointer
+            var strong = hot || l.hot || !!view.path;
+            ctx.strokeStyle = strong && style ? style[0] : '#a9b2c3';
+            ctx.globalAlpha = focus ? (hot ? 0.95 : 0.07) : strong ? 0.8 : 0.22;
+            ctx.lineWidth = ((strong ? 1.8 : 1) + Math.min(3, Math.log(l.count || 1))) / Math.sqrt(k);
+            var mid = edgePath(a, b); ctx.stroke();
+            var ux = mid.dirx >= 0 ? 1 : -1, s = 6 / Math.sqrt(k), px = b.x - ux * (b.r + 3), py = b.y;
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - ux * s, py - s * 0.55); ctx.lineTo(px - ux * s, py + s * 0.55); ctx.closePath();
             ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+            if (l.count > 1 && (!focus || hot)) pills.push([mid.x, mid.y, l.count]);
+          } else {
+            ctx.strokeStyle = hot ? 'rgba(60,80,130,.55)' : l.type === 'passes_untrusted_to' ? 'rgba(224,100,42,.5)' : l.type === 'in' ? 'rgba(90,110,160,.10)' : 'rgba(90,110,160,.17)';
+            ctx.lineWidth = (hot ? 1.4 : 0.7) / Math.sqrt(k);
+            ctx.globalAlpha = focus && !hot ? 0.35 : 1;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }
           ctx.globalAlpha = 1;
         });
@@ -189,6 +330,10 @@
           ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (loud ? 4 : 2.2), 0, 6.2832); ctx.stroke();
           if (loud) { ctx.globalAlpha *= 0.18; ctx.fillStyle = SEV[n.severity]; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 9, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1; }
         }
+        if (n.group) {   // a dashed ring says "click to open"
+          ctx.strokeStyle = '#4a5160'; ctx.setLineDash([3 / Math.sqrt(k), 3 / Math.sqrt(k)]); ctx.lineWidth = 1.2 / Math.sqrt(k);
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+        }
         if (n === state.selected || n === state.found) {
           ctx.strokeStyle = '#17181a'; ctx.lineWidth = 1.4 / Math.sqrt(k);
           ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 4.5, 0, 6.2832); ctx.stroke();
@@ -196,19 +341,27 @@
       });
       ctx.globalAlpha = 1;
 
-      // labels in screen space so they stay readable at any zoom; skip one that would sit on another
+      // labels, count pills and column headers in screen space so they stay readable at any zoom; a label that would sit on another is skipped
       ctx.restore();
-      if (focusMode && nodes.length) {
-        var top = Infinity;
-        nodes.forEach(function (n) { if (n.y < top) top = n.y; });
-        ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9aa3b2';
-        COLUMNS.forEach(function (c, i) { ctx.fillText(c.title, ((i - (COLUMNS.length - 1) / 2) * COL_GAP) * k + state.tf.x, (top - 44) * k + state.tf.y); });
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+      pills.forEach(function (p) {
+        var x = p[0] * k + state.tf.x, y = p[1] * k + state.tf.y;
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#c9cfdb'; ctx.lineWidth = 1; roundRect(x - 14, y - 8, 28, 16, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#4a5160'; ctx.fillText('×' + p[2], x, y);
+      });
+      if (focusMode && nodes.length) {   // pinned above the nodes, never behind them
+        ctx.fillStyle = '#7b8496'; ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+        COLUMNS.forEach(function (c, i) {
+          var x = ((i - (COLUMNS.length - 1) / 2) * COL_GAP) * k + state.tf.x;
+          if (x < 280 && state.w > 1000) return;
+          ctx.fillText(c.title, x, TOP_PAD - 26);
+        });
       }
       ctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
-      ctx.textBaseline = 'middle';
       var taken = [];
       nodes.filter(function (n) { return visible(n) && showLabel(n) && !faded(n); })
-        .sort(function (a, b) { return (b === state.hover) - (a === state.hover) || (b.degree || 0) - (a.degree || 0); })
+        .sort(function (a, b) { return (b === state.hover) - (a === state.hover) || (b.findings ? 1 : 0) - (a.findings ? 1 : 0) || (b.degree || 0) - (a.degree || 0); })
         .forEach(function (n) {
           var x = n.x * k + state.tf.x, y = n.y * k + state.tf.y - n.r * k - 9;
           if (x < -40 || y < -20 || x > state.w + 40 || y > state.h + 20) return;
@@ -216,8 +369,8 @@
           var forced = n === state.hover || n === state.selected || n === state.found;
           if (!forced && taken.some(function (t) { return box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]; })) return;
           taken.push(box);
-          ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.strokeStyle = '#dfe3ea'; ctx.lineWidth = 1;
-          roundRect(box[0], box[1], w, 18, 6); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#dfe3ea'; ctx.lineWidth = 1;
+          roundRect(x - w / 2, y - 9, w, 18, 6); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#2a2f3a'; ctx.textAlign = 'center'; ctx.fillText(n.label, x, y);
         });
     }
@@ -225,23 +378,28 @@
       ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
       ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
     }
-    sim.on('tick', draw);
 
-    // ---- pointer: hover, click, drag ----
+    function toggleGroup(key) { view.expanded[key] = !view.expanded[key]; rebuild(); }
+    function showPath(id) { if (!fullById[id]) return; view.path = id; rebuild(); select(null); }
+    function overview() { view.path = null; rebuild(); select(null); }
+
+    // ---- pointer: hover, click, drag (dragging only in the force layout) ----
     var tip = el('div', 'gtip'); tip.hidden = true; root.appendChild(tip);
     canvas.addEventListener('pointermove', function (ev) {
       var n = at(ev);
       if (n !== state.hover) { state.hover = n; canvas.style.cursor = n ? 'pointer' : 'grab'; draw(); }
-      if (n) { tip.hidden = false; tip.textContent = n.type + ' · ' + n.label; var r = root.getBoundingClientRect(); tip.style.left = (ev.clientX - r.left + 14) + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px'; }
+      if (n) { tip.hidden = false; tip.textContent = n.group ? n.label + ' · click to open' : n.type + ' · ' + n.label; var r = root.getBoundingClientRect(); tip.style.left = (ev.clientX - r.left + 14) + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px'; }
       else tip.hidden = true;
     });
     canvas.addEventListener('pointerleave', function () { state.hover = null; tip.hidden = true; draw(); });
-    canvas.addEventListener('click', function (ev) { select(at(ev)); });
+    canvas.addEventListener('click', function (ev) { var n = at(ev); if (n && n.group) { toggleGroup(n.id); return; } select(n); });
     d3.select(canvas).call(d3.drag().container(canvas)
-      .subject(function (ev) { var n = at(ev.sourceEvent); if (!n) return null; return { n: n, x: state.tf.applyX(n.x), y: state.tf.applyY(n.y) }; })
+      .subject(function (ev) { if (!sim) return null; var n = at(ev.sourceEvent); if (!n) return null; return { n: n, x: state.tf.applyX(n.x), y: state.tf.applyY(n.y) }; })
       .on('start', function (ev) { if (!ev.active) sim.alphaTarget(0.25).restart(); ev.subject.n.fx = ev.subject.n.x; ev.subject.n.fy = ev.subject.n.y; })
       .on('drag', function (ev) { var p = state.tf.invert([ev.x, ev.y]); ev.subject.n.fx = p[0]; ev.subject.n.fy = p[1]; })
       .on('end', function (ev) { if (!ev.active) sim.alphaTarget(0); ev.subject.n.fx = null; ev.subject.n.fy = null; }));
+
+    rebuild();   // first layout; the panels below read what it built
 
     // ---- panels ----
     var detail = el('div', 'gpanel gdetail'); detail.hidden = true; root.appendChild(detail);
@@ -273,6 +431,9 @@
           d.findings.forEach(function (f) {
             var one = el('div', 'gdetail-finds'), tag = el('span', 'tag sev-' + f.severity); tag.appendChild(el('span', 'dot')); tag.appendChild(document.createTextNode(f.severity));
             one.appendChild(tag); one.appendChild(el('div', 'small', f.title)); if (f.message) one.appendChild(el('div', 'small muted', f.message));
+            if (focusMode && view.path !== n.id) {
+              var pb = el('button', 'btn gpathbtn', 'Show the path'); pb.type = 'button'; pb.addEventListener('click', function () { showPath(n.id); }); one.appendChild(pb);
+            }
             body.appendChild(one);
           });
         }
@@ -283,6 +444,9 @@
         opts.fetchNode(n.id).then(function (d) { if (state.selected !== n) return; body.replaceChildren(); fill(d); })
           .catch(function () { if (state.selected !== n) return; body.replaceChildren(el('div', 'small muted', n.type + ' · ' + n.label)); });
       } else body.appendChild(el('div', 'small muted', n.type + ' · ' + (neighbours[n.id] || []).length + ' links shown'));
+      if (focusMode && view.path !== n.id) {
+        var pbtn = el('button', 'btn', 'Show only its path'); pbtn.type = 'button'; pbtn.addEventListener('click', function () { showPath(n.id); }); detail.appendChild(pbtn);
+      }
       if (opts.onAsk) {
         var ask = el('button', 'btn', 'Ask VibeSecure about this'); ask.type = 'button';
         ask.addEventListener('click', function () { opts.onAsk('Tell me about ' + n.label + ' (' + n.type + ', ' + n.id + '): what does it do and does it matter for security?'); });
@@ -300,15 +464,23 @@
     titleRow.appendChild(pick);
     card.appendChild(titleRow);
     var t = data.totals;
-    var counts = el('div', 'small muted', nodes.length.toLocaleString() + ' of ' + t.nodes.toLocaleString() + ' nodes');
+    counts = el('div', 'small muted', nodes.length.toLocaleString() + ' of ' + t.nodes.toLocaleString() + ' nodes');
     counts.title = (focusMode ? 'Focused: model calls, tools, gates and the paths from untrusted inputs to them. ' : 'The most relevant are drawn: everything with a medium or worse finding, then the most connected. ')
       + (t.left_out ? t.left_out.toLocaleString() + ' documentation-site and front-end nodes (react, mermaid, katex ...) are left out of both views.' : '');
     card.appendChild(counts);
     card.appendChild(el('div', 'small gfocusline', focusMode ? 'Model calls, tools, gates and what feeds them.' : 'The full graph, without documentation-site and front-end code.'));
-    var key = el('div', 'gkey'), keyHead = el('button', 'gpanel-title gtoggle', 'KEY  −'); keyHead.type = 'button';
-    var keyBody = el('div', 'gkey-body');
+    pathNote = el('div', 'gpathnote'); pathNote.hidden = true;
+    pathNote.appendChild(el('div', 'small', ''));
+    var back = el('button', 'btn', 'Back to overview'); back.type = 'button'; back.addEventListener('click', overview); pathNote.appendChild(back);
+    card.appendChild(pathNote);
+    regroup = el('button', 'btn gregroup', 'Group inputs again'); regroup.type = 'button'; regroup.hidden = true;
+    regroup.addEventListener('click', function () { view.expanded = {}; rebuild(); });
+    card.appendChild(regroup);
+    var key = el('div', 'gkey'), keyHead = el('button', 'gpanel-title gtoggle', 'KEY  +'); keyHead.type = 'button';
+    var keyBody = el('div', 'gkey-body'); keyBody.hidden = true;
     keyHead.addEventListener('click', function () { keyBody.hidden = !keyBody.hidden; keyHead.textContent = keyBody.hidden ? 'KEY  +' : 'KEY  −'; });
     var seenTypes = {}; links.forEach(function (l) { seenTypes[l.type] = (seenTypes[l.type] || 0) + 1; });
+    if (focusMode) keyBody.appendChild(el('div', 'small muted', 'Links are grey. They take a colour when tied to a finding, on a path shown alone, or under the pointer:'));
     Object.keys(EDGES).forEach(function (type) {
       if (!seenTypes[type] || type === 'in' && focusMode) return;
       var r = el('div', 'gkey-row'), sw = el('span', 'gswatch'); sw.style.background = EDGES[type][0];
@@ -316,11 +488,18 @@
     });
     var rr = el('div', 'gkey-row'), ring = el('span', 'gswatch gring'); rr.appendChild(ring);
     rr.appendChild(el('span', 'small', 'red or orange ring: critical or high finding')); keyBody.appendChild(rr);
+    if (focusMode) {
+      keyBody.appendChild(el('div', 'small muted', 'Dashed ring: a group, click to open it. \u00d7N on a line: N merged flows.'));
+    }
     var busiest = null, into = {};
-    links.forEach(function (l) { if (l.type === 'passes_untrusted_to') { into[l.target.id] = (into[l.target.id] || 0) + 1; if (!busiest || into[l.target.id] > into[busiest.id]) busiest = l.target; } });
+    data.edges.forEach(function (e) {
+      if (e.type !== 'passes_untrusted_to' || !fullById[e.t] || !fullById[e.t].focus) return;
+      into[e.t] = (into[e.t] || 0) + 1;
+      if (!busiest || into[e.t] > into[busiest.id]) busiest = fullById[e.t];
+    });
     if (busiest && into[busiest.id] > 2) {
-      var hub = el('button', 'gkey-hub small', 'Busiest: ' + busiest.label + ' (' + busiest.type + '), where ' + into[busiest.id] + ' untrusted flows arrive');
-      hub.type = 'button'; hub.addEventListener('click', function () { focusOn(busiest); }); keyBody.appendChild(hub);
+      var hub = el('button', 'gkey-hub small', 'Busiest: ' + busiest.label + ' (' + busiest.type + '), where ' + into[busiest.id] + ' untrusted flows arrive. Show its path.');
+      hub.type = 'button'; hub.addEventListener('click', function () { if (focusMode) showPath(busiest.id); else focusOn(busiest); }); keyBody.appendChild(hub);
     }
     key.appendChild(keyHead); key.appendChild(keyBody); card.appendChild(key);
     var list = el('div', 'glist'); list.hidden = true; list.setAttribute('role', 'listbox');
@@ -348,19 +527,27 @@
       b.addEventListener('click', function () {
         mode = m;
         Array.prototype.forEach.call(tabs.children, function (c) { c.classList.toggle('on', c === b); });
-        input.placeholder = m === 'find' ? 'Find anything on the map by name…' : 'Ask VibeSecure about this scan…';
+        input.placeholder = m === 'find' ? 'Find a node by name…' : 'Ask VibeSecure about this scan…';
         results.hidden = true;
       });
       tabs.appendChild(b);
     });
-    input.placeholder = 'Find anything on the map by name…';
+    input.placeholder = 'Find a node by name…';
     function matches(q) {
       q = q.toLowerCase();
-      return nodes.filter(function (n) { return visible(n) && (n.label.toLowerCase().indexOf(q) >= 0 || n.id.toLowerCase().indexOf(q) >= 0); })
+      return fullNodes.filter(function (n) { return visible(n) && (n.label.toLowerCase().indexOf(q) >= 0 || n.id.toLowerCase().indexOf(q) >= 0); })
         .sort(function (a, b) { return (b.findings ? 1 : 0) - (a.findings ? 1 : 0) || (b.degree || 0) - (a.degree || 0); });
     }
     function focusOn(n) {
       results.hidden = true;
+      var drawn = byId[n.id];
+      if (!drawn && focusMode) {   // hidden in a group, or not in the focused view: open the group, or show the node's own path
+        var key = groupOf[n.id];
+        if (key) { view.expanded[key] = true; rebuild(); } else { showPath(n.id); return; }
+        drawn = byId[n.id];
+      }
+      if (!drawn) return;
+      n = drawn;
       state.found = n; select(n); state.found = n;
       var k = Math.max(state.tf.k, 1.6);
       d3.select(canvas).transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(state.w / 2 - k * n.x, state.h / 2 - k * n.y).scale(k));
@@ -433,7 +620,7 @@
     var ro = new ResizeObserver(function () { resize(); if (!state.fitted && state.w) { state.fitted = true; fit(); } });
     ro.observe(root);
     resize();
-    function destroy() { sim.stop(); ro.disconnect(); }
+    function destroy() { if (sim) sim.stop(); ro.disconnect(); }
     return { destroy: destroy };
   }
 
