@@ -84,3 +84,16 @@ def test_files_are_served_by_fixed_key_only(server: tuple[AppServer, str]) -> No
     assert get(srv, f"/api/runs/{rid}/..%2Freport.json", cookie)[0] == 404
     assert get(srv, f"/api/runs/{rid}/graph.db", cookie)[0] == 404  # the database is never handed out
     assert get(srv, "/api/runs/nope/summary", cookie)[0] == 404
+
+
+def test_the_page_and_its_files_need_the_token_and_load_nothing_from_outside(server: tuple[AppServer, str]) -> None:
+    srv, _ = server
+    assert get(srv, "/")[0] == 401
+    status, body, headers = get(srv, "/?t=secret-token")
+    assert status == 200 and b"VibeSecure" in body
+    assert "script-src 'self'" in headers["Content-Security-Policy"] and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    cookie = {"Cookie": f"{COOKIE}=secret-token"}
+    for path in ("/app.js", "/app.css", "/mark.svg"):
+        assert get(srv, path, cookie)[0] == 200
+    assert get(srv, "/index.html", cookie)[0] == 404  # only the listed paths exist
+    assert get(srv, "/../pyproject.toml", cookie)[0] == 404

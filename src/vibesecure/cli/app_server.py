@@ -29,6 +29,16 @@ FILES = {
     "pending": ("pending.json", "application/json"),
     "graph": (HTML_FILE, "text/html; charset=utf-8"),
 }
+ASSETS = Path(__file__).parent / "app_assets"
+# the page and its files, by exact request path -> (file in app_assets, content type)
+STATIC = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/mark.svg": ("mark.svg", "image/svg+xml"),
+}
+# the app loads nothing from outside itself; the scan's own graph page is framed from here, sandboxed
+APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
 
@@ -87,7 +97,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.UNAUTHORIZED, {"error": "open the address vibesecure printed, it carries the access token"})
             return
         parts = [p for p in url.path.split("/") if p]
-        if parts == ["api", "runs"]:
+        if url.path in STATIC:
+            name, content_type = STATIC[url.path]
+            self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
+        elif parts == ["api", "runs"]:
             self._send(HTTPStatus.OK, json.dumps(runs.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)

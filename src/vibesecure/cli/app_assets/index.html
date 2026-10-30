@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VibeSecure</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="shell" id="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <div class="side-top">
+      <button class="icon-btn" id="collapse" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
+      </button>
+      <button class="icon-btn" id="new-chat" type="button" aria-label="New conversation" title="New conversation">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+
+    <a class="agent" href="#/home" id="agent">
+      <img src="/mark.svg" alt="" width="72" height="72">
+      <span class="agent-name">VibeSecure</span>
+    </a>
+
+    <nav class="nav" aria-label="Main">
+      <button class="nav-item" id="nav-graph" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.3"/><circle cx="18" cy="6" r="2.3"/><circle cx="12" cy="18" r="2.3"/><path d="M8 8l3 8M16.5 8l-3.5 8M8.3 7h7.4"/></svg>
+        <span class="label">Graph</span>
+      </button>
+
+      <div class="group-title label">Conversations</div>
+      <div class="list" id="conversations"></div>
+
+      <button class="nav-item" id="nav-reports" type="button" aria-expanded="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5A.5.5 0 0 1 6.5 20V4a.5.5 0 0 1 .5-.5z"/><path d="M14 3.5V8h4M9 12h6M9 15.5h6"/></svg>
+        <span class="label">Reports</span>
+        <svg class="chev label" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="list" id="reports"></div>
+
+      <div class="group-title label">Next phases</div>
+      <div class="phase" title="Fixing what the scan found. Not built yet."><span class="label">Secure</span><span class="soon label">soon</span></div>
+      <div class="phase" title="Proving findings against a running app. Not built yet."><span class="label">Attack</span><span class="soon label">soon</span></div>
+      <div class="phase" title="A roadmap for your security posture. Not built yet."><span class="label">Improve</span><span class="soon label">soon</span></div>
+    </nav>
+
+    <div class="side-foot label">Runs on this machine only</div>
+  </aside>
+
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
