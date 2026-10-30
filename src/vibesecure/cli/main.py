@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
+from vibesecure.cli.runs import record_run
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
@@ -361,6 +362,7 @@ def scan(
         [f"mcp-scanner ({mcp.not_run_reason})"] if not mcp.ran and mcp.not_run_reason != NOTHING_TO_CHECK else [])
     verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending))
     written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds, summary=summary)
+    record_run(out_dir, target, verdict.status, verdict.text, verdict.counts, cache_dir)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip
     print(format_verdict(verdict, [str(p) for p in written]))
@@ -454,6 +456,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     answer_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     verdict_parser = review_sub.add_parser("verdict", help="where the review stands (JSON)")
     verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")
+    app_parser.add_argument("--port", type=int, default=0, help="port to listen on (default: any free port)")
+    app_parser.add_argument("--no-open", action="store_true", help="print the address but do not open the browser")
     mcp_parser = sub.add_parser("mcp", help="serve the review queue to your coding agent over stdio (no network)")
     mcp_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans", help="the scan's output directory")
     args = parser.parse_args(argv)
@@ -461,6 +466,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from vibesecure.cli.mcp_server import serve  # imported here: the server's dependencies load only when it is used
 
         return serve(args.out)
+    if args.command == "app":
+        from vibesecure.cli.app_server import serve as serve_app  # imported here: the server loads only when it is used
+
+        return serve_app(args.port, open_browser=not args.no_open)
     if args.command == "review":
         return review(args)
     if args.command == "graph":
