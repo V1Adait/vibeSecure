@@ -14,6 +14,7 @@ Text is stored and shown as text, never run or interpreted.
 import re
 import secrets
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -252,6 +253,17 @@ def add_summary(out_dir: Path, cid: str, upto_message_id: int, text: str, call_i
     with connection(cache_dir) as con:
         _chat(con, run_id(out_dir), cid)
         con.execute("INSERT INTO summaries (chat_id, upto_message_id, text, call_id, at) VALUES (?,?,?,?,?)", (cid, upto_message_id, text, call_id, _now()))
+
+
+def wait_open(out_dir: Path, seconds: float, cache_dir: Path | None = None) -> dict[str, Any] | None:
+    """Block until a question is waiting for the coding agent, or `seconds` pass. Checked twice a second, so an agent that
+    keeps calling this answers a new question within about half a second of it being asked."""
+    deadline = time.monotonic() + max(0.0, seconds)
+    while True:
+        item = next_open(out_dir, cache_dir)
+        if item is not None or time.monotonic() >= deadline:
+            return item
+        time.sleep(0.5)
 
 
 def clear_history(cache_dir: Path | None = None) -> None:

@@ -470,8 +470,8 @@
     function waitingCard(chat, host) {
       var card = el('div', 'card notice');
       card.appendChild(el('p', 'lead-text', 'Waiting for your coding agent'));
-      card.appendChild(el('p', 'muted', 'Tell your agent: "Check VibeSecure chat and answer the open question." It can also run this in a terminal:'));
-      card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --out "' + run.path + '"'));
+      card.appendChild(el('p', 'muted', 'Tell your agent once: "Keep answering VibeSecure chat until I say stop." It then answers within seconds. A one-off check works too:'));
+      card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --wait 30 --out "' + run.path + '"'));
       card.appendChild(switchButtons(chat, false));
       host.appendChild(card);
       poller = setInterval(function () {
@@ -589,7 +589,7 @@
       route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));
       var choice = s.chat_route;
       [['agent', 'Your coding agent', 'The default. Your question waits for your agent to pick it up.'],
-       ['key', 'Your API key (OpenRouter)', s.key_available ? 'Streams the answer and spends from the chat cap.' : 'No OPENROUTER_API_KEY is set where vibesecure runs, so this is unavailable.']]
+       ['key', 'Your API key (OpenRouter)', s.key_available ? 'Streams the answer and spends from the chat cap.' : 'No OPENROUTER_API_KEY is set where vibesecure runs. Start it with: uv run --env-file .env vibesecure app']]
         .forEach(function (o) {
           var lab = el('label', 'radio');
           var r = el('input'); r.type = 'radio'; r.name = 'route'; r.value = o[0]; r.checked = choice === o[0];

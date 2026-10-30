@@ -221,3 +221,21 @@ def test_the_trim_drops_extra_scan_facts_first_then_the_oldest_pairs_and_never_t
     assert "message 0" not in trimmed and "message 7" in trimmed  # then the oldest pairs, newest kept
     assert trimmed.rstrip().endswith("Question: orders?")
     assert estimate_tokens(chat_model.CHAT_PREFIX + trimmed) <= int(8000 * 0.7)
+
+
+def test_waiting_returns_a_question_at_once_times_out_when_none_comes_and_catches_a_late_one(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    out, db = make_scan(tmp_path), tmp_path / "cache"
+    started = time.monotonic()
+    assert chats.wait_open(out, 0.6, db) is None and time.monotonic() - started >= 0.5  # nothing asked: gives up after the wait
+    chat = chats.ask(out, "ready?", "agent", cache_dir=db)
+    started = time.monotonic()
+    item = chats.wait_open(out, 5, db)
+    assert item is not None and item["conversation_id"] == chat["id"] and time.monotonic() - started < 1  # already open: no waiting
+    chats.reply(out, chat["id"], "yes", "agent", db)
+    threading.Timer(0.7, lambda: chats.ask(out, "late question", "agent", cid=chat["id"], cache_dir=db)).start()
+    started = time.monotonic()
+    late = chats.wait_open(out, 5, db)
+    assert late is not None and late["question"] == "late question" and time.monotonic() - started < 3  # caught within about a poll of arriving

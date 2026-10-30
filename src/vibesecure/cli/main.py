@@ -428,7 +428,7 @@ def review(args: argparse.Namespace) -> int:
                 chats.reply(args.out, cid, Path(text[1:]).read_text(encoding="utf-8") if text.startswith("@") else text, "agent")
                 print("answer recorded")
             else:
-                item = chats.next_open(args.out)
+                item = chats.wait_open(args.out, min(max(args.wait, 0), 50)) if args.wait else chats.next_open(args.out)
                 print(json.dumps(item and {**item, "scan_folder": str(args.out), "overview": chat_context.overview(args.out), "user_notes": memory.notes_text()}, indent=1))
         else:
             text = Path(args.answer[1:]).read_text(encoding="utf-8") if args.answer.startswith("@") else args.answer
@@ -470,6 +470,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     answer_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     chat_parser = review_sub.add_parser("chat", help="questions people asked in the VibeSecure app: show the next one, or answer it")
     chat_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
+    chat_parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait up to this long (at most 50) for a question instead of returning at once; call it again after each reply")
     chat_parser.add_argument("--reply", nargs=2, metavar=("CONVERSATION_ID", "ANSWER"), help="answer the open question in a conversation (plain text, or @file)")
     verdict_parser = review_sub.add_parser("verdict",help="where the review stands (JSON)")
     verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
