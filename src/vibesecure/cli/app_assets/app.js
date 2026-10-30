@@ -94,6 +94,8 @@
     });
     var g = document.getElementById('nav-graph');
     if (r.name === 'graph') g.setAttribute('aria-current', 'page'); else g.removeAttribute('aria-current');
+    var st = document.getElementById('nav-settings');
+    if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
   }
 
   // ---- views ----
@@ -310,10 +312,71 @@
     return d;
   }
 
+  // ---- settings: the two spend caps and who answers conversations ----
+  function putSettings(body) {
+    return fetch('/api/settings', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+  }
+
+  function field(label, hint, input) {
+    var row = el('label', 'field');
+    row.appendChild(el('span', 'field-label', label));
+    row.appendChild(input);
+    if (hint) row.appendChild(el('span', 'small muted', hint));
+    return row;
+  }
+
+  function settingsPage() {
+    message('Loading settings…');
+    api('/api/settings').then(function (s) {
+      if (route().name !== 'settings') return;
+      var page = el('div', 'page');
+      page.appendChild(el('h1', '', 'Settings'));
+      page.appendChild(el('p', 'lede', 'Caps are in US dollars and apply to model calls only. Nothing passes a cap; when one is reached, the rest is skipped and reported.'));
+      var card = el('div', 'card');
+
+      var scan = el('input', 'search'); scan.type = 'number'; scan.min = '0'; scan.max = String(s.max_cap_usd); scan.step = '0.25'; scan.value = String(s.scan_cap_usd);
+      card.appendChild(field('Scan cap', 'For one scan. Default 2.00, at most ' + s.max_cap_usd.toFixed(2) + '. Also set per scan with --max-cost.', scan));
+      var chat = el('input', 'search'); chat.type = 'number'; chat.min = '0'; chat.max = String(s.max_cap_usd); chat.step = '0.25'; chat.value = String(s.chat_cap_usd);
+      card.appendChild(field('Chat cap', 'For conversations with VibeSecure when they use your API key. Your coding agent route costs nothing here.', chat));
+
+      var route_ = el('div', 'field');
+      route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));
+      var choice = s.chat_route;
+      [['agent', 'Your coding agent', 'The default. Your question waits for your agent to pick it up.'],
+       ['key', 'Your API key (OpenRouter)', s.key_available ? 'Streams the answer and spends from the chat cap.' : 'No OPENROUTER_API_KEY is set where vibesecure runs, so this is unavailable.']]
+        .forEach(function (o) {
+          var lab = el('label', 'radio');
+          var r = el('input'); r.type = 'radio'; r.name = 'route'; r.value = o[0]; r.checked = choice === o[0];
+          if (o[0] === 'key' && !s.key_available) r.disabled = true;
+          r.addEventListener('change', function () { choice = o[0]; });
+          lab.appendChild(r);
+          var t = el('span'); t.appendChild(el('span', '', o[1])); t.appendChild(el('span', 'small muted block', o[2]));
+          lab.appendChild(t);
+          route_.appendChild(lab);
+        });
+      card.appendChild(route_);
+
+      var save = el('button', 'btn', 'Save'); save.type = 'button';
+      var status = el('span', 'small muted'); status.style.marginLeft = '12px';
+      save.addEventListener('click', function () {
+        putSettings({ scan_cap_usd: Number(scan.value), chat_cap_usd: Number(chat.value), chat_route: choice }).then(function (n) {
+          scan.value = String(n.scan_cap_usd); chat.value = String(n.chat_cap_usd);
+          status.textContent = 'Saved.';
+        }, function () { status.textContent = 'Could not save. Reopen the address vibesecure printed.'; });
+      });
+      card.appendChild(save); card.appendChild(status);
+      page.appendChild(card);
+      main.replaceChildren(page);
+    }, function () { message('Could not read the settings.'); });
+  }
+  document.getElementById('nav-settings').addEventListener('click', function () { location.hash = '#/settings'; });
+
   function show() {
     var r = route();
     renderSidebar();
-    if (r.name === 'reports') report(r.id);
+    if (r.name === 'settings') settingsPage();
+    else if (r.name === 'reports') report(r.id);
     else if (r.name === 'graph') graph(r.id);
     else home();
   }

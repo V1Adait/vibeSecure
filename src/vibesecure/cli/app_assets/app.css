@@ -134,6 +134,14 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margi
 .fill { height: 100%; }
 .main:has(> .fill) { overflow: hidden; }
 
+/* settings */
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 18px; }
+.field-label { font-weight: 600; font-size: 14px; }
+.field input[type="number"] { max-width: 160px; flex: none; }
+.radio { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.radio input { margin-top: 4px; }
+.block { display: block; }
+
 /* home */
 .home { min-height: 100%; display: grid; place-items: center; padding: 28px; }
 .home-inner { width: 100%; max-width: 640px; text-align: center; }
