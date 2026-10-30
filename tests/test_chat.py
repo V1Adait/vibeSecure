@@ -7,7 +7,7 @@ import pytest
 
 from vibesecure.cli import chat_context, chat_model, chats
 from vibesecure.model.adapter import ModelCallFailed
-from vibesecure.model.budget import Budget, Usage
+from vibesecure.model.budget import Budget, Usage, estimate_tokens
 
 
 def make_scan(root: Path) -> Path:
@@ -163,3 +163,61 @@ def test_the_chat_cap_stops_a_question_and_a_failed_call_is_reported_not_raised(
     budget = Budget(max_cost_usd=0.5, hard_cap_usd=0.5)
     events = list(chat_model.answer(out, FakeAdapter(["a"], fail=True), budget, "m", "q", []))  # type: ignore[arg-type]
     assert events[-1]["error"].startswith("the model call failed") and budget._held.cost_usd == 0  # the hold was released
+
+
+def conversation(out: Path, db: Path, pairs: int) -> str:
+    cid = ""
+    for i in range(pairs):
+        chat = chats.ask(out, f"question {i}", "key", cid=cid or None, cache_dir=db)
+        cid = chat["id"]
+        chats.reply(out, cid, f"answer {i}", "model", db)
+    return cid
+
+
+def test_nothing_is_summarised_while_the_prompt_is_far_under_the_window(tmp_path: Path) -> None:
+    out, db = make_scan(tmp_path), tmp_path / "cache"
+    cid = conversation(out, db, 6)
+    budget = Budget(max_cost_usd=0.5, hard_cap_usd=0.5)
+    assert chat_model.summarise_if_due(out, cid, FakeAdapter(["s"]), budget, "m", db) == "not_due"  # type: ignore[arg-type]
+    assert chats.latest_summary(out, cid, db) is None
+
+
+def test_a_conversation_past_seventy_percent_is_folded_keeping_the_last_four_pairs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VIBESECURE_CHAT_CONTEXT_TOKENS", "8000")  # a small window, so seventy percent is reached
+    out, db = make_scan(tmp_path), tmp_path / "cache"
+    cid = conversation(out, db, 6)
+    messages = chats.get(out, cid, db)["messages"]
+    budget = Budget(max_cost_usd=0.5, hard_cap_usd=0.5)
+    assert chat_model.summarise_if_due(out, cid, FakeAdapter(["They asked ", "about 0 and 1."]), budget, "m", db) == "answered"  # type: ignore[arg-type]
+    summary = chats.latest_summary(out, cid, db)
+    assert summary == {"text": "They asked about 0 and 1.", "upto_message_id": messages[3]["id"]}  # pairs 0 and 1 folded; 2 to 5 stay
+    call = [c for c in chats.calls(out, cid, db) if c["kind"] == "summary"][0]
+    assert (call["outcome"], call["route"], call["cost_usd"], call["message_id"]) == ("answered", "key", 0.01, messages[3]["id"]) and "question 0" in call["prompt"]
+    assert len(chats.get(out, cid, db)["messages"]) == 12  # nothing was deleted
+    # the next prompt carries the summary and only the messages after it
+    later = [m for m in chats.get(out, cid, db)["messages"] if m["id"] > summary["upto_message_id"]]
+    prompt = chat_model.build_user(out, "next?", later, summary["text"])
+    assert "<conversation_summary>" in prompt and "They asked about 0 and 1." in prompt and "question 0" not in prompt and "question 2" in prompt
+
+
+def test_a_failed_or_capped_summary_stores_nothing_and_is_still_traced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VIBESECURE_CHAT_CONTEXT_TOKENS", "8000")
+    out, db = make_scan(tmp_path), tmp_path / "cache"
+    cid = conversation(out, db, 6)
+    assert chat_model.summarise_if_due(out, cid, FakeAdapter(["x"], fail=True), Budget(max_cost_usd=0.5, hard_cap_usd=0.5), "m", db) == "failed"  # type: ignore[arg-type]
+    assert chat_model.summarise_if_due(out, cid, FakeAdapter(["x"]), Budget(max_cost_usd=0.0, hard_cap_usd=0.0), "m", db) == "cap"  # type: ignore[arg-type]
+    assert chats.latest_summary(out, cid, db) is None
+    assert [c["outcome"] for c in chats.calls(out, cid, db) if c["kind"] == "summary"] == ["failed", "cap"]
+
+
+def test_the_trim_drops_extra_scan_facts_first_then_the_oldest_pairs_and_never_the_question(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out = make_scan(tmp_path)
+    history = [{"id": i, "role": "user" if i % 2 == 0 else "assistant", "text": f"message {i} " + "word " * 400} for i in range(8)]
+    full = chat_model.build_user(out, "orders?", history[:2])
+    assert "orders_table" in full and "message 0" in full  # plenty of room: nothing trimmed
+    monkeypatch.setenv("VIBESECURE_CHAT_CONTEXT_TOKENS", "8000")  # room for about 4,000 tokens
+    trimmed = chat_model.build_user(out, "orders?", history)
+    assert "orders_table" not in trimmed  # the graph facts went first
+    assert "message 0" not in trimmed and "message 7" in trimmed  # then the oldest pairs, newest kept
+    assert trimmed.rstrip().endswith("Question: orders?")
+    assert estimate_tokens(chat_model.CHAT_PREFIX + trimmed) <= int(8000 * 0.7)

@@ -234,6 +234,21 @@ def next_open(out_dir: Path, cache_dir: Path | None = None) -> dict[str, Any] | 
     return None
 
 
+def latest_summary(out_dir: Path, cid: str, cache_dir: Path | None = None) -> dict[str, Any] | None:
+    """The newest summary of a conversation: its text and the id of the last message it covers."""
+    with _conn(cache_dir) as con:
+        _chat(con, run_id(out_dir), cid)
+        row = con.execute("SELECT text, upto_message_id FROM summaries WHERE chat_id = ? ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
+        return {"text": row["text"], "upto_message_id": row["upto_message_id"]} if row else None
+
+
+def add_summary(out_dir: Path, cid: str, upto_message_id: int, text: str, call_id: str | None = None, cache_dir: Path | None = None) -> None:
+    """Keep a summary of the messages up to and including `upto_message_id`. Earlier summaries stay, as part of the record."""
+    with _conn(cache_dir) as con:
+        _chat(con, run_id(out_dir), cid)
+        con.execute("INSERT INTO summaries (chat_id, upto_message_id, text, call_id, at) VALUES (?,?,?,?,?)", (cid, upto_message_id, text, call_id, _now()))
+
+
 def clear_history(cache_dir: Path | None = None) -> None:
     """Delete every conversation, trace and summary: the whole file, with its write-ahead companions."""
     base = _db_path(cache_dir)

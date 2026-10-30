@@ -252,7 +252,10 @@ class _Handler(BaseHTTPRequestHandler):
             model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
             budget = self.server.chat_budget(float(load_settings(self._cache_dir())["chat_cap_usd"]))
             trace: dict[str, Any] = {}
-            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), chat["messages"][:-1], trace)
+            summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)  # what the model gets instead of the older messages
+            covered = summary["upto_message_id"] if summary else 0
+            earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
+            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), earlier, trace, summary["text"] if summary else "")
             try:
                 for event in events:
                     if "done" in event:
@@ -263,9 +266,12 @@ class _Handler(BaseHTTPRequestHandler):
                 pass  # the page went away; the question stays open and can be asked again or cancelled
             finally:
                 events.close()  # settles the budget hold and finishes the trace now, even when the page went away
+                answered = trace.get("outcome") == "answered"
                 if trace:  # every call is traced, whatever happened to it
                     trace.setdefault("message_id", waiting["id"])
                     chats.record_call(out_dir, cid, "answer", "key", str(trace.pop("started")), str(trace.pop("outcome")), self.server.cache_dir, **trace)
+            if answered:  # after the answer is out, so nobody waits for it; a failure only means trimming covers the next question
+                chat_model.summarise_if_due(out_dir, cid, adapter, budget, model, self.server.cache_dir)
         finally:
             self.server.end_stream(cid)
 
