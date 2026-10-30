@@ -246,3 +246,15 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margi
 .gtip[hidden] { display: none; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; }
 @media (max-width: 1100px) { .gsearch { top: 150px; left: 14px; transform: none; width: 292px; min-width: 0; } }
+
+.gfocusline { margin-top: 4px; color: var(--ink); }
+.gkey { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.gkey .gpanel-title { margin-bottom: 4px; }
+.gkey-body[hidden] { display: none; }
+.gkey-row { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.gswatch { width: 18px; height: 3px; border-radius: 2px; flex: none; }
+.gring { width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid #e0642a; background: transparent; margin: 0 4px; }
+.gkey-hub { display: block; margin-top: 6px; text-align: left; background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; font: inherit; }
+.gdetail-body { display: flex; flex-direction: column; gap: 6px; }
+.gcode { margin: 0; padding: 8px; background: #f6f7fa; border: 1px solid var(--line); border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 160px; }
+.gdetail-body .small { overflow-wrap: anywhere; }

@@ -280,6 +280,60 @@ def test_the_graph_map_is_a_bounded_slice_with_findings_clusters_and_no_loose_no
     assert len(build_map(out / "graph.db", max_nodes=2, min_group=4)["nodes"]) == 0  # under a small cap nothing is left that forms a group
 
 
+def test_the_focused_view_keeps_tools_gates_and_untrusted_paths_and_docs_and_frontend_packages_are_left_out(tmp_path: Path) -> None:
+    import sqlite3
+
+    from vibesecure.report.graph_map import build_map
+
+    out = tmp_path / "scan"
+    out.mkdir()
+    con = sqlite3.connect(out / "graph.db")
+    con.executescript(
+        "CREATE TABLE nodes (id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL);"
+        "CREATE TABLE edges (source TEXT NOT NULL, target TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (source, target, type));"
+        "CREATE TABLE findings (id TEXT PRIMARY KEY, check_id TEXT NOT NULL, data TEXT NOT NULL);"
+        "CREATE TABLE node_findings (node_id TEXT NOT NULL, finding_id TEXT NOT NULL, PRIMARY KEY (node_id, finding_id));"
+        "INSERT INTO nodes VALUES ('app/h.py::handler','Function','handler','{}'), ('app/h.py::call#llm_call:x','LLMCall','x','{}'),"
+        " ('app/h.py::tool#tool','Tool','run_tool','{}'), ('input:env:KEY','RuntimeInput','KEY','{}'), ('app/other.py::f','Function','f','{}'),"
+        " ('pkg:npm/react','Package','react','{}'), ('pkg:npm/openai','Package','openai','{}'), ('docs/site/page.ts::g','Function','g','{}');"
+        "INSERT INTO edges VALUES ('app/h.py::handler','app/h.py::call#llm_call:x','invokes','{}'), ('app/h.py::handler','app/h.py::tool#tool','invokes','{}'),"
+        " ('app/h.py::handler','input:env:KEY','reads_input','{}'), ('app/h.py::tool#tool','app/h.py::call#llm_call:x','delegates_to','{}'),"
+        " ('app/other.py::f','pkg:npm/openai','invokes','{}'), ('docs/site/page.ts::g','pkg:npm/react','invokes','{}');"
+    )
+    con.commit()
+    con.close()
+    data = build_map(out / "graph.db", min_group=1)
+    ids = {n["id"] for n in data["nodes"]}
+    assert "pkg:npm/react" not in ids and "docs/site/page.ts::g" not in ids and data["totals"]["left_out"] == 2  # front end and docs site, in both views
+    focus = {n["id"] for n in data["nodes"] if n["focus"]}
+    assert focus == {"app/h.py::handler", "app/h.py::call#llm_call:x", "app/h.py::tool#tool", "input:env:KEY"}  # not the unrelated function or package
+
+
+def test_the_node_detail_has_a_readable_title_the_code_and_what_feeds_and_follows_it(tmp_path: Path) -> None:
+    from vibesecure.report.graph_map import node_detail
+
+    out = make_scan(tmp_path)
+    make_graph(out)
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "app" / "a.py").write_text("one\ntwo\nthree\n", encoding="utf-8")
+    import sqlite3
+
+    con = sqlite3.connect(out / "graph.db")
+    evidence = '{"evidence":{"file":"app/a.py","start_line":2,"end_line":3,"extraction_method":"labelled library call"},"attrs":{"symbol":"openai.chat.create"}}'
+    con.execute("UPDATE nodes SET data = ? WHERE id = 'app/a.py::call#llm_call:x'", (evidence,))
+    con.execute("INSERT INTO edges VALUES ('app/a.py::<module>','app/a.py::call#llm_call:x','invokes','{}')")
+    con.commit()
+    con.close()
+    detail = node_detail(out / "graph.db", "app/a.py::call#llm_call:x", repo)
+    assert detail is not None
+    assert detail["title"].startswith("Model call:") and detail["snippet"] == "two\nthree" and detail["file"] == "app/a.py"
+    assert detail["findings"][0]["severity"] == "high" and [n["type"] for n in detail["fed_by"]] == ["Module"]
+    assert node_detail(out / "graph.db", "no such node", repo) is None
+    bare = node_detail(out / "graph.db", "app/a.py::call#llm_call:x", None)
+    assert bare is not None and bare["snippet"] == ""  # no scanned folder, no code
+
+
 def test_the_app_serves_the_map_the_d3_copy_and_marks_the_project_it_was_started_in(server: tuple[AppServer, str], tmp_path: Path) -> None:
     srv, rid = server
     cookie = {"Cookie": f"{COOKIE}=secret-token"}

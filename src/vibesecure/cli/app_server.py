@@ -149,6 +149,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, json.dumps(listed).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "map":
             self._map(parts[2], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "node":
+            self._node(parts[2], parse_qs(url.query).get("id", [""])[0], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
@@ -385,6 +387,23 @@ class _Handler(BaseHTTPRequestHandler):
                 body = json.dumps(build_map(db)).encode("utf-8")
                 self.server.map_cache = {key: body}  # one scan at a time: a big graph is a few hundred KB
         self._send(HTTPStatus.OK, body, "application/json", cookie)
+
+    def _node(self, rid: str, node_id: str, cookie: dict[str, str]) -> None:
+        """One node of the graph for the detail card (report/graph_map.py): title, place, code, neighbours, findings."""
+        out_dir = self._run_dir(rid)
+        db = out_dir / "graph.db" if out_dir else None
+        run = runs.find_run(rid, self.server.cache_dir)
+        if db is None or not db.is_file() or not node_id or len(node_id) > 1000:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
+            return
+        from vibesecure.report.graph_map import node_detail
+
+        target = Path(str(run["target"])) if run and run.get("target") else None
+        detail = node_detail(db, node_id, target if target and target.is_dir() else None)
+        if detail is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
+            return
+        self._send(HTTPStatus.OK, json.dumps(detail).encode("utf-8"), "application/json", cookie)
 
     def _run_file(self, rid: str, key: str, cookie: dict[str, str]) -> None:
         run = runs.find_run(rid, self.server.cache_dir)

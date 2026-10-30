@@ -12,6 +12,23 @@
   var SEV = { critical: '#c22d3a', high: '#e0642a', medium: '#d09a12', low: '#5b7fb5', info: '#8a8f98' };
   var HUBS = { Package: 1, Agent: 1, Tool: 1, Credential: 1, ApprovalGate: 1, DeployTarget: 1, ControlLoop: 1, SharedState: 1 };
   var d3ready = null;
+  // how each kind of link is drawn and what it means, for the legend
+  var EDGES = {
+    passes_untrusted_to: ['#e0642a', 'untrusted data flows to'], invokes: ['#8fa0c0', 'calls'], guarded_by: ['#2ea66f', 'guarded by a gate'],
+    delegates_to: ['#8c5bd6', 'hands work to a tool'], egresses_to: ['#d24ccb', 'sends data out to'], writes_to: ['#1f9fa8', 'writes to'],
+    reads_input: ['#35a5c9', 'reads input from'], spawns: ['#b08a4a', 'starts'], imports: ['#a0a8b8', 'imports'], 'in': ['#c3cad8', 'is in the same file']
+  };
+  // the focused view is laid out in columns, so a missing gate shows as a gap
+  var COLUMNS = [
+    { title: 'UNTRUSTED INPUT', kinds: { Source: 1, RuntimeInput: 1 } },
+    { title: 'CODE THAT HANDLES IT', kinds: { Function: 1, Class: 1, Module: 1 } },
+    { title: 'MODEL CALLS', kinds: { LLMCall: 1, Agent: 1, ControlLoop: 1, Prompt: 1, ModelConfig: 1 } },
+    { title: 'TOOLS, GATES AND SINKS', kinds: { Tool: 1, ApprovalGate: 1, Operation: 1, SharedState: 1, Package: 1, LogSink: 1, Credential: 1, DeployTarget: 1, CIWorkflow: 1 } }
+  ];
+  function columnOf(type) {
+    for (var i = 0; i < COLUMNS.length; i++) if (COLUMNS[i].kinds[type]) return i;
+    return 1;
+  }
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -63,7 +80,9 @@
     host.appendChild(root);
     var ctx = canvas.getContext('2d');
 
-    var nodes = data.nodes.map(function (n) { return Object.assign({}, n, { r: Math.min(15, 2.6 + Math.sqrt(n.degree || 0) * 1.05 + (n.findings ? 1.5 : 0)) }); });
+    // the focused view (model calls, tools, gates and the untrusted paths to them) is the default when the scan has one
+    var focusMode = opts.focus !== undefined ? opts.focus : (data.totals.focus_nodes || 0) >= 3;
+    var nodes = data.nodes.filter(function (n) { return !focusMode || n.focus; }).map(function (n) { return Object.assign({}, n, { r: Math.min(15, 2.6 + Math.sqrt(n.degree || 0) * 1.05 + (n.findings ? 1.5 : 0)) }); });
     var byId = {};
     nodes.forEach(function (n) { byId[n.id] = n; });
     var links = data.members.concat(data.edges).filter(function (e) { return byId[e.s] && byId[e.t]; })
@@ -76,14 +95,16 @@
 
     var state = { hidden: {}, labels: true, links: true, onlyFindings: false, hover: null, selected: null, found: null, tf: d3.zoomIdentity, w: 0, h: 0 };
 
+    var COL_GAP = 380;
+    function colX(n) { return (columnOf(n.type) - (COLUMNS.length - 1) / 2) * COL_GAP; }
     var sim = d3.forceSimulation(nodes)
       .force('link', d3.forceLink(links).id(function (n) { return n.id; })
-        .distance(function (l) { return l.type === 'in' ? 30 : 74; }).strength(function (l) { return l.type === 'in' ? 0.9 : 0.22; }))
-      .force('charge', d3.forceManyBody().strength(-46).distanceMax(300))
-      .force('x', d3.forceX().strength(0.035)).force('y', d3.forceY().strength(0.035))
-      .force('collide', d3.forceCollide().radius(function (n) { return n.r + 2.5; }))
+        .distance(function (l) { return l.type === 'in' ? 30 : 74; }).strength(function (l) { return focusMode ? 0.05 : l.type === 'in' ? 0.9 : 0.22; }))
+      .force('charge', d3.forceManyBody().strength(focusMode ? -260 : -46).distanceMax(focusMode ? 420 : 300))
+      .force('x', d3.forceX(focusMode ? colX : 0).strength(focusMode ? 0.9 : 0.035)).force('y', d3.forceY().strength(focusMode ? 0.012 : 0.035))
+      .force('collide', d3.forceCollide().radius(function (n) { return n.r + (focusMode ? 13 : 2.5); }))
       .alphaDecay(0.035).stop();
-    for (var i = 0; i < 160; i++) sim.tick();   // settle before the first frame so the picture opens composed
+    for (var i = 0; i < 220; i++) sim.tick();   // settle before the first frame so the picture opens composed
 
     function visible(n) {
       if (state.hidden[n.type]) return false;
@@ -102,8 +123,10 @@
       if (!nodes.length || !state.w) return;
       var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       nodes.forEach(function (n) { if (n.x < x0) x0 = n.x; if (n.x > x1) x1 = n.x; if (n.y < y0) y0 = n.y; if (n.y > y1) y1 = n.y; });
-      var k = Math.min(0.95, 0.88 * Math.min(state.w / Math.max(1, x1 - x0), state.h / Math.max(1, y1 - y0)));
-      var t = d3.zoomIdentity.translate(state.w / 2 - k * (x0 + x1) / 2, state.h / 2 - k * (y0 + y1) / 2).scale(k);
+      // fit into the space the panels leave free: right of the project card, below the search bar
+      var padL = state.w > 1000 ? 290 : 20, padT = 170, aw = state.w - padL - 20, ah = state.h - padT - 20;
+      var k = Math.min(1.1, 0.92 * Math.min(aw / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0)));
+      var t = d3.zoomIdentity.translate(padL + aw / 2 - k * (x0 + x1) / 2, padT + ah / 2 - k * (y0 + y1) / 2).scale(k);
       d3.select(canvas).call(zoom.transform, t);
     }
     var zoom = d3.zoom().scaleExtent([0.15, 10]).on('zoom', function (e) { state.tf = e.transform; draw(); });
@@ -123,7 +146,7 @@
       return n !== focus && (neighbours[focus.id] || []).indexOf(n.id) < 0;
     }
     function showLabel(n) {
-      return n === state.hover || n === state.selected || n === state.found || (state.labels && (HUBS[n.type] || (n.type === 'Module' && (n.degree || 0) >= 8) || (n.severity === 'critical' && n.findings)));
+      return n === state.hover || n === state.selected || n === state.found || (state.labels && (HUBS[n.type] || focusMode || (n.type === 'Module' && (n.degree || 0) >= 8) || (n.severity === 'critical' && n.findings)));
     }
 
     function draw() {
@@ -140,11 +163,17 @@
           var a = l.source, b = l.target;
           if (!visible(a) || !visible(b)) return;
           var hot = focus && (a === focus || b === focus);
-          var risk = l.type === 'passes_untrusted_to';
-          ctx.strokeStyle = risk ? 'rgba(224,100,42,.65)' : hot ? 'rgba(60,80,130,.55)' : l.type === 'in' ? 'rgba(90,110,160,.10)' : 'rgba(90,110,160,.17)';
-          ctx.lineWidth = (risk ? 1.4 : hot ? 1.2 : 0.7) / Math.sqrt(k);
-          if (focus && !hot) ctx.globalAlpha = 0.35;
+          var risk = l.type === 'passes_untrusted_to', style = EDGES[l.type];
+          ctx.strokeStyle = focusMode && style ? style[0] : risk ? 'rgba(224,100,42,.65)' : hot ? 'rgba(60,80,130,.55)' : l.type === 'in' ? 'rgba(90,110,160,.10)' : 'rgba(90,110,160,.17)';
+          ctx.lineWidth = (risk ? 1.6 : hot ? 1.4 : focusMode ? 1 : 0.7) / Math.sqrt(k);
+          ctx.globalAlpha = focus && !hot ? 0.2 : focusMode && !risk && l.type !== 'guarded_by' ? 0.55 : 1;
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          if (focusMode) {   // an arrowhead near the target says which way it flows
+            var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / len, uy = dy / len, s = 5 / Math.sqrt(k);
+            var px = b.x - ux * (b.r + 3), py = b.y - uy * (b.r + 3);
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - ux * s - uy * s * 0.6, py - uy * s + ux * s * 0.6); ctx.lineTo(px - ux * s + uy * s * 0.6, py - uy * s - ux * s * 0.6); ctx.closePath();
+            ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+          }
           ctx.globalAlpha = 1;
         });
       }
@@ -154,9 +183,11 @@
         ctx.globalAlpha = faded(n) ? 0.22 : 1;
         var size = n.r * 2 * 2.1;   // the sprite's halo is wider than its core
         ctx.drawImage(sprite(color(n.type)), n.x - size / 2, n.y - size / 2, size, size);
-        if (n.findings) {   // a ring in the severity colour marks a node with findings
-          ctx.strokeStyle = SEV[n.severity] || SEV.info; ctx.lineWidth = 1.6 / Math.sqrt(k);
-          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2.2, 0, 6.2832); ctx.stroke();
+        if (n.findings && n.severity !== 'low' && n.severity !== 'info') {   // a ring in the severity colour: thick for critical and high
+          var loud = n.severity === 'critical' || n.severity === 'high';
+          ctx.strokeStyle = SEV[n.severity]; ctx.lineWidth = (loud ? 3 : 1.4) / Math.sqrt(k);
+          ctx.beginPath(); ctx.arc(n.x, n.y, n.r + (loud ? 4 : 2.2), 0, 6.2832); ctx.stroke();
+          if (loud) { ctx.globalAlpha *= 0.18; ctx.fillStyle = SEV[n.severity]; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 9, 0, 6.2832); ctx.fill(); ctx.globalAlpha = 1; }
         }
         if (n === state.selected || n === state.found) {
           ctx.strokeStyle = '#17181a'; ctx.lineWidth = 1.4 / Math.sqrt(k);
@@ -167,6 +198,12 @@
 
       // labels in screen space so they stay readable at any zoom; skip one that would sit on another
       ctx.restore();
+      if (focusMode && nodes.length) {
+        var top = Infinity;
+        nodes.forEach(function (n) { if (n.y < top) top = n.y; });
+        ctx.font = '600 10px system-ui, -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9aa3b2';
+        COLUMNS.forEach(function (c, i) { ctx.fillText(c.title, ((i - (COLUMNS.length - 1) / 2) * COL_GAP) * k + state.tf.x, (top - 44) * k + state.tf.y); });
+      }
       ctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textBaseline = 'middle';
       var taken = [];
@@ -175,7 +212,7 @@
         .forEach(function (n) {
           var x = n.x * k + state.tf.x, y = n.y * k + state.tf.y - n.r * k - 9;
           if (x < -40 || y < -20 || x > state.w + 40 || y > state.h + 20) return;
-          var w = ctx.measureText(n.label).width + 12, box = [x - w / 2, y - 9, x + w / 2, y + 9];
+          var w = ctx.measureText(n.label).width + 12, box = [x - w / 2 - 4, y - 13, x + w / 2 + 4, y + 13];  // padded so two names never touch
           var forced = n === state.hover || n === state.selected || n === state.found;
           if (!forced && taken.some(function (t) { return box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]; })) return;
           taken.push(box);
@@ -215,19 +252,37 @@
       if (!n) return;
       var head = el('div', 'gdetail-head');
       var dot = el('span', 'gdot'); dot.style.background = color(n.type); head.appendChild(dot);
-      head.appendChild(el('b', '', n.label));
+      var titleEl = el('b', '', n.label); head.appendChild(titleEl);
       var close = el('button', 'gclose', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close');
       close.addEventListener('click', function () { select(null); });
       head.appendChild(close); detail.appendChild(head);
-      detail.appendChild(el('div', 'small muted', n.type + ' · ' + (neighbours[n.id] || []).length + ' links shown'));
-      detail.appendChild(el('div', 'mono gdetail-id', n.id));
-      if (n.findings) {
-        var f = el('div', 'gdetail-finds');
-        var tag = el('span', 'tag sev-' + n.severity); tag.appendChild(el('span', 'dot')); tag.appendChild(document.createTextNode(n.findings + ' finding' + (n.findings > 1 ? 's' : '') + ', worst ' + n.severity));
-        f.appendChild(tag);
-        n.titles.forEach(function (t) { f.appendChild(el('div', 'small', t)); });
-        detail.appendChild(f);
+      var body = el('div', 'gdetail-body'); detail.appendChild(body);
+      function list(title, items) {
+        if (!items || !items.length) return;
+        body.appendChild(el('div', 'gpanel-title', title));
+        items.forEach(function (x) { body.appendChild(el('div', 'small', x.label + ' (' + x.type + ', ' + (EDGES[x.via] ? EDGES[x.via][1] : x.via) + ')')); });
       }
+      function fill(d) {
+        titleEl.textContent = d.title;
+        if (d.about) body.appendChild(el('div', 'small muted', d.about));
+        if (d.file) body.appendChild(el('div', 'mono small gdetail-id', d.file + (d.start_line ? ':' + d.start_line + (d.end_line > d.start_line ? '-' + d.end_line : '') : '')));
+        if (d.found_by) body.appendChild(el('div', 'small muted', 'Found by: ' + d.found_by));
+        if (d.snippet) body.appendChild(el('pre', 'gcode', d.snippet));
+        if (d.findings.length) {
+          body.appendChild(el('div', 'gpanel-title', 'FINDINGS (' + d.findings.length + ')'));
+          d.findings.forEach(function (f) {
+            var one = el('div', 'gdetail-finds'), tag = el('span', 'tag sev-' + f.severity); tag.appendChild(el('span', 'dot')); tag.appendChild(document.createTextNode(f.severity));
+            one.appendChild(tag); one.appendChild(el('div', 'small', f.title)); if (f.message) one.appendChild(el('div', 'small muted', f.message));
+            body.appendChild(one);
+          });
+        }
+        list('FED BY', d.fed_by); list('REACHES', d.reaches);
+      }
+      if (opts.fetchNode) {
+        body.appendChild(el('div', 'small muted', 'Loading…'));
+        opts.fetchNode(n.id).then(function (d) { if (state.selected !== n) return; body.replaceChildren(); fill(d); })
+          .catch(function () { if (state.selected !== n) return; body.replaceChildren(el('div', 'small muted', n.type + ' · ' + n.label)); });
+      } else body.appendChild(el('div', 'small muted', n.type + ' · ' + (neighbours[n.id] || []).length + ' links shown'));
       if (opts.onAsk) {
         var ask = el('button', 'btn', 'Ask VibeSecure about this'); ask.type = 'button';
         ask.addEventListener('click', function () { opts.onAsk('Tell me about ' + n.label + ' (' + n.type + ', ' + n.id + '): what does it do and does it matter for security?'); });
@@ -245,9 +300,29 @@
     titleRow.appendChild(pick);
     card.appendChild(titleRow);
     var t = data.totals;
-    var counts = el('div', 'small muted', t.shown_nodes.toLocaleString() + ' of ' + t.nodes.toLocaleString() + ' nodes');
-    counts.title = 'The most relevant are drawn: everything with a medium or worse finding, then the most connected. Names, kinds and counts in the legend are for the whole scan.';
+    var counts = el('div', 'small muted', nodes.length.toLocaleString() + ' of ' + t.nodes.toLocaleString() + ' nodes');
+    counts.title = (focusMode ? 'Focused: model calls, tools, gates and the paths from untrusted inputs to them. ' : 'The most relevant are drawn: everything with a medium or worse finding, then the most connected. ')
+      + (t.left_out ? t.left_out.toLocaleString() + ' documentation-site and front-end nodes (react, mermaid, katex ...) are left out of both views.' : '');
     card.appendChild(counts);
+    card.appendChild(el('div', 'small gfocusline', focusMode ? 'Model calls, tools, gates and what feeds them.' : 'The full graph, without documentation-site and front-end code.'));
+    var key = el('div', 'gkey'), keyHead = el('button', 'gpanel-title gtoggle', 'KEY  −'); keyHead.type = 'button';
+    var keyBody = el('div', 'gkey-body');
+    keyHead.addEventListener('click', function () { keyBody.hidden = !keyBody.hidden; keyHead.textContent = keyBody.hidden ? 'KEY  +' : 'KEY  −'; });
+    var seenTypes = {}; links.forEach(function (l) { seenTypes[l.type] = (seenTypes[l.type] || 0) + 1; });
+    Object.keys(EDGES).forEach(function (type) {
+      if (!seenTypes[type] || type === 'in' && focusMode) return;
+      var r = el('div', 'gkey-row'), sw = el('span', 'gswatch'); sw.style.background = EDGES[type][0];
+      r.appendChild(sw); r.appendChild(el('span', 'small', EDGES[type][1])); keyBody.appendChild(r);
+    });
+    var rr = el('div', 'gkey-row'), ring = el('span', 'gswatch gring'); rr.appendChild(ring);
+    rr.appendChild(el('span', 'small', 'red or orange ring: critical or high finding')); keyBody.appendChild(rr);
+    var busiest = null, into = {};
+    links.forEach(function (l) { if (l.type === 'passes_untrusted_to') { into[l.target.id] = (into[l.target.id] || 0) + 1; if (!busiest || into[l.target.id] > into[busiest.id]) busiest = l.target; } });
+    if (busiest && into[busiest.id] > 2) {
+      var hub = el('button', 'gkey-hub small', 'Busiest: ' + busiest.label + ' (' + busiest.type + '), where ' + into[busiest.id] + ' untrusted flows arrive');
+      hub.type = 'button'; hub.addEventListener('click', function () { focusOn(busiest); }); keyBody.appendChild(hub);
+    }
+    key.appendChild(keyHead); key.appendChild(keyBody); card.appendChild(key);
     var list = el('div', 'glist'); list.hidden = true; list.setAttribute('role', 'listbox');
     (opts.runs || []).forEach(function (r) {
       var row = el('button', 'glist-row' + (r.id === opts.runId ? ' on' : '')); row.type = 'button'; row.setAttribute('role', 'option');
@@ -345,6 +420,9 @@
       c.addEventListener('change', function () { state[key] = c.checked; draw(); });
       l.appendChild(c); l.appendChild(el('span', '', label)); ctlBody.appendChild(l);
     }
+    var fl = el('label', 'gopt'); var fc = el('input'); fc.type = 'checkbox'; fc.checked = focusMode;
+    fc.addEventListener('change', function () { destroy(); start(host, data, Object.assign({}, opts, { focus: fc.checked })); });
+    fl.appendChild(fc); fl.appendChild(el('span', '', 'Focused view (untick for the full graph)')); ctlBody.appendChild(fl);
     option('Show names', 'labels'); option('Show links', 'links'); option('Only nodes with findings', 'onlyFindings');
     var reset = el('button', 'btn', 'Fit to screen'); reset.type = 'button'; reset.addEventListener('click', fit);
     ctlBody.appendChild(reset);
@@ -355,7 +433,8 @@
     var ro = new ResizeObserver(function () { resize(); if (!state.fitted && state.w) { state.fitted = true; fit(); } });
     ro.observe(root);
     resize();
-    return { destroy: function () { sim.stop(); ro.disconnect(); } };
+    function destroy() { sim.stop(); ro.disconnect(); }
+    return { destroy: destroy };
   }
 
   window.VSGraph = { mount: mount };

@@ -176,6 +176,7 @@
       if (route().name !== 'graph') return null;
       return window.VSGraph.mount(host, data, {
         runs: runs, runId: run.id,
+        fetchNode: function (id) { return api('/api/runs/' + run.id + '/node?id=' + encodeURIComponent(id)); },
         onPick: function (rid) { location.hash = '#/graph/' + rid; },
         onAsk: function (text) { send(run.id, '', text, '', function (err) { if (err) toast(friendly(err)); }); }
       }).then(function (g) { drawn = g; });
