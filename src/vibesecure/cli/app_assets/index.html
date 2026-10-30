@@ -8,6 +8,15 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<header class="topbar">
+  <nav class="phases" aria-label="Phases">
+    <button class="phase-tab" type="button" aria-current="page">Scan</button>
+    <button class="phase-tab" type="button" aria-disabled="true" title="Fixing what the scan found. Not built yet.">Secure <span class="soon">soon</span></button>
+    <button class="phase-tab" type="button" aria-disabled="true" title="Attacking your running app to prove findings. Not built yet.">Red team <span class="soon">soon</span></button>
+    <button class="phase-tab" type="button" aria-disabled="true" title="Not designed yet.">Evaluate <span class="soon">soon</span></button>
+    <button class="phase-tab" type="button" aria-disabled="true" title="A roadmap for your security posture. Not built yet.">Improve <span class="soon">soon</span></button>
+  </nav>
+</header>
 <div class="shell" id="shell">
   <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <div class="side-top">
@@ -40,10 +49,6 @@
       </button>
       <div class="list" id="reports"></div>
 
-      <div class="group-title label">Next phases</div>
-      <div class="phase" title="Fixing what the scan found. Not built yet."><span class="label">Secure</span><span class="soon label">soon</span></div>
-      <div class="phase" title="Proving findings against a running app. Not built yet."><span class="label">Attack</span><span class="soon label">soon</span></div>
-      <div class="phase" title="A roadmap for your security posture. Not built yet."><span class="label">Improve</span><span class="soon label">soon</span></div>
     </nav>
 
     <div class="side-foot label">Runs on this machine only</div>
