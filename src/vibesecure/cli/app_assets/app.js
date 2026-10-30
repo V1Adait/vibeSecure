@@ -62,7 +62,7 @@
   });
   document.getElementById('new-chat').addEventListener('click', function () { var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home'; });
   document.getElementById('nav-graph').addEventListener('click', function () {
-    var id = currentRun() || (runs[0] && runs[0].id);
+    var id = currentRun() || (defaultRun() && defaultRun().id);
     location.hash = id ? '#/graph/' + id : '#/graph';
   });
 
@@ -156,16 +156,30 @@
     main.replaceChildren(p);
   }
 
+  // the scan of the project vibesecure was started in, else the newest scan
+  function defaultRun() { return runs.filter(function (r) { return r.here; })[0] || runs[0]; }
+  var drawn = null;
+
+  function toast(text) {
+    var t = el('div', 'toast', text);
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 5000);
+  }
+
   function graph(id) {
-    var run = runs.filter(function (r) { return r.id === id; })[0] || runs[0];
+    var run = runs.filter(function (r) { return r.id === id; })[0] || defaultRun();
     if (!run) { message('No scans yet. Run vibesecure scan on a project, then open its graph here.'); return; }
-    var frame = el('iframe', 'graph-frame');
-    frame.title = 'Graph of ' + run.repo;
-    frame.setAttribute('sandbox', 'allow-scripts');
-    frame.src = '/api/runs/' + run.id + '/graph';
-    var box = el('div', 'fill');
-    box.appendChild(frame);
-    main.replaceChildren(box);
+    var host = el('div', 'fill');
+    host.appendChild(el('p', 'lede gloading', 'Drawing the map of ' + run.repo + '…'));
+    main.replaceChildren(host);
+    api('/api/runs/' + run.id + '/map').then(function (data) {
+      if (route().name !== 'graph') return null;
+      return window.VSGraph.mount(host, data, {
+        runs: runs, runId: run.id,
+        onPick: function (rid) { location.hash = '#/graph/' + rid; },
+        onAsk: function (text) { send(run.id, '', text, '', function (err) { if (err) toast(friendly(err)); }); }
+      }).then(function (g) { drawn = g; });
+    }).catch(function () { if (route().name === 'graph') message('This scan has no graph to draw.'); });
   }
 
   function load(run) {
@@ -631,6 +645,7 @@
   function show() {
     var r = route();
     stopLive();
+    if (drawn) { drawn.destroy(); drawn = null; }
     renderSidebar();
     if (r.name === 'chat') chatView(r.id, r.sub);
     else if (r.name === 'settings') settingsPage();

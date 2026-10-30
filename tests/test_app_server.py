@@ -243,3 +243,54 @@ def test_the_launch_route_streams_an_agents_answer_and_traces_it_with_the_cost_i
     assert chats.get(out, chat["id"], srv.cache_dir)["messages"][-1]["by"] == "claude-code"
     call = chats.calls(out, chat["id"], srv.cache_dir)[0]
     assert (call["route"], call["model"], call["outcome"], call["cost_usd"], call["input_tokens"]) == ("launch", "claude-code", "answered", 0.04, 2) and call["seconds"] is not None
+
+
+def make_graph(out: Path) -> None:
+    import sqlite3
+
+    con = sqlite3.connect(out / "graph.db")
+    con.executescript(
+        "CREATE TABLE nodes (id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL);"
+        "CREATE TABLE edges (source TEXT NOT NULL, target TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (source, target, type));"
+        "CREATE TABLE findings (id TEXT PRIMARY KEY, check_id TEXT NOT NULL, data TEXT NOT NULL);"
+        "CREATE TABLE node_findings (node_id TEXT NOT NULL, finding_id TEXT NOT NULL, PRIMARY KEY (node_id, finding_id));"
+        "INSERT INTO nodes VALUES ('app/a.py::<module>','Module','app/a.py','{}'), ('app/a.py::call#llm_call:x','LLMCall','x','{}'), ('pkg:pypi/openai','Package','openai','{}'), ('lonely.py::<module>','Module','lonely.py','{}'), ('app/b.py::<module>','Module','app/b.py','{}'), ('x.py::<module>','Module','x.py','{}'), ('y.py::<module>','Module','y.py','{}');"
+        "INSERT INTO edges VALUES ('app/a.py::<module>','pkg:pypi/openai','imports','{}'), ('app/b.py::<module>','pkg:pypi/openai','imports','{}'), ('x.py::<module>','y.py::<module>','imports','{}');"
+        "INSERT INTO findings VALUES ('f1','c','{\"severity\":\"high\",\"title\":\"Key in code\"}');"
+        "INSERT INTO node_findings VALUES ('app/a.py::call#llm_call:x','f1');"
+    )
+    con.commit()
+    con.close()
+
+
+def test_the_graph_map_is_a_bounded_slice_with_findings_clusters_and_no_loose_nodes(tmp_path: Path) -> None:
+    from vibesecure.report.graph_map import build_map
+
+    out = make_scan(tmp_path)
+    make_graph(out)
+    data = build_map(out / "graph.db", min_group=4)
+    ids = {n["id"] for n in data["nodes"]}
+    assert "lonely.py::<module>" not in ids  # nothing links to it: it would float on its own
+    assert not ({"x.py::<module>", "y.py::<module>"} & ids)  # a linked pair is still a group of two: too small to draw
+    assert {"app/a.py::<module>", "pkg:pypi/openai", "app/a.py::call#llm_call:x"} <= ids
+    hit = next(n for n in data["nodes"] if n["id"] == "app/a.py::call#llm_call:x")
+    assert (hit["severity"], hit["findings"], hit["titles"]) == ("high", 1, ["Key in code"])
+    assert data["members"] == [{"s": "app/a.py::<module>", "t": "app/a.py::call#llm_call:x", "type": "in"}]  # a file's members hang from its module
+    assert data["type_counts"]["Module"] == 5 and data["totals"]["nodes"] == 7 and data["totals"]["shown_nodes"] == 4  # the legend shows real counts
+    assert len(build_map(out / "graph.db", max_nodes=2, min_group=4)["nodes"]) == 0  # under a small cap nothing is left that forms a group
+
+
+def test_the_app_serves_the_map_the_d3_copy_and_marks_the_project_it_was_started_in(server: tuple[AppServer, str], tmp_path: Path) -> None:
+    srv, rid = server
+    cookie = {"Cookie": f"{COOKIE}=secret-token"}
+    assert get(srv, f"/api/runs/{rid}/map", cookie)[0] == 404  # this scan has no graph.db
+    out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
+    make_graph(out)
+    status, body, _ = get(srv, f"/api/runs/{rid}/map", cookie)
+    assert status == 200 and json.loads(body)["totals"]["nodes"] == 7
+    assert get(srv, f"/api/runs/{rid}/map")[0] == 401  # no cookie, no map
+    status, js, headers = get(srv, "/d3.bundle.js", cookie)
+    assert status == 200 and b"forceSimulation" in js and headers["Content-Type"].startswith("text/javascript")
+    assert get(srv, "/d3.bundle.js")[0] == 401 and get(srv, "/graph.js", cookie)[0] == 200
+    listed = json.loads(get(srv, "/api/runs", cookie)[1])
+    assert listed[0]["here"] is False  # the test scan's project is not the folder the tests run in
