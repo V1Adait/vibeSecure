@@ -11,7 +11,7 @@ from pathlib import Path
 from vibesecure.model.budget import HARD_CAP_USD, MAX_CAP_USD
 
 SETTINGS_FILE = "settings.json"
-ROUTES = ("agent", "key")  # who answers VibeSecure conversations: the coding agent (default) or the user's API key
+ROUTES = ("agent", "key", "launch")  # who answers: the coding agent the person prompts (default), their API key, or an agent the app starts
 DEFAULTS: dict[str, float | str] = {"scan_cap_usd": HARD_CAP_USD, "chat_cap_usd": 0.50, "chat_route": "agent"}
 
 

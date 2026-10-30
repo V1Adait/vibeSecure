@@ -354,6 +354,7 @@
 
   function friendly(err) {
     if (err.code === 'no_key') return 'No API key was found. Set OPENROUTER_API_KEY where vibesecure runs, or pick your coding agent in Settings.';
+    if (err.code === 'no_agent') return 'Claude Code was not found on this machine. Pick another way to answer in Settings.';
     if (err.code === 'cap') return 'The chat cap has been reached. Raise it in Settings.';
     return err.message || 'Something went wrong.';
   }
@@ -406,7 +407,7 @@
   function bubble(m) {
     var b = el('div', 'msg ' + m.role);
     b.appendChild(el('div', 'msg-text', m.text));
-    if (m.role === 'assistant') b.appendChild(el('div', 'msg-by small muted', m.by === 'agent' ? 'Your coding agent' : 'VibeSecure · your API key'));
+    if (m.role === 'assistant') b.appendChild(el('div', 'msg-by small muted', m.by === 'agent' ? 'Your coding agent' : m.by === 'claude-code' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
     if (m.cancelled) b.appendChild(el('div', 'msg-by small muted', 'Withdrawn'));
     return b;
   }
@@ -415,7 +416,7 @@
     stopLive();
     var run = runs.filter(function (r) { return r.id === rid; })[0];
     if (!run) { message('That scan is not in the list any more.'); return; }
-    var keyAvail = false;  // whether the API-key route can be offered
+    var avail = { key: false, launch: false };  // which other ways to answer can be offered
     var view = el('div', 'chat');
     var thread = el('div', 'thread');
     var foot = el('div', 'chat-foot');
@@ -431,7 +432,7 @@
       chat.messages.forEach(function (m) { thread.appendChild(bubble(m)); });
       var open = lastOpen(chat);
       box.setDisabled(!!open);
-      if (open && chat.route === 'key') liveAnswer(chat, thread);
+      if (open && (chat.route === 'key' || chat.route === 'launch')) liveAnswer(chat, thread);
       else if (open) waitingCard(chat, thread);
       else { memoryPending(thread); box.focus(); }
       thread.scrollTop = thread.scrollHeight;
@@ -445,7 +446,7 @@
     function liveAnswer(chat, host) {
       var live = el('div', 'msg assistant');
       var text = el('div', 'msg-text'); live.appendChild(text);
-      live.appendChild(el('div', 'msg-by small muted', 'VibeSecure · your API key'));
+      live.appendChild(el('div', 'msg-by small muted', chat.route === 'launch' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
       host.appendChild(live);
       stream = new EventSource('/api/runs/' + rid + '/chats/' + cid + '/stream');
       stream.onmessage = function (e) {
@@ -461,7 +462,7 @@
       if (live.parentNode) live.remove();
       var card = el('div', 'card notice');
       card.appendChild(el('p', '', why));
-      card.appendChild(switchButtons(chat, true));
+      card.appendChild(switchButtons(chat));
       host.appendChild(card);
       thread.scrollTop = thread.scrollHeight;
     }
@@ -472,14 +473,14 @@
       card.appendChild(el('p', 'lead-text', 'Waiting for your coding agent'));
       card.appendChild(el('p', 'muted', 'Tell your agent once: "Keep answering VibeSecure chat until I say stop." It then answers within seconds. A one-off check works too:'));
       card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --wait 30 --out "' + run.path + '"'));
-      card.appendChild(switchButtons(chat, false));
+      card.appendChild(switchButtons(chat));
       host.appendChild(card);
       poller = setInterval(function () {
         api('/api/runs/' + rid + '/chats/' + cid).then(function (c) { if (!lastOpen(c)) { draw(c); renderConversations(); } }, function () {});
       }, 2000);
     }
 
-    function switchButtons(chat, isKey) {
+    function switchButtons(chat) {
       var row = el('div', 'btn-row');
       var question = lastOpen(chat);
       function again(route) {
@@ -488,10 +489,18 @@
           return writeJson('POST', '/api/runs/' + rid + '/chats', { text: question.text, conversation_id: cid, route: route });
         }).then(function (c) { draw(c); renderConversations(); }, function (err) { thread.appendChild(el('p', 'muted', friendly(err))); });
       }
-      var other = el('button', 'btn', isKey ? 'Ask my coding agent instead' : 'Use my API key instead'); other.type = 'button';
-      other.addEventListener('click', function () { again(isKey ? 'agent' : 'key'); });
-      if (!isKey && !keyAvail) { other.disabled = true; other.title = 'No OPENROUTER_API_KEY is set where vibesecure runs'; }
-      row.appendChild(other);
+      var options = [
+        ['launch', 'Ask Claude Code', avail.launch, 'Claude Code was not found on this machine'],
+        ['agent', 'Wait for my own agent', true, ''],
+        ['key', 'Use my API key', avail.key, 'No OPENROUTER_API_KEY is set where vibesecure runs']
+      ];
+      options.forEach(function (o) {
+        if (o[0] === chat.route) return;
+        var b = el('button', 'btn', o[1]); b.type = 'button';
+        if (!o[2]) { b.disabled = true; b.title = o[3]; }
+        b.addEventListener('click', function () { again(o[0]); });
+        row.appendChild(b);
+      });
       var drop = el('button', 'btn', 'Withdraw the question'); drop.type = 'button';
       drop.addEventListener('click', function () { stopLive(); writeJson('POST', '/api/runs/' + rid + '/chats/' + cid + '/cancel').then(function (c) { draw(c); renderConversations(); }); });
       row.appendChild(drop);
@@ -499,7 +508,7 @@
     }
 
     if (!cid) { thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo)); return; }
-    api('/api/settings').then(function (s) { keyAvail = !!s.key_available; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
+    api('/api/settings').then(function (s) { avail = { key: !!s.key_available, launch: !!s.launch_available }; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
   }
 
   // ---- memory: notes kept across conversations, and suggestions waiting for approval ----
@@ -588,12 +597,13 @@
       var route_ = el('div', 'field');
       route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));
       var choice = s.chat_route;
-      [['agent', 'Your coding agent', 'The default. Your question waits for your agent to pick it up.'],
+      [['launch', 'Claude Code, started for you', s.launch_available ? 'VibeSecure starts Claude Code (read-only, inside the scan folder) and streams its answer. No waiting, and it uses your Claude plan.' : 'Claude Code was not found on this machine.'],
+       ['agent', 'Your coding agent, when you tell it', 'The default. Your question waits for your agent to pick it up. Tell it once: keep answering VibeSecure chat.'],
        ['key', 'Your API key (OpenRouter)', s.key_available ? 'Streams the answer and spends from the chat cap.' : 'No OPENROUTER_API_KEY is set where vibesecure runs. Start it with: uv run --env-file .env vibesecure app']]
         .forEach(function (o) {
           var lab = el('label', 'radio');
           var r = el('input'); r.type = 'radio'; r.name = 'route'; r.value = o[0]; r.checked = choice === o[0];
-          if (o[0] === 'key' && !s.key_available) r.disabled = true;
+          if ((o[0] === 'key' && !s.key_available) || (o[0] === 'launch' && !s.launch_available)) r.disabled = true;
           r.addEventListener('change', function () { choice = o[0]; });
           lab.appendChild(r);
           var t = el('span'); t.appendChild(el('span', '', o[1])); t.appendChild(el('span', 'small muted block', o[2]));

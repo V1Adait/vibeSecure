@@ -29,7 +29,7 @@ MAX_QUESTION = 4_000
 MAX_REPLY = 20_000
 MAX_CHATS = 200  # per scan
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
-ROUTES = ("agent", "key")
+ROUTES = ("agent", "key", "launch")  # launch: the app starts the person's own coding agent itself
 HISTORY_FOR_AGENT = 6  # messages handed to the agent with a question
 
 _SCHEMA = """

@@ -1,0 +1,118 @@
+"""Run the user's own coding agent in its non-interactive mode to answer a chat question, read-only, and stream the reply.
+
+Decided 2026-10-30: an agent gets an adapter here only if it has a documented read-only mode that was checked on the
+person's installed version. Today that is Claude Code. The prompt goes in on standard input, never on the command line, so
+text from a scanned repository can never be read as a command (on Windows a command-line argument to a .cmd shim can be).
+The agent runs inside the scan's output folder, with the file-reading tools only and no MCP servers, and it never sees the
+OpenRouter key. It is killed after a time limit.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import threading
+from collections.abc import Generator, Sequence
+from pathlib import Path
+from typing import Any
+
+TIMEOUT_SECONDS = 180
+SCRUBBED_ENV = ("OPENROUTER_API_KEY",)  # the agent is the user's, but it does not need our model key
+ERROR_TAIL = 300  # characters of the agent's own error text shown to the person
+
+
+class ClaudeCode:
+    name = "claude-code"
+    label = "Claude Code"
+    binary = "claude"
+    # --tools limits what exists (not just what is auto-approved); --permission-mode dontAsk refuses anything that would
+    # still ask; --strict-mcp-config with no --mcp-config loads no MCP server. Checked on 2.1.310: the session lists only
+    # Glob, Grep and Read, and an attempt to create a file was refused. --bare is not used: it ignores the person's login.
+    args = (
+        "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--permission-mode", "dontAsk",
+        "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+    )  # fmt: skip
+
+    def parse(self, line: str) -> dict[str, Any] | None:
+        """One line of the agent's output as {"delta": text}, {"final": text, ...}, {"error": why}, or None to skip it."""
+        try:
+            e = json.loads(line)
+        except ValueError:
+            return None
+        if not isinstance(e, dict):
+            return None
+        if e.get("type") == "stream_event":
+            delta = (e.get("event") or {}).get("delta") or {}
+            if delta.get("type") == "text_delta" and delta.get("text"):
+                return {"delta": str(delta["text"])}
+        elif e.get("type") == "result":
+            text = str(e.get("result") or "")
+            usage = e.get("usage") or {}
+            if e.get("is_error") or text.startswith("API Error"):
+                return {"error": text[:ERROR_TAIL] or "the agent reported an error"}
+            return {
+                "final": text, "cost_usd": e.get("total_cost_usd"),
+                "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
+            }  # fmt: skip
+        return None
+
+
+AGENTS = {ClaudeCode.name: ClaudeCode()}
+
+
+def available(name: str) -> bool:
+    agent = AGENTS.get(name)
+    return agent is not None and shutil.which(agent.binary) is not None
+
+
+def run(name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe: str | None = None, args: Sequence[str] | None = None) -> Generator[dict[str, Any]]:
+    """Events: {"delta"}, then one of {"final"} or {"error"}. Never raises. `exe` and `args` replace the program, for tests only."""
+    agent = AGENTS.get(name)
+    path = exe or (shutil.which(agent.binary) if agent else None)
+    if agent is None or path is None:
+        yield {"error": "no_agent"}
+        return
+    env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
+    try:
+        proc = subprocess.Popen(
+            [path, *(args if args is not None else agent.args)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            cwd=cwd, env=env, encoding="utf-8", errors="replace",
+        )  # fmt: skip
+    except OSError as exc:
+        yield {"error": f"could not start {agent.label}: {exc.__class__.__name__}"}
+        return
+
+    def feed() -> None:
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(prompt)
+            proc.stdin.close()
+        except (OSError, ValueError):
+            pass  # the agent exited before reading; its output says why
+
+    timer = threading.Timer(timeout, proc.kill)
+    timer.start()
+    threading.Thread(target=feed, daemon=True).start()
+    outcome: dict[str, Any] | None = None
+    tail: list[str] = []
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            event = agent.parse(line)
+            if event is None:
+                if line.strip() and not line.lstrip().startswith("{"):
+                    tail.append(line.strip())  # plain text from the program itself, e.g. a start-up error
+                continue
+            if "delta" in event:
+                yield event
+            else:
+                outcome = event
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    if outcome is None:
+        outcome = {"error": ("; ".join(tail)[-ERROR_TAIL:] or f"{agent.label} stopped without an answer") if proc.returncode else f"{agent.label} stopped without an answer"}
+    yield outcome

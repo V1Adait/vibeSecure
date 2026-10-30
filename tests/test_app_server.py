@@ -217,3 +217,29 @@ def test_the_key_route_streams_stores_the_answer_traces_it_and_will_not_answer_t
     assert [(c["kind"], c["outcome"], c["cost_usd"]) for c in chats.calls(out, chat["id"], srv.cache_dir)] == [("answer", "answered", 0.003), ("memory", "answered", 0.003)]
     assert [p["text"] for p in memory.pending(srv.cache_dir)] == ["Uses Supabase"]
     assert get(srv, f"/api/runs/{rid}/chats/{chat['id']}/stream", cookie)[0] == 409  # already answered: nothing to stream
+
+
+def test_the_launch_route_streams_an_agents_answer_and_traces_it_with_the_cost_it_reports(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli import agent_runner, chats
+
+    def fake_run(name, prompt, cwd, **_):  # type: ignore[no-untyped-def]
+        assert name == "claude-code" and "orders" in prompt and "untrusted data" in prompt
+        yield {"delta": "Fix "}
+        yield {"delta": "orders."}
+        yield {"final": "Fix orders.", "cost_usd": 0.04, "input_tokens": 2, "output_tokens": 9}
+
+    srv, rid = server
+    monkeypatch.setattr(agent_runner, "available", lambda _n: False)
+    assert post(srv, rid, "/chats", {"text": "q", "route": "launch"}) == (409, {"error": "no_agent"})
+    monkeypatch.setattr(agent_runner, "available", lambda _n: True)
+    monkeypatch.setattr(agent_runner, "run", fake_run)
+    _, chat = post(srv, rid, "/chats", {"text": "Which orders route is worst?", "route": "launch"})
+    assert chat["route"] == "launch" and chats.next_open(Path(str(runs.find_run(rid, srv.cache_dir)["path"])), srv.cache_dir) is None  # type: ignore[index]  # the waiting-tool route never sees it
+    cookie = {"Cookie": f"{COOKIE}=secret-token"}
+    _, body, _ = get(srv, f"/api/runs/{rid}/chats/{chat['id']}/stream", cookie)
+    events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]
+    assert events == [{"delta": "Fix "}, {"delta": "orders."}, {"done": "Fix orders."}]
+    out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
+    assert chats.get(out, chat["id"], srv.cache_dir)["messages"][-1]["by"] == "claude-code"
+    call = chats.calls(out, chat["id"], srv.cache_dir)[0]
+    assert (call["route"], call["model"], call["outcome"], call["cost_usd"], call["input_tokens"]) == ("launch", "claude-code", "answered", 0.04, 2) and call["seconds"] is not None

@@ -13,6 +13,7 @@ import secrets
 import sys
 import threading
 import webbrowser
+from time import perf_counter
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,7 +21,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import chats, memory, runs
+from vibesecure.cli import agent_runner, chats, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
 from vibesecure.model.budget import MAX_CAP_USD, Budget
 from vibesecure.report.html import HTML_FILE
@@ -146,7 +147,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _settings(self) -> dict[str, Any]:
         # whether a key exists is shown so the page can grey out the key route; its value never leaves the process
-        return {**load_settings(self._cache_dir()), "key_available": bool(os.environ.get("OPENROUTER_API_KEY")), "max_cap_usd": MAX_CAP_USD}
+        return {**load_settings(self._cache_dir()), "key_available": bool(os.environ.get("OPENROUTER_API_KEY")), "launch_available": agent_runner.available("claude-code"), "max_cap_usd": MAX_CAP_USD}
 
     def _cache_dir(self) -> Path:
         return self.server.cache_dir or default_cache_dir()
@@ -208,6 +209,9 @@ class _Handler(BaseHTTPRequestHandler):
                 if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
                     return
+                if route == "launch" and not agent_runner.available("claude-code"):
+                    self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
+                    return
                 cid = body.get("conversation_id")
                 self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, cid=cid if isinstance(cid, str) else None, cache_dir=self.server.cache_dir))
             else:
@@ -266,18 +270,18 @@ class _Handler(BaseHTTPRequestHandler):
     def _stream(self, out_dir: Path, cid: str) -> None:
         chat = chats.get(out_dir, cid, self.server.cache_dir)
         waiting, route = chats.next_waiting(chat), chat.get("route")
-        if waiting is None or route != "key" or not self.server.begin_stream(cid):
+        if waiting is None or route not in ("key", "launch") or not self.server.begin_stream(cid):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
             return
         try:
+            if route == "launch":
+                self._stream_launch(out_dir, cid, chat, waiting)
+                return
             from vibesecure.cli import chat_memory, chat_model  # imported here: the provider SDK loads only when a key route answers
             from vibesecure.l1.pipeline import DEFAULT_EXTRACTION_MODEL
             from vibesecure.model.adapter import ModelUnavailable, OpenRouterAdapter
 
-            self.send_response(HTTPStatus.OK)
-            for k, v in {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff"}.items():
-                self.send_header(k, v)
-            self.end_headers()
+            self._sse_headers()
             try:
                 adapter = OpenRouterAdapter()
             except ModelUnavailable:
@@ -309,6 +313,46 @@ class _Handler(BaseHTTPRequestHandler):
                 chat_model.summarise_if_due(out_dir, cid, adapter, budget, model, self.server.cache_dir)
         finally:
             self.server.end_stream(cid)
+
+    def _sse_headers(self) -> None:
+        self.send_response(HTTPStatus.OK)
+        for k, v in {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff"}.items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def _stream_launch(self, out_dir: Path, cid: str, chat: dict[str, Any], waiting: dict[str, Any]) -> None:
+        """The launch route: the person's own coding agent is started, read-only, inside the scan folder, and its answer is streamed.
+        It spends nothing from the chat cap (the agent's own plan pays), so the call is traced with the cost the agent reports."""
+        from vibesecure.cli import agent_runner, chat_model
+
+        self._sse_headers()
+        summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)
+        covered = summary["upto_message_id"] if summary else 0
+        earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
+        user = chat_model.build_user(out_dir, str(waiting["text"]), earlier, summary["text"] if summary else "", memory.notes_text(self.server.cache_dir))
+        prompt = chat_model.AGENT_PREFIX + "\n\n" + user
+        started, began = chats.now(), perf_counter()
+        trace: dict[str, Any] = {"model": "claude-code", "prompt": prompt, "message_id": waiting["id"]}
+        outcome, text = "interrupted", ""
+        events = agent_runner.run("claude-code", prompt, out_dir)
+        try:
+            for event in events:
+                if "final" in event:
+                    text = str(event["final"]) or "(no answer)"
+                    done = chats.reply(out_dir, cid, text, "claude-code", self.server.cache_dir)
+                    trace.update(message_id=done["messages"][-1]["id"], cost_usd=event.get("cost_usd"), input_tokens=event.get("input_tokens"), output_tokens=event.get("output_tokens"))
+                    outcome = "answered"
+                    self._event({"done": text})
+                elif "error" in event:
+                    outcome, text = "failed", str(event["error"])
+                    self._event({"error": text})
+                else:
+                    self._event(event)
+        except (BrokenPipeError, ConnectionError):
+            pass  # the page went away; the question stays open
+        finally:
+            events.close()  # stops the agent if the page left before it finished
+            chats.record_call(out_dir, cid, "answer", "launch", started, outcome, self.server.cache_dir, response=text or None, seconds=perf_counter() - began, **trace)
 
     def _foreign_origin(self) -> bool:
         origin = self.headers.get("Origin")
