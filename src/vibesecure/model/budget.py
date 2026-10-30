@@ -1,6 +1,7 @@
 """Token and cost budget for one scan.
 
-The default cap is $2.00 and nothing passes it; it can be lowered, never raised. It is a safety
+The default cap is $2.00 and nothing passes it. The user may set their own cap in Settings, from
+$0 up to MAX_CAP_USD; nothing else raises it. It is a safety
 limit, not a target: steps spend what they need. There is no approval step by default. A lower
 soft cap with an `approval` callback is still supported, for a front end that lets the user set
 their own cap. Whatever was skipped is reported, never dropped.
@@ -15,7 +16,8 @@ from vibesecure.schema.evidence import Frozen
 DEFAULT_MAX_INPUT_TOKENS = 20_000_000
 DEFAULT_MAX_OUTPUT_TOKENS = 3_000_000
 DEFAULT_SOFT_CAP_USD = 2.00  # the same as the hard cap: no approval step unless a lower soft cap is passed in
-HARD_CAP_USD = 2.00  # never exceeded, with or without approval
+HARD_CAP_USD = 2.00  # the default; never exceeded, with or without approval
+MAX_CAP_USD = 10.00  # the most a user can set in Settings (decided 2026-10-30); a mistyped cap stops here
 DEFAULT_MAX_COST_USD = DEFAULT_SOFT_CAP_USD  # kept for callers that pass one cap only
 
 # Asked once when a call would go past the soft cap: (spent so far, soft cap, hard cap) -> go on?
@@ -59,7 +61,7 @@ class Budget:
     ) -> None:
         self.max_input_tokens = max_input_tokens
         self.max_output_tokens = max_output_tokens
-        self.hard_cap_usd = min(hard_cap_usd, HARD_CAP_USD)
+        self.hard_cap_usd = min(hard_cap_usd, MAX_CAP_USD)
         self.soft_cap_usd = min(max_cost_usd, self.hard_cap_usd)
         self.approval = approval
         self.over_soft: bool | None = None  # None: not asked yet; then the answer

@@ -97,3 +97,36 @@ def test_the_page_and_its_files_need_the_token_and_load_nothing_from_outside(ser
         assert get(srv, path, cookie)[0] == 200
     assert get(srv, "/index.html", cookie)[0] == 404  # only the listed paths exist
     assert get(srv, "/../pyproject.toml", cookie)[0] == 404
+
+
+def put(srv: AppServer, body: object, headers: dict[str, str] | None = None) -> int:
+    base = {"Content-Type": "application/json", "Cookie": f"{COOKIE}=secret-token", **(headers or {})}
+    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/settings", data=json.dumps(body).encode(), method="PUT", headers=base)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def test_settings_are_clamped_and_a_damaged_file_gives_the_defaults(tmp_path: Path) -> None:
+    from vibesecure.cli.settings import SETTINGS_FILE, load_settings, save_settings
+
+    assert load_settings(tmp_path) == {"scan_cap_usd": 2.0, "chat_cap_usd": 0.5, "chat_route": "agent"}
+    saved = save_settings(tmp_path, {"scan_cap_usd": 99, "chat_cap_usd": -3, "chat_route": "other", "extra": 1})
+    assert saved == {"scan_cap_usd": 10.0, "chat_cap_usd": 0.0, "chat_route": "agent"}
+    assert save_settings(tmp_path, {"chat_route": "key", "scan_cap_usd": True})["chat_route"] == "key"  # a boolean is not a number
+    (tmp_path / SETTINGS_FILE).write_text("{not json", encoding="utf-8")
+    assert load_settings(tmp_path)["scan_cap_usd"] == 2.0
+
+
+def test_settings_can_be_saved_only_by_the_apps_own_page(server: tuple[AppServer, str]) -> None:
+    srv, _ = server
+    assert put(srv, {"scan_cap_usd": 5}) == 200
+    status, body, _ = get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})
+    assert status == 200 and json.loads(body)["scan_cap_usd"] == 5.0 and "OPENROUTER" not in body.decode()
+    assert put(srv, {"scan_cap_usd": 1}, {"Cookie": ""}) == 401  # no cookie
+    assert put(srv, {"scan_cap_usd": 1}, {"Origin": "http://evil.example"}) == 403  # another site
+    assert put(srv, {"scan_cap_usd": 1}, {"Content-Type": "text/plain"}) == 403  # not a JSON request
+    assert put(srv, ["not", "an", "object"]) == 400
+    assert json.loads(get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})[1])["scan_cap_usd"] == 5.0

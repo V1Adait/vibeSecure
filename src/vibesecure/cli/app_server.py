@@ -3,11 +3,12 @@
 Python standard library only. It listens on 127.0.0.1 and nothing else, wants a random token (given in the address it
 opens, then kept in a cookie), and refuses a request whose Host header is not this machine's (a web page on another
 site cannot reach it through DNS tricks). It serves a fixed list of files from the scan folders recorded in `runs.json`;
-the browser names a run by its id and a file by a fixed key, never by a path. It writes nothing and runs no scan.
+the browser names a run by its id and a file by a fixed key, never by a path. It runs no scan; the one thing it writes is `settings.json` (caps and chat route), by a stricter route than reading.
 No logic lives here: it hands out what the scan already wrote.
 """
 
 import json
+import os
 import secrets
 import sys
 import webbrowser
@@ -17,7 +18,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import runs
+from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
+from vibesecure.model.budget import MAX_CAP_USD
 from vibesecure.report.html import HTML_FILE
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
@@ -41,6 +45,7 @@ STATIC = {
 APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
+MAX_BODY = 4096  # settings are three small fields
 
 
 class AppServer(ThreadingHTTPServer):
@@ -100,6 +105,8 @@ class _Handler(BaseHTTPRequestHandler):
         if url.path in STATIC:
             name, content_type = STATIC[url.path]
             self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
+        elif parts == ["api", "settings"]:
+            self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json", cookie)
         elif parts == ["api", "runs"]:
             self._send(HTTPStatus.OK, json.dumps(runs.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
@@ -107,7 +114,42 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
-    def _run_file(self, rid: str, key: str, cookie: dict[str, str]) -> None:
+    def _settings(self) -> dict[str, Any]:
+        # whether a key exists is shown so the page can grey out the key route; its value never leaves the process
+        return {**load_settings(self._cache_dir()), "key_available": bool(os.environ.get("OPENROUTER_API_KEY")), "max_cap_usd": MAX_CAP_USD}
+
+    def _cache_dir(self) -> Path:
+        return self.server.cache_dir or default_cache_dir()
+
+    def do_PUT(self) -> None:  # noqa: N802 (the name the base class calls)
+        """Save settings. Stricter than reading: the cookie only (not the address), JSON only, and the
+        request must come from this app's own page, so another site cannot change a cap."""
+        url = urlparse(self.path)
+        if not self._host_ok():
+            self._json(HTTPStatus.FORBIDDEN, {"error": "unknown host"})
+        elif not secrets.compare_digest(self._cookie_token().encode(), self.server.token.encode()):
+            self._json(HTTPStatus.UNAUTHORIZED, {"error": "not signed in"})
+        elif url.path != "/api/settings":
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        elif not (self.headers.get("Content-Type") or "").startswith("application/json") or self._foreign_origin():
+            self._json(HTTPStatus.FORBIDDEN, {"error": "request refused"})
+        else:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length)) if 0 < length <= MAX_BODY else None
+            except (ValueError, OSError):
+                body = None
+            if not isinstance(body, dict):
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "send a JSON object"})
+                return
+            save_settings(self._cache_dir(), {k: v for k, v in body.items() if k in DEFAULTS})
+            self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json")
+
+    def _foreign_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        return origin is not None and origin != f"http://{self.headers.get('Host')}"
+
+    def _run_file(self,rid: str, key: str, cookie: dict[str, str]) -> None:
         run = runs.find_run(rid, self.server.cache_dir)
         name, content_type = FILES[key]
         path = Path(str(run["path"])) / name if run else None

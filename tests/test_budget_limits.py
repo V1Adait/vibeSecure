@@ -130,9 +130,11 @@ def test_model_time_is_recorded_per_step() -> None:
     assert budget.seconds_by_kind == {"label-symbols": 1.5} and budget.by_kind["label-symbols"][0] == 1
 
 
-def test_the_hard_cap_cannot_be_raised() -> None:
-    assert Budget(hard_cap_usd=50.0, max_cost_usd=10.0).hard_cap_usd == 2.00
-    assert Budget(max_cost_usd=10.0).soft_cap_usd == 2.00
+def test_the_cap_can_be_set_by_the_user_but_never_past_the_ceiling() -> None:
+    # Decided 2026-10-30: Settings may raise the cap, up to $10.00; the default stays $2.00.
+    assert Budget(hard_cap_usd=50.0, max_cost_usd=50.0).hard_cap_usd == 10.00
+    assert Budget(hard_cap_usd=5.0, max_cost_usd=5.0).soft_cap_usd == 5.00
+    assert Budget(max_cost_usd=10.0).soft_cap_usd == 2.00  # without a raised hard cap, the default holds
 
 
 def test_model_use_is_counted_per_step() -> None:

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
 from vibesecure.cli.runs import record_run
+from vibesecure.cli.settings import clean, load_settings
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
@@ -292,6 +293,7 @@ def scan(
     typescript_server: bool = False,
     sql_parser: bool = False,
     mcp_descriptions: bool = False,
+    max_cost_usd: float | None = None,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -311,7 +313,9 @@ def scan(
         started = perf_counter()
         result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
         l0_seconds = perf_counter() - started
-        budget = Budget()  # one cap for both passes
+        # The flag wins over the saved Settings value; clean() keeps either one inside 0..ceiling.
+        cap = float(clean({"scan_cap_usd": max_cost_usd})["scan_cap_usd"] if max_cost_usd is not None else load_settings(cache_dir)["scan_cap_usd"])
+        budget = Budget(max_cost_usd=cap, hard_cap_usd=cap)  # one cap for both passes
         setup = models or model_setup(use_model)
 
         def one_pass(graph: SqliteGraphStore) -> tuple[L1Result, L2Result, float]:
@@ -432,7 +436,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser = sub.add_parser("scan", help="scan a repository (read-only)")
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
-    scan_parser.add_argument("--no-model", action="store_true", help="never call a model (deterministic mapping only)")
+    scan_parser.add_argument("--max-cost", type=float, default=None, help="model spend cap in USD for this scan (default: the saved Settings value, else 2.00; at most 10.00)")
+    scan_parser.add_argument("--no-model",action="store_true", help="never call a model (deterministic mapping only)")
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     scan_parser.add_argument("--no-mcp-scanner", action="store_true", help="do not install or run Cisco mcp-scanner on tool descriptions (static mode, offline)")
     scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
@@ -477,6 +482,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return scan(
         args.path, args.out, use_model=not args.no_model,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser, mcp_descriptions=not args.no_mcp_scanner,
+        max_cost_usd=args.max_cost,
     )  # fmt: skip
 
 
