@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import sys
+import threading
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,9 +20,9 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import runs
+from vibesecure.cli import chats, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
-from vibesecure.model.budget import MAX_CAP_USD
+from vibesecure.model.budget import MAX_CAP_USD, Budget
 from vibesecure.report.html import HTML_FILE
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
@@ -45,7 +46,7 @@ STATIC = {
 APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
-MAX_BODY = 4096  # settings are three small fields
+MAX_BODY = 8192  # settings are three small fields; a question is at most 4,000 characters
 
 
 class AppServer(ThreadingHTTPServer):
@@ -55,6 +56,31 @@ class AppServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), _Handler)
         self.token = token
         self.cache_dir = cache_dir
+        self._lock = threading.Lock()
+        self._streaming: set[str] = set()
+        self._chat_budget: Budget | None = None
+
+    def begin_stream(self, cid: str) -> bool:
+        """One answer at a time per conversation, or a second tab would pay twice for the same question."""
+        with self._lock:
+            if cid in self._streaming:
+                return False
+            self._streaming.add(cid)
+            return True
+
+    def end_stream(self, cid: str) -> None:
+        with self._lock:
+            self._streaming.discard(cid)
+
+    def chat_budget(self, cap: float) -> Budget:
+        """The chat's own spend, for as long as the app is open. Changing the cap keeps what was already spent."""
+        with self._lock:
+            if self._chat_budget is None or self._chat_budget.hard_cap_usd != min(cap, MAX_CAP_USD):
+                fresh = Budget(max_cost_usd=cap, hard_cap_usd=cap)
+                if self._chat_budget is not None:
+                    fresh.cost_usd = self._chat_budget.cost_usd
+                self._chat_budget = fresh
+            return self._chat_budget
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -111,6 +137,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, json.dumps(runs.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
+        elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
+            self._chats_get(parts)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
@@ -121,16 +149,14 @@ class _Handler(BaseHTTPRequestHandler):
     def _cache_dir(self) -> Path:
         return self.server.cache_dir or default_cache_dir()
 
-    def do_PUT(self) -> None:  # noqa: N802 (the name the base class calls)
-        """Save settings. Stricter than reading: the cookie only (not the address), JSON only, and the
-        request must come from this app's own page, so another site cannot change a cap."""
-        url = urlparse(self.path)
+    def _write_body(self) -> dict[str, Any] | None:
+        """The JSON body of a request that changes something, or None after an error has been sent. Stricter than
+        reading: the cookie only (not the address), JSON only, and the request must come from this app's own page,
+        so another site cannot change a cap or put words in a conversation."""
         if not self._host_ok():
             self._json(HTTPStatus.FORBIDDEN, {"error": "unknown host"})
         elif not secrets.compare_digest(self._cookie_token().encode(), self.server.token.encode()):
             self._json(HTTPStatus.UNAUTHORIZED, {"error": "not signed in"})
-        elif url.path != "/api/settings":
-            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         elif not (self.headers.get("Content-Type") or "").startswith("application/json") or self._foreign_origin():
             self._json(HTTPStatus.FORBIDDEN, {"error": "request refused"})
         else:
@@ -139,11 +165,101 @@ class _Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length)) if 0 < length <= MAX_BODY else None
             except (ValueError, OSError):
                 body = None
-            if not isinstance(body, dict):
-                self._json(HTTPStatus.BAD_REQUEST, {"error": "send a JSON object"})
-                return
+            if isinstance(body, dict):
+                return body
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "send a JSON object"})
+        return None
+
+    def do_PUT(self) -> None:  # noqa: N802 (the name the base class calls)
+        if urlparse(self.path).path != "/api/settings":
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        elif (body := self._write_body()) is not None:
             save_settings(self._cache_dir(), {k: v for k, v in body.items() if k in DEFAULTS})
             self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json")
+
+    def _run_dir(self, rid: str) -> Path | None:
+        run = runs.find_run(rid, self.server.cache_dir)
+        return Path(str(run["path"])) if run else None
+
+    def do_POST(self) -> None:  # noqa: N802 (the name the base class calls)
+        """Ask a question (a new conversation, or the next question in one), or withdraw the open one."""
+        parts = [p for p in urlparse(self.path).path.split("/") if p]
+        if not (len(parts) in (4, 6) and parts[:2] == ["api", "runs"] and parts[3] == "chats"):
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        if (body := self._write_body()) is None:
+            return
+        out_dir = self._run_dir(parts[2])
+        if out_dir is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run does not exist"})
+            return
+        try:
+            if len(parts) == 6 and parts[5] == "cancel":
+                self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4]))
+            elif len(parts) == 4:
+                route = str(load_settings(self._cache_dir())["chat_route"])
+                if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
+                    self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
+                    return
+                cid = body.get("conversation_id")
+                self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, cid=cid if isinstance(cid, str) else None))
+            else:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        except chats.ChatError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    def _chats_get(self, parts: list[str]) -> None:
+        """/api/runs/<id>/chats, /chats/<cid>, and /chats/<cid>/stream (the key route's answer, as server-sent events)."""
+        out_dir = self._run_dir(parts[2])
+        try:
+            if out_dir is None:
+                raise chats.ChatError("that run does not exist")
+            if len(parts) == 4:
+                self._json(HTTPStatus.OK, chats.list_chats(out_dir))
+            elif len(parts) == 5:
+                self._json(HTTPStatus.OK, chats.get(out_dir, parts[4]))
+            elif len(parts) == 6 and parts[5] == "stream":
+                self._stream(out_dir, parts[4])
+            else:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        except chats.ChatError as exc:
+            self._json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+
+    def _event(self, data: dict[str, str]) -> None:
+        self.wfile.write(b"data: " + json.dumps(data).encode("utf-8") + b"\n\n")
+        self.wfile.flush()
+
+    def _stream(self, out_dir: Path, cid: str) -> None:
+        chat = chats.get(out_dir, cid)
+        waiting, route = chats.next_waiting(chat), chat.get("route")
+        if waiting is None or route != "key" or not self.server.begin_stream(cid):
+            self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
+            return
+        try:
+            from vibesecure.cli import chat_model  # imported here: the provider SDK loads only when a key route answers
+            from vibesecure.l1.pipeline import DEFAULT_EXTRACTION_MODEL
+            from vibesecure.model.adapter import ModelUnavailable, OpenRouterAdapter
+
+            self.send_response(HTTPStatus.OK)
+            for k, v in {"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff"}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            try:
+                adapter = OpenRouterAdapter()
+            except ModelUnavailable:
+                self._event({"error": "no_key"})
+                return
+            model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
+            budget = self.server.chat_budget(float(load_settings(self._cache_dir())["chat_cap_usd"]))
+            try:
+                for event in chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), chat["messages"][:-1]):
+                    if "done" in event:
+                        chats.reply(out_dir, cid, event["done"] or "(no answer)", "model")
+                    self._event(event)
+            except (BrokenPipeError, ConnectionError):
+                pass  # the page went away; the question stays open and can be asked again or cancelled
+        finally:
+            self.server.end_stream(cid)
 
     def _foreign_origin(self) -> bool:
         origin = self.headers.get("Origin")

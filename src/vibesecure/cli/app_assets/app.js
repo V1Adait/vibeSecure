@@ -338,7 +338,7 @@
       var scan = el('input', 'search'); scan.type = 'number'; scan.min = '0'; scan.max = String(s.max_cap_usd); scan.step = '0.25'; scan.value = String(s.scan_cap_usd);
       card.appendChild(field('Scan cap', 'For one scan. Default 2.00, at most ' + s.max_cap_usd.toFixed(2) + '. Also set per scan with --max-cost.', scan));
       var chat = el('input', 'search'); chat.type = 'number'; chat.min = '0'; chat.max = String(s.max_cap_usd); chat.step = '0.25'; chat.value = String(s.chat_cap_usd);
-      card.appendChild(field('Chat cap', 'For conversations with VibeSecure when they use your API key. Your coding agent route costs nothing here.', chat));
+      card.appendChild(field('Chat cap', 'For conversations answered with your API key, counted from when the app was opened. Your coding agent route costs nothing here.', chat));
 
       var route_ = el('div', 'field');
       route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));

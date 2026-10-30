@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
+from vibesecure.cli import chat_context, chats
 from vibesecure.cli.runs import record_run
 from vibesecure.cli.settings import clean, load_settings
 from vibesecure.graph.sqlite_store import SqliteGraphStore
@@ -421,10 +422,18 @@ def review(args: argparse.Namespace) -> int:
             print(json.dumps(next_items(args.out, args.kind, args.limit), indent=1))
         elif args.review_command == "verdict":
             print(json.dumps(review_verdict(args.out), indent=1))
+        elif args.review_command == "chat":
+            if args.reply:
+                cid, text = args.reply
+                chats.reply(args.out, cid, Path(text[1:]).read_text(encoding="utf-8") if text.startswith("@") else text, "agent")
+                print("answer recorded")
+            else:
+                item = chats.next_open(args.out)
+                print(json.dumps(item and {**item, "scan_folder": str(args.out), "overview": chat_context.overview(args.out)}, indent=1))
         else:
             text = Path(args.answer[1:]).read_text(encoding="utf-8") if args.answer.startswith("@") else args.answer
             print(record_answer(args.out, args.id, json.loads(text)))
-    except (OSError, ValueError, AnswerRejected) as exc:  # a missing queue, bad JSON, an unknown id or an answer of the wrong shape
+    except (OSError, ValueError, AnswerRejected) as exc:  # (ChatError is a ValueError) a missing queue,bad JSON, an unknown id or an answer of the wrong shape
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     return 0
@@ -459,7 +468,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     answer_parser.add_argument("id", help="the item id, from `review next`")
     answer_parser.add_argument("answer", help="the answer as a JSON object, or @file to read it from a file")
     answer_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
-    verdict_parser = review_sub.add_parser("verdict", help="where the review stands (JSON)")
+    chat_parser = review_sub.add_parser("chat", help="questions people asked in the VibeSecure app: show the next one, or answer it")
+    chat_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
+    chat_parser.add_argument("--reply", nargs=2, metavar=("CONVERSATION_ID", "ANSWER"), help="answer the open question in a conversation (plain text, or @file)")
+    verdict_parser = review_sub.add_parser("verdict",help="where the review stands (JSON)")
     verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
     app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")
     app_parser.add_argument("--port", type=int, default=0, help="port to listen on (default: any free port)")

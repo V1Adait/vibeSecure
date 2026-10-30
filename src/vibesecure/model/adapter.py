@@ -8,6 +8,7 @@ retry-once and the budget live in structured.py, so every adapter behaves the sa
 
 import hashlib
 import os
+from collections.abc import Iterator
 from typing import Any, Protocol
 
 from vibesecure.model.budget import Usage
@@ -118,6 +119,36 @@ class OpenRouterAdapter:
             max_tokens=request.max_output_tokens,
             extra_body=extra,
         )
+
+    def stream_text(self, model: str, system: str, user: str, max_output_tokens: int) -> Iterator[str | Usage]:
+        """Plain-text answer, streamed: text pieces as they arrive, then one Usage at the end. For the chat only;
+        scan steps use `complete` with strict JSON."""
+        try:
+            stream = self._client.chat.completions.create(
+                model=model,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                max_tokens=max_output_tokens,
+                stream=True,
+                stream_options={"include_usage": True},
+                extra_body={"usage": {"include": True}},
+            )
+            usage = Usage()
+            for chunk in stream:
+                if getattr(chunk, "usage", None) is not None:
+                    u = chunk.usage
+                    cost = (getattr(u, "model_extra", None) or {}).get("cost")
+                    usage = Usage(
+                        input_tokens=int(getattr(u, "prompt_tokens", 0) or 0), output_tokens=int(getattr(u, "completion_tokens", 0) or 0),
+                        cost_usd=float(cost) if isinstance(cost, int | float) else None,
+                    )  # fmt: skip
+                for choice in getattr(chunk, "choices", None) or []:
+                    piece = getattr(getattr(choice, "delta", None), "content", None)
+                    if piece:
+                        yield piece
+            yield usage
+        except Exception as exc:  # noqa: BLE001 - the SDK has many error types; none may leak the key
+            status = getattr(exc, "status_code", None)
+            raise ModelCallFailed(f"{type(exc).__name__}" + (f" (HTTP {status})" if status else "")) from None
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         try:

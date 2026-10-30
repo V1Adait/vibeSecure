@@ -130,3 +130,48 @@ def test_settings_can_be_saved_only_by_the_apps_own_page(server: tuple[AppServer
     assert put(srv, {"scan_cap_usd": 1}, {"Content-Type": "text/plain"}) == 403  # not a JSON request
     assert put(srv, ["not", "an", "object"]) == 400
     assert json.loads(get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})[1])["scan_cap_usd"] == 5.0
+
+
+def post(srv: AppServer, rid: str, path: str, body: object, headers: dict[str, str] | None = None) -> tuple[int, dict]:  # type: ignore[type-arg]
+    base = {"Content-Type": "application/json", "Cookie": f"{COOKIE}=secret-token", **(headers or {})}
+    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/runs/{rid}{path}", data=json.dumps(body).encode(), method="POST", headers=base)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+def test_a_question_goes_to_the_agent_queue_and_the_reply_comes_back_through_the_page(server: tuple[AppServer, str]) -> None:
+    from vibesecure.cli import chats
+
+    srv, rid = server
+    status, chat = post(srv, rid, "/chats", {"text": "What matters most?"})
+    assert status == 200 and chat["route"] == "agent" and chat["messages"][0]["text"] == "What matters most?"
+    out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
+    assert chats.next_open(out)["question"] == "What matters most?"  # type: ignore[index]
+    chats.reply(out, chat["id"], "Look at orders.", "agent")  # what the MCP tool or `review chat --reply` does
+    got = json.loads(get(srv, f"/api/runs/{rid}/chats/{chat['id']}", {"Cookie": f"{COOKIE}=secret-token"})[1])
+    assert got["messages"][-1] == {**got["messages"][-1], "role": "assistant", "text": "Look at orders.", "by": "agent"}
+    assert json.loads(get(srv, f"/api/runs/{rid}/chats", {"Cookie": f"{COOKIE}=secret-token"})[1])[0]["waiting"] is False
+
+
+def test_chat_writes_need_the_cookie_the_apps_own_origin_json_and_a_real_conversation(server: tuple[AppServer, str]) -> None:
+    srv, rid = server
+    assert post(srv, rid, "/chats", {"text": "q"}, {"Cookie": ""})[0] == 401
+    assert post(srv, rid, "/chats", {"text": "q"}, {"Origin": "http://evil.example"})[0] == 403
+    assert post(srv, rid, "/chats", {"text": ""})[0] == 400
+    assert post(srv, rid, "/chats", {"text": "q", "conversation_id": "../../x"})[0] == 400
+    assert post(srv, "nope", "/chats", {"text": "q"})[0] == 404
+    assert get(srv, f"/api/runs/{rid}/chats/..%2F..%2Fx", {"Cookie": f"{COOKIE}=secret-token"})[0] == 404
+    assert get(srv, f"/api/runs/{rid}/chats")[0] == 401
+
+
+def test_the_key_route_is_refused_with_no_key_and_nothing_is_queued(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli.settings import save_settings
+
+    srv, rid = server
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    save_settings(srv.cache_dir, {"chat_route": "key"})  # type: ignore[arg-type]
+    assert post(srv, rid, "/chats", {"text": "q"}) == (409, {"error": "no_key"})
+    assert json.loads(get(srv, f"/api/runs/{rid}/chats", {"Cookie": f"{COOKIE}=secret-token"})[1]) == []
