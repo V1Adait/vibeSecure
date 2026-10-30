@@ -175,3 +175,45 @@ def test_the_key_route_is_refused_with_no_key_and_nothing_is_queued(server: tupl
     save_settings(srv.cache_dir, {"chat_route": "key"})  # type: ignore[arg-type]
     assert post(srv, rid, "/chats", {"text": "q"}) == (409, {"error": "no_key"})
     assert json.loads(get(srv, f"/api/runs/{rid}/chats", {"Cookie": f"{COOKIE}=secret-token"})[1]) == []
+
+
+def test_a_single_question_can_pick_its_route_without_changing_the_default(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    srv, rid = server
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert post(srv, rid, "/chats", {"text": "q", "route": "key"}) == (409, {"error": "no_key"})  # asked for the key, there is none
+    status, chat = post(srv, rid, "/chats", {"text": "q", "route": "nonsense"})
+    assert status == 200 and chat["route"] == "agent"  # an unknown route falls back to the saved default
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    status, other = post(srv, rid, "/chats", {"text": "q2", "route": "key"})
+    assert status == 200 and other["route"] == "key"
+    assert json.loads(get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})[1])["chat_route"] == "agent"
+
+
+def test_the_key_route_streams_stores_the_answer_traces_it_and_will_not_answer_twice(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    import vibesecure.model.adapter as adapter_module
+    from vibesecure.cli import chats, memory
+    from vibesecure.model.budget import Usage
+
+    class FakeOpenRouter:
+        def stream_text(self, model: str, system: str, user: str, n: int):  # type: ignore[no-untyped-def]
+            if "pick out lasting notes" in system:
+                yield "- Uses Supabase"
+            else:
+                yield "Fix the "
+                yield "orders route."
+            yield Usage(input_tokens=80, output_tokens=12, cost_usd=0.003)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(adapter_module, "OpenRouterAdapter", FakeOpenRouter)
+    srv, rid = server
+    _, chat = post(srv, rid, "/chats", {"text": "Remember that we use Supabase. What is worst?", "route": "key"})
+    cookie = {"Cookie": f"{COOKIE}=secret-token"}
+    status, body, headers = get(srv, f"/api/runs/{rid}/chats/{chat['id']}/stream", cookie)
+    events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]
+    assert status == 200 and headers["Content-Type"].startswith("text/event-stream")
+    assert [e for e in events if "delta" in e] == [{"delta": "Fix the "}, {"delta": "orders route."}] and events[-1] == {"done": "Fix the orders route."}
+    out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
+    assert chats.get(out, chat["id"], srv.cache_dir)["messages"][-1]["by"] == "model"
+    assert [(c["kind"], c["outcome"], c["cost_usd"]) for c in chats.calls(out, chat["id"], srv.cache_dir)] == [("answer", "answered", 0.003), ("memory", "answered", 0.003)]
+    assert [p["text"] for p in memory.pending(srv.cache_dir)] == ["Uses Supabase"]
+    assert get(srv, f"/api/runs/{rid}/chats/{chat['id']}/stream", cookie)[0] == 409  # already answered: nothing to stream

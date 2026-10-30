@@ -60,7 +60,7 @@
     reportsBtn.setAttribute('aria-expanded', String(open));
     reportsList.classList.toggle('hidden', !open);
   });
-  document.getElementById('new-chat').addEventListener('click', function () { location.hash = '#/home'; });
+  document.getElementById('new-chat').addEventListener('click', function () { var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home'; });
   document.getElementById('nav-graph').addEventListener('click', function () {
     var id = currentRun() || (runs[0] && runs[0].id);
     location.hash = id ? '#/graph/' + id : '#/graph';
@@ -68,15 +68,19 @@
 
   function route() {
     var parts = location.hash.replace(/^#\/?/, '').split('/');
-    return { name: parts[0] || 'home', id: parts[1] || '' };
+    return { name: parts[0] || 'home', id: parts[1] || '', sub: parts[2] || '' };
   }
   function currentRun() { var r = route(); return r.id; }
+  // the scan the sidebar's conversations belong to: the one being viewed, else the latest
+  function activeRunId() {
+    var r = route();
+    if ((r.name === 'reports' || r.name === 'graph' || r.name === 'chat') && r.id) return r.id;
+    return runs[0] ? runs[0].id : '';
+  }
 
   function renderSidebar() {
     var r = route();
-    var convo = document.getElementById('conversations');
-    convo.replaceChildren();
-    convo.appendChild(el('div', 'empty-note label', 'No conversations yet'));
+    renderConversations();
 
     reportsList.replaceChildren();
     if (!runs.length) reportsList.appendChild(el('div', 'empty-note label', 'No scans yet. Run vibesecure scan.'));
@@ -98,25 +102,48 @@
     if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
   }
 
+  function renderConversations() {
+    var convo = document.getElementById('conversations');
+    var rid = activeRunId();
+    var r = route();
+    function none(t) { convo.replaceChildren(el('div', 'empty-note label', t)); }
+    if (!rid) { none('No scans yet'); return; }
+    api('/api/runs/' + rid + '/chats').then(function (list) {
+      if (!list.length) { none('No conversations yet'); return; }
+      convo.replaceChildren();
+      list.forEach(function (c) {
+        var a = el('a', 'row');
+        a.href = '#/chat/' + rid + '/' + c.id;
+        a.title = c.title;
+        if (r.name === 'chat' && r.sub === c.id) a.setAttribute('aria-current', 'page');
+        var t = el('div', 't');
+        t.appendChild(el('span', 'dot' + (c.waiting ? ' incomplete' : '')));
+        t.appendChild(el('span', '', c.title));
+        a.appendChild(t);
+        a.appendChild(el('div', 's label', c.waiting ? 'Waiting for an answer' : when(c.updated)));
+        convo.appendChild(a);
+      });
+    }, function () { none('No conversations yet'); });
+  }
+
   // ---- views ----
   function home() {
+    stopLive();
     var wrap = el('div', 'home');
     var inner = el('div', 'home-inner');
     var img = el('img'); img.src = '/mark.svg'; img.alt = '';
     inner.appendChild(img);
     inner.appendChild(el('h1', '', 'VibeSecure'));
-    inner.appendChild(el('p', 'lede', runs.length
-      ? 'Your latest scan: ' + runs[0].repo + '. Open it from Reports, or look at its graph.'
+    var run = runs[0];
+    inner.appendChild(el('p', 'lede', run
+      ? 'Ask about your latest scan: ' + run.repo + '.'
       : 'No scans yet. Run vibesecure scan on a project and it will show up here.'));
-    var box = el('div', 'composer');
-    var input = el('input'); input.disabled = true; input.placeholder = 'Ask about a scan (chat arrives in the next update)';
-    input.setAttribute('aria-label', 'Message');
-    box.appendChild(input);
-    inner.appendChild(box);
-    if (runs.length) {
+    var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(run.id, '', text, '', done); } });
+    inner.appendChild(box.node);
+    if (run) {
       var open = el('button', 'btn', 'Open the latest report');
       open.type = 'button'; open.style.marginTop = '18px';
-      open.addEventListener('click', function () { location.hash = '#/reports/' + runs[0].id; });
+      open.addEventListener('click', function () { location.hash = '#/reports/' + run.id; });
       inner.appendChild(open);
     }
     wrap.appendChild(inner);
@@ -312,6 +339,224 @@
     return d;
   }
 
+  // ---- chat ----
+  var poller = null;
+  var stream = null;
+  function stopLive() {
+    if (poller) { clearInterval(poller); poller = null; }
+    if (stream) { stream.close(); stream = null; }
+  }
+
+  function writeJson(method, path, body) {
+    return fetch(path, { method: method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || String(r.status)); e.code = j.error; throw e; } return j; }); });
+  }
+
+  function friendly(err) {
+    if (err.code === 'no_key') return 'No API key was found. Set OPENROUTER_API_KEY where vibesecure runs, or pick your coding agent in Settings.';
+    if (err.code === 'cap') return 'The chat cap has been reached. Raise it in Settings.';
+    return err.message || 'Something went wrong.';
+  }
+
+  // The message box. onSend(text, done) must call done(errorOrNull) when the request is over.
+  function composer(opts) {
+    var box = el('div', 'composer');
+    var input = el('textarea'); input.rows = 1; input.placeholder = opts.placeholder || 'Message'; input.setAttribute('aria-label', 'Message');
+    input.maxLength = 4000;
+    var btn = el('button', 'send', '↑'); btn.type = 'button'; btn.setAttribute('aria-label', 'Send');
+    var note = el('div', 'composer-note small');
+    var busy = false;
+    function refresh() { var off = opts.disabled || busy; input.disabled = off; btn.disabled = off || !input.value.trim(); }
+    function submit() {
+      var text = input.value.trim();
+      if (!text || busy || opts.disabled) return;
+      busy = true; note.textContent = ''; refresh();
+      opts.onSend(text, function (err) {
+        busy = false;
+        if (err) note.textContent = friendly(err); else input.value = '';
+        refresh();
+      });
+    }
+    input.addEventListener('input', function () { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; refresh(); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+    btn.addEventListener('click', submit);
+    box.appendChild(input); box.appendChild(btn);
+    refresh();
+    var outer = el('div', 'composer-wrap');
+    outer.appendChild(box); outer.appendChild(note);
+    return { node: outer, setDisabled: function (v) { opts.disabled = v; refresh(); }, focus: function () { input.focus(); } };
+  }
+
+  // Ask a question: a new conversation when cid is empty. Opens the conversation when it was new.
+  function send(rid, cid, text, route, done) {
+    var body = { text: text };
+    if (cid) body.conversation_id = cid;
+    if (route) body.route = route;
+    writeJson('POST', '/api/runs/' + rid + '/chats', body).then(function (chat) {
+      done(null);
+      if (!cid) location.hash = '#/chat/' + rid + '/' + chat.id; else chatView(rid, chat.id);
+    }, done);
+  }
+
+  function lastOpen(chat) {
+    var m = chat.messages[chat.messages.length - 1];
+    return m && m.role === 'user' && !m.cancelled ? m : null;
+  }
+
+  function bubble(m) {
+    var b = el('div', 'msg ' + m.role);
+    b.appendChild(el('div', 'msg-text', m.text));
+    if (m.role === 'assistant') b.appendChild(el('div', 'msg-by small muted', m.by === 'agent' ? 'Your coding agent' : 'VibeSecure · your API key'));
+    if (m.cancelled) b.appendChild(el('div', 'msg-by small muted', 'Withdrawn'));
+    return b;
+  }
+
+  function chatView(rid, cid) {
+    stopLive();
+    var run = runs.filter(function (r) { return r.id === rid; })[0];
+    if (!run) { message('That scan is not in the list any more.'); return; }
+    var keyAvail = false;  // whether the API-key route can be offered
+    var view = el('div', 'chat');
+    var thread = el('div', 'thread');
+    var foot = el('div', 'chat-foot');
+    var box = composer({ placeholder: 'Reply', onSend: function (text, done) { send(rid, cid, text, '', done); } });
+    foot.appendChild(box.node);
+    view.appendChild(thread); view.appendChild(foot);
+    main.replaceChildren(view);
+
+    function draw(chat) {
+      stopLive();
+      thread.replaceChildren();
+      thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo));
+      chat.messages.forEach(function (m) { thread.appendChild(bubble(m)); });
+      var open = lastOpen(chat);
+      box.setDisabled(!!open);
+      if (open && chat.route === 'key') liveAnswer(chat, thread);
+      else if (open) waitingCard(chat, thread);
+      else { memoryPending(thread); box.focus(); }
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function reload() {
+      return api('/api/runs/' + rid + '/chats/' + cid).then(function (chat) { draw(chat); renderConversations(); return chat; });
+    }
+
+    // the key route: the answer streams in over server-sent events
+    function liveAnswer(chat, host) {
+      var live = el('div', 'msg assistant');
+      var text = el('div', 'msg-text'); live.appendChild(text);
+      live.appendChild(el('div', 'msg-by small muted', 'VibeSecure · your API key'));
+      host.appendChild(live);
+      stream = new EventSource('/api/runs/' + rid + '/chats/' + cid + '/stream');
+      stream.onmessage = function (e) {
+        var ev; try { ev = JSON.parse(e.data); } catch (x) { return; }
+        if (ev.delta) { text.textContent += ev.delta; thread.scrollTop = thread.scrollHeight; }
+        else if (ev.done !== undefined) { stopLive(); reload(); }
+        else if (ev.error) { stopLive(); failed(chat, host, live, friendly({ code: ev.error, message: ev.error })); }
+      };
+      stream.onerror = function () { stopLive(); failed(chat, host, live, 'The answer did not arrive.'); };
+    }
+
+    function failed(chat, host, live, why) {
+      if (live.parentNode) live.remove();
+      var card = el('div', 'card notice');
+      card.appendChild(el('p', '', why));
+      card.appendChild(switchButtons(chat, true));
+      host.appendChild(card);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    // the agent route: the question waits in the scan folder until the coding agent answers it
+    function waitingCard(chat, host) {
+      var card = el('div', 'card notice');
+      card.appendChild(el('p', 'lead-text', 'Waiting for your coding agent'));
+      card.appendChild(el('p', 'muted', 'Tell your agent: "Check VibeSecure chat and answer the open question." It can also run this in a terminal:'));
+      card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --out "' + run.path + '"'));
+      card.appendChild(switchButtons(chat, false));
+      host.appendChild(card);
+      poller = setInterval(function () {
+        api('/api/runs/' + rid + '/chats/' + cid).then(function (c) { if (!lastOpen(c)) { draw(c); renderConversations(); } }, function () {});
+      }, 2000);
+    }
+
+    function switchButtons(chat, isKey) {
+      var row = el('div', 'btn-row');
+      var question = lastOpen(chat);
+      function again(route) {
+        stopLive();
+        writeJson('POST', '/api/runs/' + rid + '/chats/' + cid + '/cancel').then(function () {
+          return writeJson('POST', '/api/runs/' + rid + '/chats', { text: question.text, conversation_id: cid, route: route });
+        }).then(function (c) { draw(c); renderConversations(); }, function (err) { thread.appendChild(el('p', 'muted', friendly(err))); });
+      }
+      var other = el('button', 'btn', isKey ? 'Ask my coding agent instead' : 'Use my API key instead'); other.type = 'button';
+      other.addEventListener('click', function () { again(isKey ? 'agent' : 'key'); });
+      if (!isKey && !keyAvail) { other.disabled = true; other.title = 'No OPENROUTER_API_KEY is set where vibesecure runs'; }
+      row.appendChild(other);
+      var drop = el('button', 'btn', 'Withdraw the question'); drop.type = 'button';
+      drop.addEventListener('click', function () { stopLive(); writeJson('POST', '/api/runs/' + rid + '/chats/' + cid + '/cancel').then(function (c) { draw(c); renderConversations(); }); });
+      row.appendChild(drop);
+      return row;
+    }
+
+    if (!cid) { thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo)); return; }
+    api('/api/settings').then(function (s) { keyAvail = !!s.key_available; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
+  }
+
+  // ---- memory: notes kept across conversations, and suggestions waiting for approval ----
+  function memoryPending(host) {
+    api('/api/memory').then(function (m) {
+      if (!m.pending.length) return;
+      var card = el('div', 'card notice');
+      card.appendChild(el('p', 'lead-text', 'Worth remembering?'));
+      card.appendChild(el('p', 'small muted', 'Suggestions from your last message. Nothing is kept unless you approve it.'));
+      m.pending.forEach(function (p) { card.appendChild(suggestion(p, function () { card.remove(); })); });
+      host.appendChild(card);
+      host.scrollTop = host.scrollHeight;
+    }, function () {});
+  }
+
+  function suggestion(p, after) {
+    var row = el('div', 'suggest-row');
+    var input = el('input', 'search'); input.type = 'text'; input.value = p.text; input.maxLength = 300; input.setAttribute('aria-label', 'Note');
+    row.appendChild(input);
+    row.appendChild(el('span', 'small muted', 'suggested by ' + (p.proposed_by === 'agent' ? 'your coding agent' : 'the model')));
+    var yes = el('button', 'btn', 'Keep'); yes.type = 'button';
+    var no = el('button', 'btn', 'Dismiss'); no.type = 'button';
+    yes.addEventListener('click', function () { writeJson('POST', '/api/memory/proposals/' + p.id + '/approve', { text: input.value }).then(after, function (e) { input.title = e.message; }); });
+    no.addEventListener('click', function () { writeJson('POST', '/api/memory/proposals/' + p.id + '/reject').then(after, function () {}); });
+    row.appendChild(yes); row.appendChild(no);
+    return row;
+  }
+
+  function memorySection(host) {
+    function draw(m) {
+      host.replaceChildren();
+      host.appendChild(el('h2', '', 'Memory'));
+      host.appendChild(el('p', 'lede', 'Short notes VibeSecure keeps about you and your projects, shared by every conversation. Only notes you write or approve are kept.'));
+      var card = el('div', 'card');
+      m.pending.forEach(function (p) { card.appendChild(suggestion(p, reload)); });
+      m.items.forEach(function (i) {
+        var row = el('div', 'note-row');
+        row.appendChild(el('span', '', i.text));
+        var del = el('button', 'btn', 'Delete'); del.type = 'button';
+        del.addEventListener('click', function () { writeJson('DELETE', '/api/memory/' + i.id).then(draw, function () {}); });
+        row.appendChild(del);
+        card.appendChild(row);
+      });
+      if (!m.items.length && !m.pending.length) card.appendChild(el('p', 'muted', 'No notes yet.'));
+      var add = el('input', 'search'); add.type = 'text'; add.maxLength = 300; add.placeholder = 'Add a note, e.g. "We use Supabase and Next.js"'; add.setAttribute('aria-label', 'New note');
+      var go = el('button', 'btn', 'Add'); go.type = 'button';
+      var msg = el('span', 'small muted');
+      go.addEventListener('click', function () { writeJson('POST', '/api/memory', { text: add.value }).then(draw, function (e) { msg.textContent = e.message; }); });
+      var bar = el('div', 'toolbar'); bar.style.marginTop = '12px';
+      bar.appendChild(add); bar.appendChild(go); bar.appendChild(msg);
+      card.appendChild(bar);
+      host.appendChild(card);
+    }
+    function reload() { api('/api/memory').then(draw, function () {}); }
+    reload();
+  }
+
   // ---- settings: the two spend caps and who answers conversations ----
   function putSettings(body) {
     return fetch('/api/settings', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -367,6 +612,7 @@
       });
       card.appendChild(save); card.appendChild(status);
       page.appendChild(card);
+      var mem = el('div'); page.appendChild(mem); memorySection(mem);
       main.replaceChildren(page);
     }, function () { message('Could not read the settings.'); });
   }
@@ -374,8 +620,10 @@
 
   function show() {
     var r = route();
+    stopLive();
     renderSidebar();
-    if (r.name === 'settings') settingsPage();
+    if (r.name === 'chat') chatView(r.id, r.sub);
+    else if (r.name === 'settings') settingsPage();
     else if (r.name === 'reports') report(r.id);
     else if (r.name === 'graph') graph(r.id);
     else home();

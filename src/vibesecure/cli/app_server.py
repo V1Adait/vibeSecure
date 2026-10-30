@@ -202,7 +202,9 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                route = str(load_settings(self._cache_dir())["chat_route"])
+                # the page may pick the route for one question ("use my key instead"); Settings holds the default
+                asked = body.get("route")
+                route = asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
                 if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
                     return
