@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
-from vibesecure.cli import chat_context, chats
+from vibesecure.cli import chat_context, chats, memory
 from vibesecure.cli.runs import record_run
 from vibesecure.cli.settings import clean, load_settings
 from vibesecure.graph.sqlite_store import SqliteGraphStore
@@ -429,7 +429,7 @@ def review(args: argparse.Namespace) -> int:
                 print("answer recorded")
             else:
                 item = chats.next_open(args.out)
-                print(json.dumps(item and {**item, "scan_folder": str(args.out), "overview": chat_context.overview(args.out)}, indent=1))
+                print(json.dumps(item and {**item, "scan_folder": str(args.out), "overview": chat_context.overview(args.out), "user_notes": memory.notes_text()}, indent=1))
         else:
             text = Path(args.answer[1:]).read_text(encoding="utf-8") if args.answer.startswith("@") else args.answer
             print(record_answer(args.out, args.id, json.loads(text)))

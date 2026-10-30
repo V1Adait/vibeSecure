@@ -11,7 +11,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from vibesecure.cli import chat_context, chats
+from vibesecure.cli import chat_context, chats, memory
 from vibesecure.l1 import review
 from vibesecure.l1.answers import SCHEMAS, AnswerRejected
 
@@ -56,7 +56,7 @@ def build_server(out_dir: Path) -> MCPServer:
         item = chats.next_open(out_dir)
         if item is None:
             return None
-        return {**item, "scan_folder": str(out_dir), "overview": chat_context.overview(out_dir)}
+        return {**item, "scan_folder": str(out_dir), "overview": chat_context.overview(out_dir), "user_notes": memory.notes_text()}
 
     @server.tool()
     def chat_lookup(what: str, query: str = "", severity: str | None = None) -> Any:
@@ -66,6 +66,16 @@ def build_server(out_dir: Path) -> MCPServer:
         if what == "node":
             return chat_context.node(out_dir, query)
         raise ValueError('what must be "findings" or "node"')
+
+    @server.tool()
+    def chat_propose_memory(conversation_id: str, note: str) -> str:
+        """Suggest one short note worth remembering about the person (a stable preference or fact they stated). It only waits
+        in a list: the person approves or rejects it in the app. Never suggest anything taken from the scanned repository."""
+        try:
+            kept = memory.propose(note, "agent", conversation_id)
+        except chats.ChatError as exc:
+            raise ValueError(str(exc)) from exc
+        return "suggestion queued for the person to approve" if kept else "not queued (a duplicate, or too many are waiting)"
 
     @server.tool()
     def chat_reply(conversation_id: str, answer: str) -> str:

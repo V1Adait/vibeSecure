@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS calls (
     prompt TEXT, response TEXT, input_tokens INTEGER, output_tokens INTEGER, cost_usd REAL, started TEXT NOT NULL,
     seconds REAL, outcome TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS calls_chat ON calls(chat_id, started);
+CREATE TABLE IF NOT EXISTS memory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, created TEXT NOT NULL, source_chat_id TEXT, source_message_id INTEGER);
+CREATE TABLE IF NOT EXISTS memory_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, chat_id TEXT, message_id INTEGER, call_id TEXT, proposed_by TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending', at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS summaries (
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, upto_message_id INTEGER NOT NULL, text TEXT NOT NULL,
     call_id TEXT, at TEXT NOT NULL);
@@ -71,7 +76,7 @@ def _db_path(cache_dir: Path | None) -> Path:
 
 
 @contextmanager
-def _conn(cache_dir: Path | None) -> Iterator[sqlite3.Connection]:
+def connection(cache_dir: Path | None) -> Iterator[sqlite3.Connection]:
     path = _db_path(cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=10)
@@ -117,13 +122,13 @@ def next_waiting(chat: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def get(out_dir: Path, cid: str, cache_dir: Path | None = None) -> dict[str, Any]:
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         return _chat(con, run_id(out_dir), cid)
 
 
 def list_chats(out_dir: Path, cache_dir: Path | None = None) -> list[dict[str, Any]]:
     """Newest first, without the messages: id, title, tab, route, when, and whether a question is still waiting."""
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         ids = [r["id"] for r in con.execute("SELECT id FROM chats WHERE run_id = ? ORDER BY updated DESC LIMIT ?", (run_id(out_dir), MAX_CHATS))]
         found = []
         for cid in ids:
@@ -154,14 +159,14 @@ def _trace(con: sqlite3.Connection, chat_id: str, kind: str, route: str, started
 
 def record_call(out_dir: Path, cid: str, kind: str, route: str, started: str, outcome: str, cache_dir: Path | None = None, **fields: Any) -> str:
     """Trace one model call (key route: an answer, a summary, a memory proposal). Returns the call id."""
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         _chat(con, run_id(out_dir), cid)  # refuses an unknown conversation
         return _trace(con, cid, kind, route, started, outcome, **fields)
 
 
 def calls(out_dir: Path, cid: str, cache_dir: Path | None = None) -> list[dict[str, Any]]:
     """The trace of a conversation, oldest first."""
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         _chat(con, run_id(out_dir), cid)
         return [dict(r) for r in con.execute("SELECT * FROM calls WHERE chat_id = ? ORDER BY started", (cid,))]
 
@@ -177,7 +182,7 @@ def ask(out_dir: Path, text: object, route: str, tab: str = "scan", cid: str | N
     if route not in ROUTES:
         raise ChatError("unknown route")
     run, stamp = run_id(out_dir), _now()
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         if cid is None:
             if con.execute("SELECT count(*) FROM chats WHERE run_id = ?", (run,)).fetchone()[0] >= MAX_CHATS:
                 raise ChatError("too many conversations; use clear history in Settings")
@@ -196,7 +201,7 @@ def ask(out_dir: Path, text: object, route: str, tab: str = "scan", cid: str | N
 def reply(out_dir: Path, cid: str, text: object, by: str, cache_dir: Path | None = None) -> dict[str, Any]:
     """Add the answer to the open question. `by` is who wrote it: "agent" or "model"."""
     answer, run, stamp = _check_text(text, MAX_REPLY), run_id(out_dir), _now()
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         question = next_waiting(_chat(con, run, cid))
         if question is None:
             raise ChatError("there is no open question in this conversation")
@@ -214,7 +219,7 @@ def reply(out_dir: Path, cid: str, text: object, by: str, cache_dir: Path | None
 def cancel(out_dir: Path, cid: str, cache_dir: Path | None = None) -> dict[str, Any]:
     """Withdraw the open question (the user changed route, or gave up waiting)."""
     run = run_id(out_dir)
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         question = next_waiting(_chat(con, run, cid))
         if question is not None:
             con.execute("UPDATE messages SET cancelled = 1 WHERE id = ?", (question["id"],))
@@ -226,7 +231,7 @@ def cancel(out_dir: Path, cid: str, cache_dir: Path | None = None) -> dict[str, 
 def next_open(out_dir: Path, cache_dir: Path | None = None) -> dict[str, Any] | None:
     """The oldest question waiting on the coding agent, with its last few messages; None when nothing waits."""
     run = run_id(out_dir)
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         for r in con.execute("SELECT id FROM chats WHERE run_id = ? AND route = 'agent' ORDER BY updated", (run,)).fetchall():
             chat = _chat(con, run, r["id"])
             if _waiting(chat):
@@ -236,7 +241,7 @@ def next_open(out_dir: Path, cache_dir: Path | None = None) -> dict[str, Any] | 
 
 def latest_summary(out_dir: Path, cid: str, cache_dir: Path | None = None) -> dict[str, Any] | None:
     """The newest summary of a conversation: its text and the id of the last message it covers."""
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         _chat(con, run_id(out_dir), cid)
         row = con.execute("SELECT text, upto_message_id FROM summaries WHERE chat_id = ? ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
         return {"text": row["text"], "upto_message_id": row["upto_message_id"]} if row else None
@@ -244,7 +249,7 @@ def latest_summary(out_dir: Path, cid: str, cache_dir: Path | None = None) -> di
 
 def add_summary(out_dir: Path, cid: str, upto_message_id: int, text: str, call_id: str | None = None, cache_dir: Path | None = None) -> None:
     """Keep a summary of the messages up to and including `upto_message_id`. Earlier summaries stay, as part of the record."""
-    with _conn(cache_dir) as con:
+    with connection(cache_dir) as con:
         _chat(con, run_id(out_dir), cid)
         con.execute("INSERT INTO summaries (chat_id, upto_message_id, text, call_id, at) VALUES (?,?,?,?,?)", (cid, upto_message_id, text, call_id, _now()))
 

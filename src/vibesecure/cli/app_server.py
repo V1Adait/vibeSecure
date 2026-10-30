@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import chats, runs
+from vibesecure.cli import chats, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
 from vibesecure.model.budget import MAX_CAP_USD, Budget
 from vibesecure.report.html import HTML_FILE
@@ -133,6 +133,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
         elif parts == ["api", "settings"]:
             self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json", cookie)
+        elif parts == ["api", "memory"]:
+            self._send(HTTPStatus.OK, json.dumps({"items": memory.items(self.server.cache_dir), "pending": memory.pending(self.server.cache_dir)}).encode("utf-8"), "application/json", cookie)
         elif parts == ["api", "runs"]:
             self._send(HTTPStatus.OK, json.dumps(runs.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
@@ -184,6 +186,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802 (the name the base class calls)
         """Ask a question (a new conversation, or the next question in one), or withdraw the open one."""
         parts = [p for p in urlparse(self.path).path.split("/") if p]
+        if parts[:2] == ["api", "memory"]:
+            self._memory_write("POST", parts[2:])
+            return
         if not (len(parts) in (4, 6) and parts[:2] == ["api", "runs"] and parts[3] == "chats"):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
@@ -207,6 +212,33 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except chats.ChatError as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    def do_DELETE(self) -> None:  # noqa: N802 (the name the base class calls)
+        parts = [p for p in urlparse(self.path).path.split("/") if p]
+        if len(parts) == 3 and parts[:2] == ["api", "memory"]:
+            self._memory_write("DELETE", parts[2:])
+        else:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _memory_write(self, method: str, rest: list[str]) -> None:
+        """Notes the person keeps: add one, approve or reject a suggestion, delete a note. Only the page does this."""
+        if (body := self._write_body()) is None:
+            return
+        cache = self.server.cache_dir
+        try:
+            if method == "POST" and rest == []:
+                memory.add(body.get("text"), cache)
+            elif method == "POST" and len(rest) == 3 and rest[0] == "proposals" and rest[1].isdigit() and rest[2] in ("approve", "reject"):
+                memory.decide(int(rest[1]), rest[2] == "approve", body.get("text"), cache)
+            elif method == "DELETE" and len(rest) == 1 and rest[0].isdigit():
+                memory.delete(int(rest[0]), cache)
+            else:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+        except chats.ChatError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        self._json(HTTPStatus.OK, {"items": memory.items(cache), "pending": memory.pending(cache)})
 
     def _chats_get(self, parts: list[str]) -> None:
         """/api/runs/<id>/chats, /chats/<cid>, and /chats/<cid>/stream (the key route's answer, as server-sent events)."""
@@ -236,7 +268,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
             return
         try:
-            from vibesecure.cli import chat_model  # imported here: the provider SDK loads only when a key route answers
+            from vibesecure.cli import chat_memory, chat_model  # imported here: the provider SDK loads only when a key route answers
             from vibesecure.l1.pipeline import DEFAULT_EXTRACTION_MODEL
             from vibesecure.model.adapter import ModelUnavailable, OpenRouterAdapter
 
@@ -255,7 +287,7 @@ class _Handler(BaseHTTPRequestHandler):
             summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)  # what the model gets instead of the older messages
             covered = summary["upto_message_id"] if summary else 0
             earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
-            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), earlier, trace, summary["text"] if summary else "")
+            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), earlier, trace, summary["text"] if summary else "", memory.notes_text(self.server.cache_dir))
             try:
                 for event in events:
                     if "done" in event:
@@ -270,7 +302,8 @@ class _Handler(BaseHTTPRequestHandler):
                 if trace:  # every call is traced, whatever happened to it
                     trace.setdefault("message_id", waiting["id"])
                     chats.record_call(out_dir, cid, "answer", "key", str(trace.pop("started")), str(trace.pop("outcome")), self.server.cache_dir, **trace)
-            if answered:  # after the answer is out, so nobody waits for it; a failure only means trimming covers the next question
+            if answered:  # after the answer is out, so nobody waits; a failure only means a missed suggestion or trimming covers the next question
+                chat_memory.propose_if_cued(out_dir, cid, adapter, budget, model, self.server.cache_dir)
                 chat_model.summarise_if_due(out_dir, cid, adapter, budget, model, self.server.cache_dir)
         finally:
             self.server.end_stream(cid)
