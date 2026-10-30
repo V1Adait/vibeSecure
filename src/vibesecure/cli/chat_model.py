@@ -7,11 +7,12 @@ call is reserved against the chat's own budget first, so the chat cap cannot be 
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
-from vibesecure.cli import chat_context
+from vibesecure.cli import chat_context, chats
 from vibesecure.model.adapter import ModelCallFailed, OpenRouterAdapter
 from vibesecure.model.budget import Budget, Usage, estimate_tokens
 
@@ -62,9 +63,17 @@ def build_user(out_dir: Path, question: str, history: list[dict[str, Any]]) -> s
     return f"<scan_data>\n{data}\n</scan_data>\n\nConversation so far:\n{json.dumps(recent, ensure_ascii=False)}\n\nQuestion: {question}"
 
 
-def answer(out_dir: Path, adapter: OpenRouterAdapter, budget: Budget, model: str, question: str, history: list[dict[str, Any]]) -> Iterator[dict[str, str]]:
-    """Events for the page: {"delta": text} while it streams, then {"done": full text}, or {"error": why}. Never raises."""
+def answer(
+    out_dir: Path, adapter: OpenRouterAdapter, budget: Budget, model: str, question: str, history: list[dict[str, Any]],
+    trace: dict[str, Any] | None = None,
+) -> Generator[dict[str, str]]:
+    """Events for the page: {"delta": text} while it streams, then {"done": full text}, or {"error": why}. Never raises.
+
+    `trace`, when given, is filled in for chats.record_call: model, prompt, response, tokens, cost, start, seconds, outcome."""
+    trace = trace if trace is not None else {}
     user = build_user(out_dir, question, history)
+    trace.update(model=model, prompt=CHAT_PREFIX + "\n\n" + user, started=chats.now(), outcome="cap", response=None)
+    began = perf_counter()
     hold = budget.reserve(estimate_tokens(CHAT_PREFIX + user), MAX_OUTPUT_TOKENS)
     if hold is None:
         budget.skip("chat answer")
@@ -73,6 +82,7 @@ def answer(out_dir: Path, adapter: OpenRouterAdapter, budget: Budget, model: str
     text: list[str] = []
     usage: Usage | None = None
     failed = ""
+    trace["outcome"] = "interrupted"  # stays this if the page goes away mid-answer
     try:
         for piece in adapter.stream_text(model, CHAT_PREFIX, user, MAX_OUTPUT_TOKENS):
             if isinstance(piece, Usage):
@@ -80,8 +90,15 @@ def answer(out_dir: Path, adapter: OpenRouterAdapter, budget: Budget, model: str
             else:
                 text.append(piece)
                 yield {"delta": piece}
+        trace["outcome"] = "answered"
     except ModelCallFailed as exc:
         failed = str(exc)
+        trace["outcome"] = "failed"
     finally:  # also runs when the page goes away mid-answer: the hold must never be left open
-        budget.settle(hold, usage, "chat")
+        budget.settle(hold, usage, "chat", perf_counter() - began)
+        trace.update(
+            response="".join(text), seconds=perf_counter() - began,
+            input_tokens=usage.input_tokens if usage else None, output_tokens=usage.output_tokens if usage else None,
+            cost_usd=usage.cost_usd if usage else None,
+        )  # fmt: skip
     yield {"error": f"the model call failed: {failed}"} if failed else {"done": "".join(text)}

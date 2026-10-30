@@ -149,8 +149,8 @@ def test_a_question_goes_to_the_agent_queue_and_the_reply_comes_back_through_the
     status, chat = post(srv, rid, "/chats", {"text": "What matters most?"})
     assert status == 200 and chat["route"] == "agent" and chat["messages"][0]["text"] == "What matters most?"
     out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
-    assert chats.next_open(out)["question"] == "What matters most?"  # type: ignore[index]
-    chats.reply(out, chat["id"], "Look at orders.", "agent")  # what the MCP tool or `review chat --reply` does
+    assert chats.next_open(out, srv.cache_dir)["question"] == "What matters most?"  # type: ignore[index]
+    chats.reply(out, chat["id"], "Look at orders.", "agent", srv.cache_dir)  # what the MCP tool or `review chat --reply` does
     got = json.loads(get(srv, f"/api/runs/{rid}/chats/{chat['id']}", {"Cookie": f"{COOKIE}=secret-token"})[1])
     assert got["messages"][-1] == {**got["messages"][-1], "role": "assistant", "text": "Look at orders.", "by": "agent"}
     assert json.loads(get(srv, f"/api/runs/{rid}/chats", {"Cookie": f"{COOKIE}=secret-token"})[1])[0]["waiting"] is False

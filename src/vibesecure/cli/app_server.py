@@ -195,14 +195,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             if len(parts) == 6 and parts[5] == "cancel":
-                self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4]))
+                self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
                 route = str(load_settings(self._cache_dir())["chat_route"])
                 if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
                     return
                 cid = body.get("conversation_id")
-                self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, cid=cid if isinstance(cid, str) else None))
+                self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, cid=cid if isinstance(cid, str) else None, cache_dir=self.server.cache_dir))
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except chats.ChatError as exc:
@@ -215,9 +215,9 @@ class _Handler(BaseHTTPRequestHandler):
             if out_dir is None:
                 raise chats.ChatError("that run does not exist")
             if len(parts) == 4:
-                self._json(HTTPStatus.OK, chats.list_chats(out_dir))
+                self._json(HTTPStatus.OK, chats.list_chats(out_dir, self.server.cache_dir))
             elif len(parts) == 5:
-                self._json(HTTPStatus.OK, chats.get(out_dir, parts[4]))
+                self._json(HTTPStatus.OK, chats.get(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 6 and parts[5] == "stream":
                 self._stream(out_dir, parts[4])
             else:
@@ -230,7 +230,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _stream(self, out_dir: Path, cid: str) -> None:
-        chat = chats.get(out_dir, cid)
+        chat = chats.get(out_dir, cid, self.server.cache_dir)
         waiting, route = chats.next_waiting(chat), chat.get("route")
         if waiting is None or route != "key" or not self.server.begin_stream(cid):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
@@ -251,13 +251,21 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
             budget = self.server.chat_budget(float(load_settings(self._cache_dir())["chat_cap_usd"]))
+            trace: dict[str, Any] = {}
+            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), chat["messages"][:-1], trace)
             try:
-                for event in chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), chat["messages"][:-1]):
+                for event in events:
                     if "done" in event:
-                        chats.reply(out_dir, cid, event["done"] or "(no answer)", "model")
+                        done = chats.reply(out_dir, cid, event["done"] or "(no answer)", "model", self.server.cache_dir)
+                        trace["message_id"] = done["messages"][-1]["id"]
                     self._event(event)
             except (BrokenPipeError, ConnectionError):
                 pass  # the page went away; the question stays open and can be asked again or cancelled
+            finally:
+                events.close()  # settles the budget hold and finishes the trace now, even when the page went away
+                if trace:  # every call is traced, whatever happened to it
+                    trace.setdefault("message_id", waiting["id"])
+                    chats.record_call(out_dir, cid, "answer", "key", str(trace.pop("started")), str(trace.pop("outcome")), self.server.cache_dir, **trace)
         finally:
             self.server.end_stream(cid)
 
@@ -265,7 +273,7 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is not None and origin != f"http://{self.headers.get('Host')}"
 
-    def _run_file(self,rid: str, key: str, cookie: dict[str, str]) -> None:
+    def _run_file(self, rid: str, key: str, cookie: dict[str, str]) -> None:
         run = runs.find_run(rid, self.server.cache_dir)
         name, content_type = FILES[key]
         path = Path(str(run["path"])) / name if run else None
