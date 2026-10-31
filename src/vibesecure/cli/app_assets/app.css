@@ -262,3 +262,6 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margi
 .gpathnote[hidden], .gregroup[hidden] { display: none; }
 .gregroup { margin-top: 8px; }
 .gpathbtn { margin-top: 4px; }
+.gtake { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #fff4ec; border: 1px solid #f3d3bd; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.gtake[hidden] { display: none; }
+.gtake .gpanel-title { margin-bottom: 0; color: #b4571f; }

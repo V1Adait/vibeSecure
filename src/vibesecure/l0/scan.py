@@ -48,11 +48,16 @@ class L0Result(Frozen):
 
     @property
     def project_findings(self) -> list[Finding]:
-        return [f for f in self.findings if not f.attrs.get("vendored")]
+        return [f for f in self.findings if not f.attrs.get("vendored") and not f.attrs.get("scope")]
 
     @property
     def vendored_findings(self) -> list[Finding]:
         return [f for f in self.findings if f.attrs.get("vendored")]
+
+    @property
+    def scoped_findings(self) -> list[Finding]:
+        """Findings about the docs site or dev-only packages (l0/scope.py): kept in full, left out of the headline."""
+        return [f for f in self.findings if f.attrs.get("scope") and not f.attrs.get("vendored")]
 
     def verdict(self) -> str:
         """One line. It never says "clean": absence of findings is not proof of absence of bugs."""

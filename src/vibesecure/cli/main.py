@@ -17,8 +17,10 @@ from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
 from vibesecure.l0.scan import L0Result, run_l0
+from vibesecure.l0.scope import split_scope
 from vibesecure.l0.types import RAN
 from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
+from vibesecure.l1.gaps import ANALYSIS_FAILED
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pending import count_by_kind
@@ -347,6 +349,14 @@ def scan(
                 store = SqliteGraphStore(out_dir / "graph.db")
                 l1, l2, l2_seconds = one_pass(store)
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
+        # One definition of "in scope" (l0/scope.py): findings about the docs site or dev-only packages are kept, tagged, and counted apart.
+        packages = {key: (list(p.lockfiles), p.dev) for key, p in l1.dependencies.items()}
+        l0_kept, l0_hidden = split_scope(result.findings, packages)
+        result = result.model_copy(update={"findings": [*l0_kept, *l0_hidden]})
+        l2.findings, l2_hidden = split_scope(l2.findings, packages)
+        l1.registry.findings, reg_hidden = split_scope(l1.registry.findings, packages)
+        l1.mcp_scan.findings, mcp_hidden = split_scope(l1.mcp_scan.findings, packages)
+        hidden = [*result.scoped_findings, *l2_hidden, *reg_hidden, *mcp_hidden]
         view: SecurityView = build_security_view(store)
         write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(result))
         # The overview page: facts gathered by code, wording written by the model (checked against the facts) or fixed.
@@ -365,8 +375,11 @@ def scan(
     mcp = l1.mcp_scan
     l1_not_run = ([] if reg.ran else [f"package registry check ({reg.not_run_reason})"]) + (
         [f"mcp-scanner ({mcp.not_run_reason})"] if not mcp.ran and mcp.not_run_reason != NOTHING_TO_CHECK else [])
-    verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending))
-    written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds, summary=summary)
+    crashed = l1.ledger.of(ANALYSIS_FAILED)  # our own analysis crashed on some functions or stages: the scan went on, but it is not complete
+    if crashed:
+        l1_not_run.append(f"analysis of {len(crashed)} function(s) or stage(s) (our code crashed on them; see the gap list)")
+    verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending), hidden=hidden)
+    written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds, summary=summary, hidden=hidden)
     record_run(out_dir, target, verdict.status, verdict.text, verdict.counts, cache_dir)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
           f"in the repo map; see it with: vibesecure graph {out_dir}")  # fmt: skip

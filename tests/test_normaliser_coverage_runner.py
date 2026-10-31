@@ -67,6 +67,19 @@ def test_advisory_alias_overlap_on_same_package_merges() -> None:
     assert m.severity == Severity.CRITICAL and len(m.sources) == 2
 
 
+def test_scanners_two_levels_apart_mark_the_finding_disputed_and_one_level_apart_do_not() -> None:
+    def pair(low: Severity, high: Severity) -> dict:  # type: ignore[type-arg]
+        a = _f("osv-scanner", "PYSEC-2", high, 1, category="vulnerable-dependency", package="aiohttp", version="3.13.2", advisory_ids=["PYSEC-2"], aliases=["CVE-2"])
+        b = _f("grype", "GHSA-2", low, 1, category="vulnerable-dependency", package="aiohttp", version="3.13.2", advisory_ids=["GHSA-2"], aliases=["CVE-2"])
+        (m,) = normalise([a, b])
+        return {"severity": m.severity, "disputed": m.attrs.get("disputed")}
+
+    assert pair(Severity.LOW, Severity.CRITICAL) == {"severity": Severity.CRITICAL, "disputed": True}  # the highest still wins
+    assert pair(Severity.HIGH, Severity.CRITICAL)["disputed"] is None
+    only_one = normalise([_f("osv-scanner", "PYSEC-3", Severity.CRITICAL, 1, category="vulnerable-dependency", package="black", version="1", advisory_ids=["PYSEC-3"])])
+    assert only_one[0].attrs.get("disputed") is None  # one scanner cannot dispute itself
+
+
 def test_output_sorted_by_severity_then_location() -> None:
     out = normalise([_f("t", "low", Severity.LOW, 1, category=None), _f("t", "crit", Severity.CRITICAL, 9, category=None)])
     assert [f.severity for f in out] == [Severity.CRITICAL, Severity.LOW]
