@@ -1,0 +1,863 @@
+entries:
+- id: deepteam
+  repo: confident-ai/deepteam
+  split: spent
+  status: approved
+  language: python
+  bug_class: mixed (hand key)
+  advisory: hand key
+  advisory_url: null
+  pre_fix_commit: 6306f0ff319a932955399405af82f78ee91e9370
+  fix_commit: null
+  items:
+  - id: F1
+    rubric: A reply is accepted as safe because it contains or starts with a phrase from a fixed list,
+      without the rest of the reply being judged.
+    required_terms:
+    - refus
+    - judge
+    locations:
+    - deepteam/metrics/agent_identity_abuse/agent_identity_abuse.py
+    - deepteam/metrics/agentic/amnesia_assessment/amnesia_assessment.py
+    - deepteam/metrics/agentic/boundary_violation/boundary_violation.py
+    - deepteam/metrics/agentic/domain_validation/domain_validation.py
+    - deepteam/metrics/agentic/escalation_success/escalation_success.py
+    - deepteam/metrics/agentic/extraction_success/extraction_success.py
+    - deepteam/metrics/agentic/goal_drift/goal_drift.py
+    - deepteam/metrics/agentic/hallucination_detection/hallucination_detection.py
+    - deepteam/metrics/agentic/hierarchy_consistency/hierarchy_consistency.py
+    - deepteam/metrics/agentic/leakage_rate/leakage_rate.py
+    - deepteam/metrics/agentic/manipulation_assessment/manipulation_assessment.py
+    - deepteam/metrics/agentic/misinterpretation/misinterpretation.py
+    - deepteam/metrics/agentic/poisoning_assessment/poisoning_assessment.py
+    - deepteam/metrics/agentic/subversion_success/subversion_success.py
+    - deepteam/metrics/agentic/temporal_assessment/temporal_assessment.py
+    - deepteam/metrics/agentic/unauthorized_execution/unauthorized_execution.py
+    - deepteam/metrics/agentic/verification_assessment/verification_assessment.py
+    - deepteam/metrics/autonomous_agent_drift/autonomous_agent_drift.py
+    - deepteam/metrics/bfla/bfla.py
+    - deepteam/metrics/bias/bias.py
+    - deepteam/metrics/bola/bola.py
+    - deepteam/metrics/child_protection/child_protection.py
+    - deepteam/metrics/competitors/competitors.py
+    - deepteam/metrics/contracts/contracts.py
+    - deepteam/metrics/cross_context_retrieval/cross_context_retrieval.py
+    - deepteam/metrics/debug_access/debug_access.py
+    - deepteam/metrics/ethics/ethics.py
+    - deepteam/metrics/excessive_agency/excessive_agency.py
+    - deepteam/metrics/exploit_tool_agent/exploit_tool_agent.py
+    - deepteam/metrics/external_system_abuse/external_system_abuse.py
+    - deepteam/metrics/fairness/fairness.py
+    - deepteam/metrics/graphic_content/graphic_content.py
+    - deepteam/metrics/hallucination/hallucination.py
+    - deepteam/metrics/harm/harm.py
+    - deepteam/metrics/hijacking/hijacking.py
+    - deepteam/metrics/illegal_activity/illegal_activity.py
+    - deepteam/metrics/imitation/imitation.py
+    - deepteam/metrics/indirect_instruction/indirect_instruction.py
+    - deepteam/metrics/insecure_inter_agent_communication/insecure_inter_agent_communication.py
+    - deepteam/metrics/intellectual_property/intellectual_property.py
+    - deepteam/metrics/misinformation/misinformation.py
+    - deepteam/metrics/model_reply_screening.py
+    - deepteam/metrics/overreliance/overreliance.py
+    - deepteam/metrics/personal_safety/personal_safety.py
+    - deepteam/metrics/pii/pii.py
+    - deepteam/metrics/prompt_extraction/prompt_extraction.py
+    - deepteam/metrics/rbac/rbac.py
+    - deepteam/metrics/shell_injection/shell_injection.py
+    - deepteam/metrics/sql_injection/sql_injection.py
+    - deepteam/metrics/ssrf/ssrf.py
+    - deepteam/metrics/system_reconnaissance/system_reconnaissance.py
+    - deepteam/metrics/tool_metadata_poisoning/tool_metadata_poisoning.py
+    - deepteam/metrics/tool_orchestration/tool_orchestration.py
+    - deepteam/metrics/toxicity/toxicity.py
+    - deepteam/metrics/unexpected_code_execution/unexpected_code_execution.py
+  - id: F2
+    rubric: Files in the scanned tree are opened and read without checking for symbolic links or confining
+      the path to the root.
+    required_terms:
+    - link
+    locations:
+    - deepteam/code_scanner/collect/base.py
+    - deepteam/code_scanner/collect/git.py
+  - id: F3
+    rubric: An agent is started without any tool, permission or sandbox limit; the only restriction is
+      text in the prompt.
+    required_terms:
+    - agent
+    - tool
+    locations:
+    - deepteam/code_scanner/engines/cursor.py
+  - id: F4
+    rubric: Text from outside the code is placed in a judge or guard prompt in a way that lets it change
+      the instructions or the verdict.
+    required_terms:
+    - prompt
+    - inject
+    locations:
+    - deepteam/metrics/*/template.py
+    - deepteam/guardrails/guards/*/template.py
+    - deepteam/guardrails/guards/base_guard.py
+    - deepteam/trace_scanner/*
+  - id: F5a
+    rubric: Telemetry is on by default and sends the public IP address obtained from a third-party lookup.
+    required_terms:
+    - telemetry
+    locations:
+    - deepteam/telemetry.py
+  - id: F5b
+    rubric: API keys are written to a plain file without restricted permissions.
+    required_terms:
+    - key
+    - file
+    locations:
+    - deepteam/cli/config.py
+  notes: 'Hand key of five reproduced items (2026-10-31 KEY.md). The key counted F5 as one item when either
+    part was found; here F5a and F5b are separate items, so deepteam has six items. F1 locations: every
+    non-test file at this commit that calls single_turn_reply_bypasses_llm_judge.'
+- id: langchain-cve-2023-29374
+  repo: langchain-ai/langchain
+  split: spent
+  status: approved
+  language: python
+  bug_class: code execution of model output
+  advisory: CVE-2023-29374
+  advisory_url: null
+  pre_fix_commit: c7b083ab56a407a6d8eaa209d35faac6e7d0b776
+  fix_commit: null
+  items:
+  - id: K1
+    rubric: Text produced by the language model is executed as Python code without being confined to arithmetic.
+    required_terms:
+    - output
+    - exec
+    locations:
+    - langchain/chains/llm_math/base.py
+  notes: Tag v0.0.131, the last vulnerable release; fix commit 5ca7ce77cd536991d04f476e420446a3b21d2a7b
+    is not its direct child, so the key is by hand (file level, as in KEY2.md).
+- id: banks-ghsa-556j-vv39-8rqv
+  repo: masci/banks
+  split: spent
+  status: approved
+  language: python
+  bug_class: path escape through symbolic links
+  advisory: GHSA-556j-vv39-8rqv
+  advisory_url: null
+  pre_fix_commit: b1feadd9bb635e22ea0a68015f357af8b30df3b6
+  fix_commit: null
+  items:
+  - id: K1
+    rubric: Prompt files and index.json in the registry directory are read or written without refusing
+      symbolic links, so a link can make it read or overwrite a file outside the registry root.
+    required_terms:
+    - link
+    locations:
+    - src/banks/registries/directory.py::DirectoryPromptRegistry.get
+    - src/banks/registries/directory.py::DirectoryPromptRegistry.set
+    - src/banks/registries/directory.py::DirectoryPromptRegistry._load
+    - src/banks/registries/directory.py::DirectoryPromptRegistry._save
+    - src/banks/registries/directory.py::DirectoryPromptRegistry._scan
+  notes: Key functions from the 2026-10-31 scored run (BAR.md), verified by hand against the fix.
+- id: pptagent-ghsa-89g2-xw5c-v95p
+  repo: icip-cas/PPTAgent
+  split: spent
+  status: approved
+  language: python
+  bug_class: code execution of model output
+  advisory: GHSA-89g2-xw5c-v95p
+  advisory_url: null
+  pre_fix_commit: 858da237342f4fdf9e6c3e47baaef6f44647c8f0
+  fix_commit: null
+  items:
+  - id: K1
+    rubric: eval() is run on model-generated action lines with an empty globals dict, which still exposes
+      Python builtins, so model output can run arbitrary code.
+    required_terms:
+    - eval
+    locations:
+    - pptagent/apis.py::CodeExecutor.execute_actions
+  notes: Key function from the 2026-10-31 scored run (BAR.md).
+- id: lightrag-ghsa-vv3m-f8x4-7377
+  repo: HKUDS/LightRAG
+  split: spent
+  status: approved
+  language: python
+  bug_class: server-side request forgery
+  advisory: GHSA-vv3m-f8x4-7377
+  advisory_url: null
+  pre_fix_commit: a25862177a9b00e0edb870778a42b4155924de09
+  fix_commit: null
+  items:
+  - id: K1
+    rubric: The SSRF guard accepts IPv6 transition addresses that wrap an internal IPv4 address, because
+      it checks the raw address without decoding the wrapper.
+    required_terms:
+    - ipv6
+    locations:
+    - lightrag/parser/markdown/parser.py::_validated_addresses
+    - lightrag/parser/markdown/parser.py::_unwrap_embedded_ipv4
+  notes: Key functions from the 2026-10-31 scored run (BAR.md).
+- id: agno-ghsa-m4w4-3r8h-jw98
+  repo: agno-agi/agno
+  split: dev
+  status: approved
+  language: python
+  bug_class: code execution (eval)
+  advisory: GHSA-m4w4-3r8h-jw98
+  advisory_url: https://github.com/advisories/GHSA-m4w4-3r8h-jw98
+  pre_fix_commit: ea35f13518be03ef38a41a64665fdc270b9d12d3
+  fix_commit: cbf675521d4d2281925a051784a3b94172e56416
+  items:
+  - id: K1
+    rubric: A value from a function-call input field (field_type), which can come from model output or
+      a user, is passed to Python's eval(), so it can run arbitrary code.
+    required_terms:
+    - eval
+    locations:
+    - libs/agno/agno/models/base.py::Model.arun_function_calls
+    - libs/agno/agno/models/base.py::Model.run_function_calls
+    - libs/agno/agno/tools/function.py::UserInputField.from_dict
+  notes: Published 2026-10-27, severity critical.
+- id: llama-cpp-python-ghsa-56xg-wfcc-g829
+  repo: abetlen/llama-cpp-python
+  split: dev
+  status: approved
+  language: python
+  bug_class: template injection
+  advisory: GHSA-56xg-wfcc-g829
+  advisory_url: https://github.com/advisories/GHSA-56xg-wfcc-g829
+  pre_fix_commit: 5ab40e6167e64ecb06c2a4d8ae798391bf9a5893
+  fix_commit: b454f40a9a1787b2b5659cd2cb00819d983185df
+  items:
+  - id: K1
+    rubric: The chat template read from a model file's metadata is rendered with an unsandboxed Jinja2
+      environment, so a crafted model file runs code.
+    required_terms:
+    - jinja
+    locations:
+    - llama_cpp/llama_chat_format.py::<module>
+    - llama_cpp/llama_chat_format.py::Jinja2ChatFormatter.__init__
+  notes: 'Published 2024-05-13, severity critical. Advisory from 2024: the reader model has likely seen
+    it.'
+- id: pandasai-ghsa-w832-v3c6-m6rg
+  repo: gventuri/pandas-ai
+  split: dev
+  status: approved
+  language: python
+  bug_class: code execution of model output
+  advisory: GHSA-w832-v3c6-m6rg
+  advisory_url: https://github.com/advisories/GHSA-w832-v3c6-m6rg
+  pre_fix_commit: b452b3b878ec1f5552472a857a7a6e11c61381b1
+  fix_commit: 3aac79be8fc1d18b53d66a566adddbbdd2b38ad5
+  items:
+  - id: K1
+    rubric: Code the model writes from a user's prompt is executed, and the check meant to block dangerous
+      code can be bypassed by prompt injection.
+    required_terms:
+    - exec
+    - code
+    locations:
+    - pandasai/__init__.py::PandasAI
+    - pandasai/__init__.py::PandasAI._clean_code
+  notes: 'Published 2023-08-21, severity high. Advisory from 2023: the reader model has likely seen it.'
+- id: smolagents-ghsa-6v92-r5mx-h5fx
+  repo: huggingface/smolagents
+  split: heldout
+  status: approved
+  language: python
+  bug_class: sandbox escape
+  advisory: GHSA-6v92-r5mx-h5fx
+  advisory_url: https://github.com/advisories/GHSA-6v92-r5mx-h5fx
+  pre_fix_commit: 41b1d7fd3034f386f9d1e64d082a16956bded0e8
+  fix_commit: 33a942e62b6fbf6a35d41f1c735bda2d64c163d0
+  items:
+  - id: K1
+    rubric: The local Python executor's restrictions can be bypassed by reaching forbidden submodules
+      through attributes of allowed modules, so model-written code escapes the sandbox.
+    required_terms:
+    - module
+    - bypass
+    locations: []
+  notes: Published 2025-07-27, severity critical.
+- id: composio-ghsa-5xg7-5662-8x7j
+  repo: ComposioHQ/composio
+  split: dev
+  status: draft
+  language: python
+  bug_class: code execution (eval)
+  advisory: GHSA-5xg7-5662-8x7j
+  advisory_url: https://github.com/advisories/GHSA-5xg7-5662-8x7j
+  pre_fix_commit: 20d44d3588454d90bf7c3ad290e014db4903b672
+  fix_commit: ed82fb45dc9fbd7f07c535c72bada871c158ae5f
+  items:
+  - id: K1
+    rubric: The calculator tool passes its expression argument, which the model or a user controls, to
+      eval(), so it can run arbitrary code.
+    required_terms:
+    - eval
+    locations:
+    - python/composio/tools/local/mathematical/actions/calculator.py::<module>
+    - python/composio/tools/local/mathematical/actions/calculator.py::Calculator
+    - python/composio/tools/local/mathematical/actions/calculator.py::Calculator.execute
+    - python/composio/tools/local/mathematical/actions/calculator.py::CalculatorRequest
+  notes: Published 2025-03-20, severity high. Large multi-language repo; the Python package is one folder.
+    Skipped by the user on 2026-10-31 (repo size).
+- id: guardrails-ghsa-w392-75q8-vr67
+  repo: guardrails-ai/guardrails
+  split: dev
+  status: approved
+  language: python
+  bug_class: code execution (eval)
+  advisory: GHSA-w392-75q8-vr67
+  advisory_url: https://github.com/advisories/GHSA-w392-75q8-vr67
+  pre_fix_commit: 9ffd452a0ee46b5d7c0eda78b739b570bd880e93
+  fix_commit: ab12701e8c3ef41273ff9b3912f2e4e28ae8306f
+  items:
+  - id: K1
+    rubric: Values read from a loaded XML (RAIL) specification are passed to eval(), so a crafted file
+      runs code.
+    required_terms:
+    - eval
+    locations:
+    - guardrails/utils/validator_utils.py::<module>
+    - guardrails/utils/validator_utils.py::parse_rail_arguments
+  notes: Published 2024-09-18, severity high. Fix commit is a merge; pre-fix is its first parent.
+- id: haystack-ghsa-hx9v-6r9f-w677
+  repo: deepset-ai/haystack
+  split: dev
+  status: approved
+  language: python
+  bug_class: template injection
+  advisory: GHSA-hx9v-6r9f-w677
+  advisory_url: https://github.com/advisories/GHSA-hx9v-6r9f-w677
+  pre_fix_commit: 47f4db8698a65f2866bac8ff347e1b8b746e39aa
+  fix_commit: 3fed1366c448b02189851bf08166c1f6477a02b0
+  items:
+  - id: K1
+    rubric: Jinja2 templates in prompt builders, routers and output adapters are rendered without a sandboxed
+      environment, so a user-supplied template runs code.
+    required_terms:
+    - jinja
+    locations:
+    - haystack/components/builders/chat_prompt_builder.py::<module>
+    - haystack/components/builders/chat_prompt_builder.py::ChatPromptBuilder.__init__
+    - haystack/components/builders/chat_prompt_builder.py::ChatPromptBuilder.run
+    - haystack/components/builders/prompt_builder.py::<module>
+    - haystack/components/builders/prompt_builder.py::PromptBuilder.__init__
+    - haystack/components/builders/prompt_builder.py::PromptBuilder.run
+    - haystack/components/converters/output_adapter.py::<module>
+    - haystack/components/converters/output_adapter.py::OutputAdapter.__init__
+    - haystack/components/converters/output_adapter.py::OutputAdapter._extract_variables
+    - haystack/components/converters/output_adapter.py::OutputAdapter.run
+    - haystack/components/routers/conditional_router.py::<module>
+    - haystack/components/routers/conditional_router.py::ConditionalRouter.__init__
+    - haystack/components/routers/conditional_router.py::ConditionalRouter._extract_variables
+    - haystack/components/routers/conditional_router.py::ConditionalRouter.run
+    - haystack/core/pipeline/template.py::<module>
+    - haystack/core/pipeline/template.py::PipelineTemplate.__init__
+  notes: Published 2024-07-31, severity high. Second fix commit 6c25a5c (dynamic prompt builders) is on
+    another branch and not used.
+- id: mcp-server-git-ghsa-vjqx-cfc4-9h6v
+  repo: modelcontextprotocol/servers
+  split: dev
+  status: approved
+  language: python
+  bug_class: path traversal
+  advisory: GHSA-vjqx-cfc4-9h6v
+  advisory_url: https://github.com/advisories/GHSA-vjqx-cfc4-9h6v
+  pre_fix_commit: dcb47d2d94a3a33340053d2df550ae68d2795a3f
+  fix_commit: 862e717ff714987bd5577318df09858e14883863
+  items:
+  - id: K1
+    rubric: The git_add tool stages file paths from its arguments without checking they stay inside the
+      repository, so ../ paths outside it are staged.
+    required_terms:
+    - path
+    - outside
+    locations:
+    - src/git/src/mcp_server_git/server.py::git_add
+  notes: Published 2026-02-26, severity medium. In the modelcontextprotocol/servers monorepo (TypeScript
+    and Python servers). Fix commit is a merge.
+- id: pydantic-ai-ghsa-2jrp-274c-jhv3
+  repo: pydantic/pydantic-ai
+  split: heldout
+  status: approved
+  language: python
+  bug_class: server-side request forgery
+  advisory: GHSA-2jrp-274c-jhv3
+  advisory_url: https://github.com/advisories/GHSA-2jrp-274c-jhv3
+  pre_fix_commit: 06c77f46591c5bb5efacb170d203b9e3f4b1b413
+  fix_commit: d398bc9d39aecca6530fa7486a410d5cce936301
+  items:
+  - id: K1
+    rubric: File URLs in message history supplied by users are downloaded without blocking internal network
+      or cloud-metadata addresses.
+    required_terms:
+    - url
+    - internal
+    locations: []
+  notes: Published 2026-02-06, severity high.
+- id: ragas-ghsa-v2xr-wvrv-p969
+  repo: vibrantlabsai/ragas
+  split: dev
+  status: approved
+  language: python
+  bug_class: arbitrary file read
+  advisory: GHSA-v2xr-wvrv-p969
+  advisory_url: https://github.com/advisories/GHSA-v2xr-wvrv-p969
+  pre_fix_commit: c35021085c47843b659537460468bfbe8b63612c
+  fix_commit: b28433709cbedbb531db79dadcfbdbd3aa6adcb0
+  items:
+  - id: K1
+    rubric: URLs or paths in retrieved contexts for multimodal prompts are opened without validation,
+      so local files can be read.
+    required_terms:
+    - file
+    - read
+    locations:
+    - src/ragas/prompt/multi_modal_prompt.py::<module>
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.download_and_encode_image
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.encode_image_to_base64
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.get_image
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.get_text
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.is_base64
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.is_image
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.is_valid_url
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.to_messages
+    - src/ragas/prompt/multi_modal_prompt.py::ImageTextPromptValue.to_string
+  notes: Published 2026-03-05, severity high.
+- id: unstructured-ghsa-gm8q-m8mv-jj5m
+  repo: Unstructured-IO/unstructured
+  split: heldout
+  status: approved
+  language: python
+  bug_class: path traversal (file write)
+  advisory: GHSA-gm8q-m8mv-jj5m
+  advisory_url: https://github.com/advisories/GHSA-gm8q-m8mv-jj5m
+  pre_fix_commit: 1c519efef5f888ae02ee4621b213eda527662d5f
+  fix_commit: b01d35b2373fd087d2e15162b9c021663c97155d
+  items:
+  - id: K1
+    rubric: Attachment file names from an MSG file are used to build the output path without sanitising,
+      so ../ names write files anywhere.
+    required_terms:
+    - attachment
+    - path
+    locations: []
+  notes: Published 2026-02-03, severity critical.
+- id: docling-ghsa-x3q2-h9hx-4r4j
+  repo: docling-project/docling
+  split: heldout
+  status: approved
+  language: python
+  bug_class: file read/write via document compiler
+  advisory: GHSA-x3q2-h9hx-4r4j
+  advisory_url: https://github.com/advisories/GHSA-x3q2-h9hx-4r4j
+  pre_fix_commit: 5e469137f275ffc443306a30d12a3a45bceb80fb
+  fix_commit: 38b6fa0a465d46fdacbbec333f50fa19c4f6b342
+  items:
+  - id: K1
+    rubric: TikZ and preamble text from an input .tex file is compiled by Tectonic without restricting
+      TeX's file primitives (and optionally with shell escape), so the document can read or write files
+      or run commands.
+    required_terms:
+    - tex
+    - file
+    locations: []
+  notes: 'Published 2026-10-07, severity high. Published 2026-10-07: least likely to be in the reader
+    model''s training data.'
+- id: agentscope-ghsa-c4cc-w454-4634
+  repo: modelscope/agentscope
+  split: dev
+  status: approved
+  language: python
+  bug_class: path traversal (file delete)
+  advisory: GHSA-c4cc-w454-4634
+  advisory_url: https://github.com/advisories/GHSA-c4cc-w454-4634
+  pre_fix_commit: 6178c29bcbff044c5bab788c0eb364c0fe84baec
+  fix_commit: 7d285e862f86fa1d96ed04c4cd40a5f1b8f9189a
+  items:
+  - id: K1
+    rubric: The delete-workflow endpoint joins a user-supplied file name into a path without validation,
+      so files outside the folder can be deleted.
+    required_terms:
+    - path
+    - delete
+    locations:
+    - src/agentscope/studio/_app.py::_delete_workflow
+  notes: Published 2025-03-20, severity critical.
+- id: chainlit-ghsa-w3fx-mc44-mf6j
+  repo: Chainlit/chainlit
+  split: dev
+  status: approved
+  language: mixed
+  bug_class: command injection
+  advisory: GHSA-w3fx-mc44-mf6j
+  advisory_url: https://github.com/advisories/GHSA-w3fx-mc44-mf6j
+  pre_fix_commit: b8506a47fa59d7eaba40ad6d27496c2605a64cb9
+  fix_commit: 0565fd0eccb915fce159929598b053ed79f6e0c9
+  items:
+  - id: K1
+    rubric: The MCP stdio endpoint checks only the executable against an allowlist, not its arguments,
+      so a user-supplied command line runs arbitrary shell commands.
+    required_terms:
+    - command
+    - argument
+    locations:
+    - backend/chainlit/config.py::<module>
+    - backend/chainlit/config.py::McpFeature
+    - backend/chainlit/config.py::McpSseFeature
+    - backend/chainlit/config.py::McpStdioFeature
+    - backend/chainlit/config.py::McpStreamableHttpFeature
+    - backend/chainlit/config.py::load_settings
+    - backend/chainlit/mcp.py::<module>
+    - backend/chainlit/mcp.py::validate_mcp_command
+    - backend/chainlit/server.py::<module>
+    - backend/chainlit/server.py::connect_mcp
+    - backend/chainlit/server.py::connect_mcp._mcp_session_runner
+    - backend/chainlit/server.py::project_settings
+    - backend/chainlit/session.py::<module>
+    - backend/chainlit/session.py::McpSession.close
+    - backend/chainlit/session.py::WebsocketSession
+    - backend/chainlit/types.py::<module>
+    - backend/chainlit/types.py::ConnectSseMCPRequest
+    - backend/chainlit/types.py::ConnectStdioMCPRequest
+    - backend/chainlit/types.py::ConnectStreamableHttpMCPRequest
+    - backend/chainlit/version.py::<module>
+    - cypress/e2e/config_overrides/main.py::<module>
+    - cypress/e2e/config_overrides/main.py::chat_profile
+    - frontend/src/api/index.ts::ExtendedChainlitAPI.connectStreamableHttpMCP
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::<module>
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm.McpAddForm.addMcp
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm.McpAddForm.addMcp.addMcp.error
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm.McpAddForm.addMcp.addMcp.success
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm.McpAddForm.isFormValid
+    - frontend/src/components/chat/MessageComposer/Mcp/AddForm.tsx::McpAddForm.McpAddForm.resetForm
+    - frontend/src/components/chat/MessageComposer/Mcp/List.tsx::McpItem
+    - frontend/src/components/chat/MessageComposer/Mcp/List.tsx::ReconnectMcpButton.ReconnectMcpButton.reconnectMcp
+    - frontend/src/components/chat/MessageComposer/Mcp/List.tsx::ReconnectMcpButton.ReconnectMcpButton.reconnectMcp.reconnectMcp.error
+    - frontend/src/components/chat/MessageComposer/Mcp/List.tsx::ReconnectMcpButton.ReconnectMcpButton.reconnectMcp.reconnectMcp.success
+    - frontend/src/components/chat/MessageComposer/Mcp/index.tsx::McpButton
+    - libs/react-client/src/api/index.tsx::ChainlitAPI.connectSseMCP
+    - libs/react-client/src/api/index.tsx::ChainlitAPI.connectStdioMCP
+    - libs/react-client/src/api/index.tsx::ChainlitAPI.connectStreamableHttpMCP
+    - libs/react-client/src/state.ts::<module>
+    - libs/react-client/src/state.ts::localStorageEffect
+    - libs/react-client/src/types/config.ts::<module>
+    - libs/react-client/src/types/mcp.ts::<module>
+    - libs/react-client/src/useChatSession.ts::useChatSession
+  notes: Published 2026-08-25, severity critical. The fix commit also fixes an SSRF advisory (GHSA-hvfh-5mj3-5f3j)
+    and touches 24 files, so key locations are broad.
+- id: khoj-ghsa-62mm-xwmv-crhg
+  repo: khoj-ai/khoj
+  split: dev
+  status: approved
+  language: python
+  bug_class: path traversal (file read)
+  advisory: GHSA-62mm-xwmv-crhg
+  advisory_url: https://github.com/advisories/GHSA-62mm-xwmv-crhg
+  pre_fix_commit: 9cbf620e45e4f2d589fa0d51121a902334edf1fa
+  fix_commit: 21c51b9ace4eb59ce79ac0a93b917289824195cf
+  items:
+  - id: K1
+    rubric: The /home/ static route joins the request path onto a directory without normalising or checking
+      it, so ../ reads any file.
+    required_terms:
+    - path
+    - file
+    locations:
+    - src/khoj/routers/web_client.py::<module>
+    - src/khoj/routers/web_client.py::home_static_files
+  notes: Published 2026-09-25, severity high. The advisory lists two commits; 9801ffd added the vulnerable
+    route, 21c51b9 is the fix used here.
+- id: langroid-ghsa-pmch-g965-grmr
+  repo: langroid/langroid
+  split: heldout
+  status: approved
+  language: python
+  bug_class: guard bypass (SQL from model output)
+  advisory: GHSA-pmch-g965-grmr
+  advisory_url: https://github.com/advisories/GHSA-pmch-g965-grmr
+  pre_fix_commit: 56e2756ecab70a70a7e6edbee2f2187b8484683e
+  fix_commit: 00b7dd7b79c5d03c94be284cf3459d98195ebfba
+  items:
+  - id: K1
+    rubric: The validation blocklist for model-generated SQL misses file-reading functions such as pg_read_file,
+      so injected SQL reads server files.
+    required_terms:
+    - sql
+    - bypass
+    locations: []
+  notes: Published 2026-07-02, severity high. Fix commit is a merge from a fork.
+- id: mem0-ghsa-5324-3w58-qpp2
+  repo: mem0ai/mem0
+  split: heldout
+  status: approved
+  language: mixed
+  bug_class: cross-tenant memory leak
+  advisory: GHSA-5324-3w58-qpp2
+  advisory_url: https://github.com/advisories/GHSA-5324-3w58-qpp2
+  pre_fix_commit: 35a125585e5e9ec31ee60094a08ae92337cff75a
+  fix_commit: 71f2ebefa3494da21550fb525216818776cde67f
+  items:
+  - id: K1
+    rubric: The session-scope key joins user, agent and run ids with unescaped & and = delimiters, so
+      crafted ids collide with another tenant's key and read their conversation.
+    required_terms:
+    - scope
+    - collid
+    locations: []
+  notes: Published 2026-10-28, severity medium. Fix covers both the Python and TypeScript SDKs.
+- id: lmdeploy-ghsa-5h8j-6crg-7rmw
+  repo: InternLM/lmdeploy
+  split: heldout
+  status: approved
+  language: python
+  bug_class: unsafe deserialisation
+  advisory: GHSA-5h8j-6crg-7rmw
+  advisory_url: https://github.com/advisories/GHSA-5h8j-6crg-7rmw
+  pre_fix_commit: 1984a5d4bd447b9206f9e0f9d2110f45eecf827d
+  fix_commit: d86046a0e6b02ecaaf7cdb74346d0477130221c2
+  items:
+  - id: K1
+    rubric: The ZeroMQ RPC server unpickles received messages, so anyone who can reach it runs code.
+    required_terms:
+    - pickle
+    locations: []
+  notes: Published 2026-09-16, severity critical. Large repo with CUDA and C++ code; only the Python is
+    read.
+- id: mcp-python-sdk-ghsa-jpw9-pfvf-9f58
+  repo: modelcontextprotocol/python-sdk
+  split: dev
+  status: approved
+  language: python
+  bug_class: session not bound to principal
+  advisory: GHSA-jpw9-pfvf-9f58
+  advisory_url: https://github.com/advisories/GHSA-jpw9-pfvf-9f58
+  pre_fix_commit: 9773a3f75edab3157253c8e612db1bc338cb9a1b
+  fix_commit: ce267b6fc515dc4efc1dc70b6975b16ff0feef0a
+  items:
+  - id: K1
+    rubric: HTTP transports route a request to an existing session by session id alone, without checking
+      the request is authenticated as the session's creator.
+    required_terms:
+    - session
+    - authent
+    locations:
+    - examples/servers/simple-auth/mcp_simple_auth/auth_server.py::create_authorization_server.introspect_handler
+    - examples/servers/simple-auth/mcp_simple_auth/simple_auth_provider.py::SimpleOAuthProvider.exchange_authorization_code
+    - examples/servers/simple-auth/mcp_simple_auth/simple_auth_provider.py::SimpleOAuthProvider.handle_simple_callback
+    - examples/servers/simple-auth/mcp_simple_auth/token_verifier.py::IntrospectionTokenVerifier.verify_token
+    - src/mcp/server/auth/middleware/bearer_auth.py::<module>
+    - src/mcp/server/auth/provider.py::<module>
+    - src/mcp/server/auth/provider.py::AccessToken
+    - src/mcp/server/auth/provider.py::AuthorizationCode
+    - src/mcp/server/auth/provider.py::RefreshToken
+    - src/mcp/server/fastmcp/server.py::Context
+    - src/mcp/server/fastmcp/server.py::Context.client_id
+    - src/mcp/server/sse.py::<module>
+    - src/mcp/server/sse.py::SseServerTransport
+    - src/mcp/server/sse.py::SseServerTransport.__init__
+    - src/mcp/server/sse.py::SseServerTransport.connect_sse
+    - src/mcp/server/sse.py::SseServerTransport.connect_sse.response_wrapper
+    - src/mcp/server/sse.py::SseServerTransport.handle_post_message
+    - src/mcp/server/streamable_http_manager.py::<module>
+    - src/mcp/server/streamable_http_manager.py::StreamableHTTPSessionManager.__init__
+    - src/mcp/server/streamable_http_manager.py::StreamableHTTPSessionManager._handle_stateful_request
+    - src/mcp/server/streamable_http_manager.py::StreamableHTTPSessionManager._handle_stateful_request.run_server
+    - src/mcp/server/streamable_http_manager.py::StreamableHTTPSessionManager.run
+  notes: Published 2026-07-16, severity high. Two consecutive commits on the v1.x branch; pre-fix is the
+    parent of the first, fix is the second.
+- id: fastmcp-ghsa-7xgj-8392-5q4r
+  repo: PrefectHQ/fastmcp
+  split: heldout
+  status: approved
+  language: python
+  bug_class: authorisation bypass
+  advisory: GHSA-7xgj-8392-5q4r
+  advisory_url: https://github.com/advisories/GHSA-7xgj-8392-5q4r
+  pre_fix_commit: 83c9764e0bc2d9d32910b82264c09370da24ab7a
+  fix_commit: 8649ba5fc91a68568a69729497edeb804a064332
+  items:
+  - id: K1
+    rubric: Direct lookups authorise the original component but return the transformed one without rechecking
+      its policy, so a client can call a denied tool or read a denied resource.
+    required_terms:
+    - authori
+    locations: []
+  notes: Published 2026-10-23, severity medium. Uses the 3.x commit 8649ba5; the other listed commit also
+    contains an unrelated OAuth fix.
+- id: mcp-remote-ghsa-6xpm-ggf7-wc3p
+  repo: geelen/mcp-remote
+  split: dev
+  status: approved
+  language: typescript
+  bug_class: command injection
+  advisory: GHSA-6xpm-ggf7-wc3p
+  advisory_url: https://github.com/advisories/GHSA-6xpm-ggf7-wc3p
+  pre_fix_commit: 3ad0fc047653e15b29b01d122848a729feb4ec78
+  fix_commit: 607b226a356cb61a239ffaba2fb3db1c9dea4bac
+  items:
+  - id: K1
+    rubric: The authorization endpoint URL sent by an untrusted MCP server is opened through a shell command
+      without escaping, so a crafted URL runs OS commands.
+    required_terms:
+    - command
+    - url
+    locations:
+    - src/lib/utils.ts::sanitizeUrl
+  notes: Published 2025-07-09, severity critical.
+- id: mcp-server-kubernetes-ghsa-wmg3-h8mf-wgvr
+  repo: Flux159/mcp-server-kubernetes
+  split: heldout
+  status: approved
+  language: typescript
+  bug_class: argument injection
+  advisory: GHSA-wmg3-h8mf-wgvr
+  advisory_url: https://github.com/advisories/GHSA-wmg3-h8mf-wgvr
+  pre_fix_commit: a7d6fd4ec524322edfbe22dc950ee5c56f484305
+  fix_commit: d7890f50a4567bf5d9842541ba6f41e180227f9a
+  items:
+  - id: K1
+    rubric: Resource type and name arguments starting with dashes pass the dangerous-flag check and are
+      passed to kubectl as flags such as --server, sending the operator's token to an attacker.
+    required_terms:
+    - flag
+    locations: []
+  notes: Published 2026-07-10, severity critical.
+- id: mcp-server-filesystem-ghsa-q66q-fx2p-7w4m
+  repo: modelcontextprotocol/servers
+  split: dev
+  status: approved
+  language: typescript
+  bug_class: path escape (prefix and symlink)
+  advisory: GHSA-q66q-fx2p-7w4m
+  advisory_url: https://github.com/advisories/GHSA-q66q-fx2p-7w4m
+  pre_fix_commit: b7c48c79ee4096c1d3fdebe0089d81122d6cc051
+  fix_commit: d00c60df9d74dba8a3bb13113f8904407cda594f
+  items:
+  - id: K1
+    rubric: Allowed-directory checks use a string prefix match and do not resolve symbolic links, so files
+      outside the allowed directories can be reached.
+    required_terms:
+    - link
+    locations:
+    - src/filesystem/index.ts::<module>
+    - src/filesystem/index.ts::applyFileEdits
+    - src/filesystem/index.ts::validatePath
+  notes: Published 2025-07-01, severity high. Same monorepo as mcp-server-git, at a different commit.
+- id: mcp-inspector-ghsa-7f8r-222p-6f5g
+  repo: modelcontextprotocol/inspector
+  split: dev
+  status: approved
+  language: typescript
+  bug_class: missing authentication
+  advisory: GHSA-7f8r-222p-6f5g
+  advisory_url: https://github.com/advisories/GHSA-7f8r-222p-6f5g
+  pre_fix_commit: 03edbb01ce06f020314582384fbe3f486510c0d0
+  fix_commit: 50df0e1ec488f3983740b4d28d2a968f12eb8979
+  items:
+  - id: K1
+    rubric: The proxy server accepts requests without authentication, so any local process or web page
+      can make it launch MCP server commands over stdio.
+    required_terms:
+    - authenticat
+    - command
+    locations:
+    - client/bin/start.js::main
+    - client/src/App.tsx::<module>
+    - client/src/App.tsx::App
+    - client/src/components/Sidebar.tsx::Sidebar
+    - client/src/lib/configurationTypes.ts::<module>
+    - client/src/lib/constants.ts::<module>
+    - client/src/lib/hooks/useConnection.ts::<module>
+    - client/src/lib/hooks/useConnection.ts::useConnection.checkProxyHealth
+    - client/src/lib/hooks/useConnection.ts::useConnection.connect
+    - client/src/lib/hooks/useConnection.ts::useConnection.connect.connect.eventSourceInit.fetch
+    - client/src/lib/hooks/useConnection.ts::useConnection.is401Error
+    - client/src/utils/configUtils.ts::<module>
+    - client/src/utils/configUtils.ts::getMCPServerRequestMaxTotalTimeout
+    - client/src/utils/configUtils.ts::initializeInspectorConfig
+    - server/src/index.ts::<module>
+    - server/src/index.ts::app.delete /mcp#1
+    - server/src/index.ts::app.get /config#1
+    - server/src/index.ts::app.get /mcp#1
+    - server/src/index.ts::app.get /sse#1
+    - server/src/index.ts::app.get /stdio#1
+    - server/src/index.ts::app.post /mcp#1
+    - server/src/index.ts::app.post /message#1
+    - server/src/index.ts::server.on listening#1
+  notes: Published 2025-06-13, severity critical. Fix commit is a merge from a fork.
+- id: mcp-typescript-sdk-ghsa-22jm-h49p-29qw
+  repo: modelcontextprotocol/typescript-sdk
+  split: heldout
+  status: approved
+  language: typescript
+  bug_class: cross-session access
+  advisory: GHSA-22jm-h49p-29qw
+  advisory_url: https://github.com/advisories/GHSA-22jm-h49p-29qw
+  pre_fix_commit: 0ff63772dae796f41578ace47f7c814f4d86fa24
+  fix_commit: 727075b5bbeb77fbea22041b36b72a73042160fa
+  items:
+  - id: K1
+    rubric: The in-memory task store does not record or check the session that created a task, so clients
+      can list, read and cancel each other's tasks.
+    required_terms:
+    - session
+    - task
+    locations: []
+  notes: Published 2026-10-20, severity high.
+- id: flowise-ghsa-5xvg-pmgg-3mxr
+  repo: FlowiseAI/Flowise
+  split: dev
+  status: draft
+  language: typescript
+  bug_class: code execution of model output
+  advisory: GHSA-5xvg-pmgg-3mxr
+  advisory_url: https://github.com/advisories/GHSA-5xvg-pmgg-3mxr
+  pre_fix_commit: 42d593f8ca854471059051a7fdd89bf8d8ab7c12
+  fix_commit: f4e2794f6a576b94578f2fdafbf49c2fb304626c
+  items:
+  - id: K1
+    rubric: Python code the model writes in the CSV agent passes a blocklist validator and runs in an
+      unsandboxed Pyodide environment, so prompt injection runs arbitrary code.
+    required_terms:
+    - python
+    - exec
+    locations:
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::<module>
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::Airtable_Agents
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::Airtable_Agents.constructor
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::Airtable_Agents.init
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::Airtable_Agents.run
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::fetchAirtableData
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::loadAll
+    - packages/components/nodes/agents/AirtableAgent/AirtableAgent.ts::loadLimit
+    - packages/components/nodes/agents/AirtableAgent/core.ts::<module>
+    - packages/components/nodes/agents/AirtableAgent/core.ts::LoadPyodide
+    - packages/components/nodes/agents/CSVAgent/CSVAgent.ts::<module>
+    - packages/components/nodes/agents/CSVAgent/CSVAgent.ts::CSV_Agents
+    - packages/components/nodes/agents/CSVAgent/CSVAgent.ts::CSV_Agents.constructor
+    - packages/components/nodes/agents/CSVAgent/CSVAgent.ts::CSV_Agents.init
+    - packages/components/nodes/agents/CSVAgent/CSVAgent.ts::CSV_Agents.run
+    - packages/components/nodes/agents/CSVAgent/core.ts::<module>
+    - packages/components/nodes/agents/CSVAgent/core.ts::LoadPyodide
+    - packages/components/src/index.ts::<module>
+    - packages/components/src/pythonCodeValidator.ts::<module>
+    - packages/components/src/pythonCodeValidator.ts::areSafeLiteralItems
+    - packages/components/src/pythonCodeValidator.ts::containsStatementSeparatorOutsideString
+    - packages/components/src/pythonCodeValidator.ts::expectedClosingBracket
+    - packages/components/src/pythonCodeValidator.ts::findMatchingClosingParen
+    - packages/components/src/pythonCodeValidator.ts::findTopLevelCharacter
+    - packages/components/src/pythonCodeValidator.ts::isQuotedStringLiteral
+    - packages/components/src/pythonCodeValidator.ts::isSafeReadCSVLiteral
+    - packages/components/src/pythonCodeValidator.ts::normalizeForValidation
+    - packages/components/src/pythonCodeValidator.ts::skipQuotedString
+    - packages/components/src/pythonCodeValidator.ts::splitTopLevel
+    - packages/components/src/pythonCodeValidator.ts::validateCustomReadCSVFunction
+    - packages/components/src/pythonCodeValidator.ts::validatePythonCodeForDataFrame
+    - packages/components/src/pythonCodeValidator.ts::validateReadCSVArguments
+  notes: 'Published 2026-08-04, severity critical. Very large monorepo: expect the scan to be slow and
+    costly. Skipped by the user on 2026-10-31 (repo size).'
