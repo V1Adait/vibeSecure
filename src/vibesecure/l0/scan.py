@@ -103,6 +103,7 @@ def run_l0(
     rules_dir: Path | None = None,
     fetch: Fetcher = download,
     timeout: float = 900.0,
+    only: tuple[str, ...] | None = None,  # run just these tools (the core scan runs gitleaks alone, to redact secrets)
 ) -> L0Result:
     target = target.resolve()
     rules_dir = rules_dir or default_rules_dir()
@@ -140,8 +141,9 @@ def run_l0(
 
     # The tools are independent and write distinct files in work_dir, so they run side by side.
     # Results are collected in TOOLS order so output stays deterministic.
-    with ThreadPoolExecutor(max_workers=len(TOOLS)) as pool:
-        outcomes = list(pool.map(one, TOOLS))
+    chosen = tuple(t for t in TOOLS if only is None or t in only)
+    with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
+        outcomes = list(pool.map(one, chosen))
     runs = [run for run, _ in outcomes]
     raw = [f for _, found in outcomes for f in found]
     # The dependency tree comes from one more Trivy run, after the others so the binary is in place.

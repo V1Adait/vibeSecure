@@ -199,7 +199,7 @@ def print_l1(l1: L1Result) -> None:
     for gap in l1.entry.gaps[:3]:
         print(f"    gap: {gap}")
     if l1.timings:
-        print(f"  time by phase: {PhaseClock(l1.timings).summary()}")
+        print(f"  time and model cost by phase: {PhaseClock(l1.timings, dollars=l1.dollars).summary()}")
         if l1.code_graph is not None and l1.code_graph.stats.timings:
             print(f"    inside the call graph: {PhaseClock(l1.code_graph.stats.timings).summary()}")
     cfg = l1.config
@@ -387,6 +387,25 @@ def scan(
     return exit_code(result.complete, len(result.project_findings), l2, len(reg.findings), reg.ran)
 
 
+def scan_core(args: argparse.Namespace) -> int:
+    """The new core scan (`scan --core`). Additive: nothing in `scan` changes."""
+    from vibesecure.core.run import CORE_REPORT, print_core, run_core
+
+    target, out_dir = args.path.resolve(), args.out.resolve()
+    if not target.is_dir():
+        print(f"error: {target} is not a directory", file=sys.stderr)
+        return EXIT_USAGE
+    if out_dir == target or target in out_dir.parents:
+        print("error: the output directory must be outside the scanned repo", file=sys.stderr)
+        return EXIT_USAGE
+    cache_dir = default_cache_dir()
+    cap = float(clean({"scan_cap_usd": args.max_cost})["scan_cap_usd"] if args.max_cost is not None else load_settings(cache_dir)["scan_cap_usd"])
+    result = run_core(target, out_dir, cache_dir, use_model=not args.no_model, typescript_server=not args.no_typescript_server,
+                      with_scanners=args.with_scanners, max_cost_usd=cap)
+    print_core(result, out_dir / CORE_REPORT)
+    return EXIT_FINDINGS if result.surviving() else EXIT_CLEAN
+
+
 def _scanned_name(out_dir: Path) -> str:
     """The name of the scanned folder, from report.json when there is one."""
     try:
@@ -459,6 +478,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     scan_parser.add_argument("--max-cost", type=float, default=None, help="model spend cap in USD for this scan (default: the saved Settings value, else 2.00; at most 10.00)")
+    scan_parser.add_argument("--core", action="store_true", help="the core scan: map-lite, slice selection, reader, trust gate, refuter (new, additive; the full scan stays the default)")
+    scan_parser.add_argument("--with-scanners", action="store_true", help="with --core: also run the third-party scanners (Opengrep, Bandit, OSV, Grype, Trivy, zizmor, actionlint) as a side layer; Gitleaks always runs")
     scan_parser.add_argument("--no-model",action="store_true", help="never call a model (deterministic mapping only)")
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     scan_parser.add_argument("--no-mcp-scanner", action="store_true", help="do not install or run Cisco mcp-scanner on tool descriptions (static mode, offline)")
@@ -505,6 +526,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return review(args)
     if args.command == "graph":
         return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json, html=args.html, open_page=args.open_page)
+    if args.core:
+        return scan_core(args)
     return scan(
         args.path, args.out, use_model=not args.no_model,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser, mcp_descriptions=not args.no_mcp_scanner,

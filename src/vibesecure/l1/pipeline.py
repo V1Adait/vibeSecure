@@ -95,6 +95,7 @@ class L1Result:
     ledger: Ledger = field(default_factory=Ledger)
     residue: ResidueResult = field(default_factory=ResidueResult)
     timings: dict[str, float] = field(default_factory=dict)  # seconds per phase
+    dollars: dict[str, float] = field(default_factory=dict)  # model cost (USD) per phase
     registry: RegistryResult = field(default_factory=RegistryResult)  # do the packages asked for exist (hallucinated names)
     components: list[Component] = field(default_factory=list)  # the apps, services and packages in the repo
     dependencies: dict[str, PackageDeps] = field(default_factory=dict)  # package key -> direct, dev, versions, pulled in by
@@ -169,9 +170,9 @@ def run_l1(
     answers: AnswerStore | None = None,
     on_demand_resolution: bool = False,  # True (the scan command): the model resolves a call only when a check is blocked by it
 ) -> L1Result:
-    clock = PhaseClock(on_done=progress)
     models = models or model_setup()
     budget = budget or Budget()
+    clock = PhaseClock(on_done=progress, spend=lambda: budget.cost_usd)
     inventory = build_inventory(root, files, cache)
     installed = read_installed(root, files)
     clock.mark("inventory")
@@ -260,5 +261,5 @@ def run_l1(
     return L1Result(
         inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats, budget=budget, models=models,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
-        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
+        labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), dollars=dict(clock.dollars), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
     )  # fmt: skip

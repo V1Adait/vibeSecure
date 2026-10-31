@@ -123,6 +123,13 @@ class ContentTracer:
         self.last_cuts = budget.cuts
         return found
 
+    def parameter_origins(self, func: Definition, name: str) -> frozenset[Origin]:
+        """Where a function's parameter gets its data from, followed up through every caller found (the core scan's trust gate)."""
+        budget = _Budget(root=func.id)
+        found = frozenset(self._param(func, name, 0, set(), budget))
+        self.last_cuts = budget.cuts
+        return found
+
     # ------------------------------------------------------------------ core
 
     def _trace(self, file: str, scope: str, node: Node, depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:
