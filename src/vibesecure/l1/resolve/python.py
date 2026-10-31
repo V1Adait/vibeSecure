@@ -50,6 +50,7 @@ class CallFact:
     field: tuple[str, str] | None = None  # (class fullname, attribute) for `obj.attr(...)` on a field
     variable: str | None = None  # name of a variable holding what is called
     why: str | None = None
+    receiver: str | None = None  # fullname of the repo class `obj` is declared as, for `obj.method(...)`
 
 
 @dataclass
@@ -176,7 +177,7 @@ def _convert(raw: dict[str, object], sources: dict[str, bytes], seconds: float) 
                 targets=tuple(_target(t) for t in c.get("t", ())),
                 origin=Origin(x["name"], tuple(x.get("chain") or ()), bool(x.get("derived"))) if x else None,
                 field=(c["f"]["c"], c["f"]["a"]) if c.get("f") else None,
-                variable=c.get("v"), why=c.get("why"),
+                variable=c.get("v"), why=c.get("why"), receiver=c.get("r"),
             )  # fmt: skip
         refs: dict[tuple[int, int], Target] = {}
         for r in d["refs"]:

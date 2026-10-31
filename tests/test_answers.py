@@ -128,7 +128,9 @@ def test_the_mcp_front_door_is_a_thin_wrapper_over_the_same_queue(tmp_path: Path
         return names, str(done.content), str(state.content)
 
     names, done, state = asyncio.run(drive())
-    assert names == ["review_answer", "review_next", "review_verdict"] and "recorded" in done and "answered_not_applied" in state
+    # the review queue's three tools, plus the five chat tools the app's agent route added (chat_next/chat_wait/chat_reply/chat_lookup/chat_propose_memory)
+    assert names == ["chat_lookup", "chat_next", "chat_propose_memory", "chat_reply", "chat_wait", "review_answer", "review_next", "review_verdict"]
+    assert "recorded" in done and "answered_not_applied" in state
     assert len(AnswerStore.in_dir(out)) == 1  # the same file the CLI and the next scan read
 
 

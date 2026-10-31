@@ -255,3 +255,39 @@ def test_super_and_constructors_do_not_fan_out_to_subclasses(tmp_path: Path) -> 
     assert ("m.py::A.__init__", "m.py::Base.__init__") in pairs
     assert ("m.py::A.__init__", "m.py::B.__init__") not in pairs  # super() names one class
     assert ("m.py::Base.__init__", "m.py::A.name") in pairs  # a hook a subclass replaces does dispatch
+
+
+def test_a_call_through_a_local_variable_resolves_to_the_class_it_was_made_from(tmp_path: Path) -> None:
+    """`ex = Repl(); ex.run(code)`: the method is reached through a variable the function made itself (langchain's LLMMathChain)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyrepl.py").write_text("class Repl:\n    def run(self, code: str) -> str:\n        return code\n", encoding="utf-8")
+    (repo / "chain.py").write_text(
+        "from pyrepl import Repl\n\n\nclass Chain:\n    def process(self, text: str) -> str:\n        ex = Repl()\n        out = ex.run(text)\n        return out\n",
+        encoding="utf-8",
+    )
+    edges = _edges(_graph(repo, tmp_path / "work"))
+    assert ("chain.py::Chain.process", "pyrepl.py::Repl.run", "call") in edges
+    assert ("chain.py::Chain.process", "pyrepl.py::Repl", "constructor") in edges
+
+
+def test_dispatch_to_overrides_follows_the_receivers_type_not_the_class_that_defines_the_method(tmp_path: Path) -> None:
+    """A call on a `Manager` reaches the overrides in Manager's subclasses; a `Printer` that is a Handler but not a Manager can never be the receiver.
+    (langchain: `self.callback_manager.on_text` was linked to every handler class.) A call on a plain `Handler` still reaches both."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "m.py").write_text(
+        "class Handler:\n    def on_text(self, t: str) -> None:\n        pass\n\n\n"
+        "class Manager(Handler):\n    pass\n\n\n"
+        "class SharedManager(Manager):\n    def on_text(self, t: str) -> None:\n        pass\n\n\n"
+        "class Printer(Handler):\n    def on_text(self, t: str) -> None:\n        pass\n\n\n"
+        "class Chain:\n    def __init__(self, manager: Manager, handler: Handler) -> None:\n        self.manager = manager\n        self.handler = handler\n\n"
+        "    def via_manager(self) -> None:\n        self.manager.on_text('x')\n\n"
+        "    def via_handler(self) -> None:\n        self.handler.on_text('x')\n",
+        encoding="utf-8",
+    )
+    pairs = _pairs(_graph(repo, tmp_path / "work"))
+    assert ("m.py::Chain.via_manager", "m.py::Handler.on_text") in pairs  # where the method is defined
+    assert ("m.py::Chain.via_manager", "m.py::SharedManager.on_text") in pairs  # a subclass of the receiver's type
+    assert ("m.py::Chain.via_manager", "m.py::Printer.on_text") not in pairs  # not a Manager: cannot be the receiver
+    assert {("m.py::Chain.via_handler", "m.py::SharedManager.on_text"), ("m.py::Chain.via_handler", "m.py::Printer.on_text")} <= pairs  # a Handler receiver can be either

@@ -538,6 +538,9 @@ class _Facts:
                 targets = self.targets_of_type(pt, module)
         if targets:
             fact["t"] = targets
+            recv = self.proper(callee.expr) if isinstance(callee, MemberExpr) else None
+            if isinstance(recv, Instance) and recv.type.fullname in self.class_names:
+                fact["r"] = recv.type.fullname  # the receiver's declared class: a call on it can only reach it and its subclasses
             return fact
         origin = self.origin(callee)
         if origin is not None:

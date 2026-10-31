@@ -713,11 +713,19 @@ class _Resolver:
     def expand_dispatch(self) -> None:
         """A call to `Base.m` may run a subclass's `m`, and a call to a Protocol's method runs an
         implementation's. Not for `super().m()` or `Base.m(self)`, which name one class, nor for
-        constructors and other dunder methods, which are reached through a specific class."""
+        constructors and other dunder methods, which are reached through a specific class.
+
+        Only classes the receiver can be: when the call is on an object declared as class `R`, the overrides are
+        those in `R` and its subclasses, not in every subclass of the class that defines the method (a method
+        `BaseCallbackManager` inherits from `BaseCallbackHandler` must not reach every other handler)."""
         for key, resolved in list(self.targets.items()):
             site = self.site_at.get(key)
             if site is not None and (site.callee.text.startswith("super(") or self._is_class_ref(site)):
                 continue
+            ff = self.facts.files.get(site.file) if (self.facts and site is not None) else None
+            fact = ff.calls.get(site.end_byte) if (ff is not None and site is not None) else None
+            recv = self.class_id.get(fact.receiver) if (fact is not None and fact.receiver) else None
+            can_be = ({recv} | self.subs.get(recv, set())) if recv else None
             extra: list[Resolved] = []
             have = {r[0] for r in resolved}
             for did, kind, method, _ in resolved:
@@ -727,11 +735,13 @@ class _Resolver:
                 if d.name.startswith("__") and d.name.endswith("__"):
                     continue
                 for sub in sorted(self.subs.get(d.parent, ())):
+                    if can_be is not None and sub not in can_be:
+                        continue
                     m = self.methods.get(sub, {}).get(d.name)
                     if m and m not in have:
                         extra.append((m, "override", method, CONFIDENCE["override"]))
                         have.add(m)
-                for impl in sorted(self.implementers.get(d.parent, ())):
+                for impl in sorted(self.implementers.get(d.parent, ())) if recv is None or recv == d.parent else ():
                     m = self._lookup_method(impl, d.name)
                     if m and m not in have:
                         extra.append((m, "implementation", method, CONFIDENCE["implementation"]))
