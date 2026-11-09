@@ -101,6 +101,29 @@ def unsafe_as_written(op: Node) -> str:
     return "not_triggered" if results and all(r == "not_triggered" for r in results) else "unknown"
 
 
+def cleaner_index(g: _Graph) -> dict[tuple[str, int], Node]:
+    """Every call labelled `sanitise` or `validate`, by (file, end byte): the key a flow's path steps carry."""
+    out: dict[tuple[str, int], Node] = {}
+    for ops in g.ops.values():
+        for op, _ in ops:
+            span = op.evidence.span
+            if op.attrs.get("operation") in CLEANERS and span is not None and span.end_byte is not None:
+                out[(op.evidence.file, span.end_byte)] = op
+    return out
+
+
+def cleaners_on(steps: object, index: dict[tuple[str, int], Node]) -> list[Node]:
+    """The cleaners a flow's path goes through, in path order."""
+    if not isinstance(steps, list):
+        return []
+    return [index[(str(s.get("file")), s["end_byte"])] for s in steps if isinstance(s, dict) and isinstance(s.get("end_byte"), int) and (str(s.get("file")), s["end_byte"]) in index]
+
+
+def neutralised_by(found: list[Node]) -> set[str]:
+    """What the sanitisers among `found` neutralise (a validator narrows the input but neutralises nothing named)."""
+    return {n for c in found if c.attrs.get("operation") == "sanitise" for n in _strs(c.attrs.get("neutralises"))}
+
+
 def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
     out = CandidateRun()
     raw_sinks = spec.params.get("sinks")
@@ -108,14 +131,8 @@ def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
     hints = spec.params.get("hints") if isinstance(spec.params.get("hints"), dict) else {}
     trusts = _names(spec.params, "trusts", ["attacker", "external"])
     g = _Graph(store, root)
-    cleaners: dict[tuple[str, int], Node] = {}
-    owner: dict[str, str] = {}  # operation node -> the function that makes the call
-    for fn, ops in g.ops.items():
-        for op, _ in ops:
-            owner[op.id] = fn
-            span = op.evidence.span
-            if op.attrs.get("operation") in CLEANERS and span is not None and span.end_byte is not None:
-                cleaners[(op.evidence.file, span.end_byte)] = op
+    cleaners = cleaner_index(g)
+    owner = {op.id: fn for fn, ops in g.ops.items() for op, _ in ops}  # operation node -> the function that makes the call
     by_sink: dict[str, list[Any]] = defaultdict(list)
     for e in store.edges(EdgeType.PASSES_UNTRUSTED_TO):
         if e.attrs.get("sink_operation") in sinks and e.attrs.get("trust") in trusts and isinstance(e.attrs.get("path"), list):
@@ -145,8 +162,8 @@ def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
                 continue  # the data reached the call, but not an argument that matters
             steps = e.attrs["path"]
             out.met |= {str(s["scope"]) for s in steps if isinstance(s, dict) and s.get("scope")}
-            found = [cleaners[(str(s.get("file")), s["end_byte"])] for s in steps if isinstance(s, dict) and isinstance(s.get("end_byte"), int) and (str(s.get("file")), s["end_byte"]) in cleaners]
-            neutralised = {n for c in found if c.attrs.get("operation") == "sanitise" for n in _strs(c.attrs.get("neutralises"))}
+            found = cleaners_on(steps, cleaners)
+            neutralised = neutralised_by(found)
             if dangers and neutralised & dangers:
                 continue  # cleaned for this call's danger
             if any(c.attrs.get("operation") == "sanitise" for c in found):
@@ -194,4 +211,4 @@ def run_taint(store: GraphStore, root: Path, spec: CheckSpec) -> CandidateRun:
     return out
 
 
-__all__ = ["run_taint", "unsafe_as_written"]
+__all__ = ["cleaner_index", "cleaners_on", "neutralised_by", "run_taint", "unsafe_as_written"]

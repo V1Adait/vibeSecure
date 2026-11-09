@@ -79,7 +79,8 @@ def test_prompt_context_memory_and_entry_input(mapped: Mapped) -> None:
     assert (LLM, memory.id) in reads
     llm = store.get_node(LLM)
     assert llm is not None and llm.attrs["entry_inputs"] == ["app/api.py::chat:message"]  # the user's message
-    assert not l1.harness.gaps
+    # Since reads are sinks (coverage decision 1), the one gap is real: load's parameters reach a query and nothing calls it.
+    assert [g.subject for g in l1.harness.gaps] == ["app/db.py::load"]
 
 
 def test_route_dependencies_from_signature_alias_and_router(mapped: Mapped) -> None:

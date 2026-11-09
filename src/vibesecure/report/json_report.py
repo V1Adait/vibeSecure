@@ -33,6 +33,7 @@ from vibesecure.report.sarif import SARIF_FILE, write_sarif
 REPORT_FORMAT = "vibesecure.report/1"
 STATS_FORMAT = "vibesecure.run-stats/1"
 REPORT_FILE, VIEW_FILE, GRAPH_FILE, STATS_FILE = "report.json", "security-view.json", "graph.db", "run-stats.json"
+PATHS_FILE = "paths.json"  # every way in -> dangerous operation path and its state (l2/paths.py)
 
 
 def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, hidden: list[Finding] | None = None) -> dict[str, Any]:
@@ -44,6 +45,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "verdict": {"status": verdict.status, "text": verdict.text, "counts": verdict.counts, "disputed": verdict.disputed, "did_not_run": verdict.did_not_run},
         "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l1.registry.findings, *l1.mcp_scan.findings, *l2.findings])],
         "suppressed": [{"finding": f.model_dump(mode="json"), "prevented_by": quote} for f, quote in l2.suppressed],
+        # Coverage decision 1: every way in -> dangerous operation path and its state; the full list is in paths.json.
+        "paths": {"counts": l2.paths.counts(), "open": len(l2.paths.open), "summary": l2.paths.summary()} if l2.paths is not None else None,
         "vendored_findings": len(l0.vendored_findings),
         # Findings about the docs site and dev-only packages: not in the verdict counts, kept here in full (l0/scope.py).
         "hidden_findings": {"note": hidden_note(hidden or []), "count": len(hidden or []), "findings": [f.model_dump(mode="json") for f in ordered(hidden or [])]},
@@ -105,10 +108,12 @@ def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Resul
                   hidden: list[Finding] | None = None) -> list[Path]:
     report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     write_json(report, build_report(target, verdict, l0, l1, l2, hidden))
+    if l2.paths is not None:
+        write_json(out_dir / PATHS_FILE, {"counts": l2.paths.counts(), "paths": [p.as_json() for p in l2.paths.paths]})
     write_json(view_path, view.model_dump(mode="json"))
     write_sarif(sarif, l0, l2, [*l1.registry.findings, *l1.mcp_scan.findings])
     page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target), summary)
     if summary is not None:
         write_json(out_dir / SUMMARY_FILE, summary)  # so `vibesecure graph --html` can rebuild the page later
     write_json(stats, build_run_stats(l0, l1, l0_seconds, l2_seconds))
-    return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE]
+    return [report, sarif, page, view_path, stats, out_dir / GRAPH_FILE, *([out_dir / PATHS_FILE] if l2.paths is not None else [])]

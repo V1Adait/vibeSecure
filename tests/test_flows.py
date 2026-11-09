@@ -108,7 +108,8 @@ def test_ids_do_not_change_when_lines_are_added_above(tmp_path: Path) -> None:
 def test_the_configuration_skips_response_parameters() -> None:
     cfg = config()
     assert {"res", "response", "reply", "next"} <= set(cfg["handler_params_skipped"])
-    assert "db_write" in cfg["sink_operations"] and "db_read" not in cfg["sink_operations"]
+    # Reads are sinks too since 2026-11-09 (coverage decision 1: a file read or SQL query built from input is dangerous).
+    assert {"db_write", "db_read", "file_read"} <= set(cfg["sink_operations"])
 
 
 # ------------------------------------------------------------------------- stored data, callbacks, gaps

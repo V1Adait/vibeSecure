@@ -19,4 +19,4 @@ callback_operations:
   route: {kind: request, trust: attacker}
 
 # Labelled operations where untrusted data does damage: the data arguments are traced back.
-sink_operations: [db_write, vector_write, file_write, shell, code_exec, deserialize, http_request, queue, llm_call, agent_run, mcp_client]
+sink_operations: [db_write, vector_write, file_write, shell, code_exec, deserialize, http_request, queue, llm_call, agent_run, mcp_client, file_read, db_read]   # file_read and db_read added 2026-11-09 (coverage decision 1: file reads and SQL are dangerous operations)

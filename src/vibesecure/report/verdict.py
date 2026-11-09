@@ -29,11 +29,13 @@ class ScanVerdict:
 
 
 def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = (), pending: int = 0,
-                     hidden: Sequence[Finding] = ()) -> ScanVerdict:
+                     hidden: Sequence[Finding] = (), open_paths: int = 0) -> ScanVerdict:
     """`l1_findings` and `l1_not_run`: findings and checks of the repo-map stage itself (the
     registry existence check). `pending`: judgements nobody has given (your coding agent
     has not answered them yet): work was left unreviewed, so a scan without findings is incomplete. `hidden`: findings about the
-    docs site and dev-only packages (l0/scope.py): not in the counts, named in the text."""
+    docs site and dev-only packages (l0/scope.py): not in the counts, named in the text. `open_paths`: high, critical and
+    unrated way-in -> operation paths nobody has reviewed or ruled out (l2/paths.py): with any, the scan cannot say NO
+    ISSUES FOUND (coverage decision 1)."""
     findings = [*l0.project_findings, *l1_findings, *l2.findings]
     counts = Counter(f.severity for f in findings)
     by_severity = {s.value: counts[s] for s in ORDER if counts[s]}
@@ -49,13 +51,17 @@ def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] 
             text += f"; partial, {len(did_not_run)} scanner(s) or check(s) did not run"
         if pending:
             text += f"; {pending} item(s) are unreviewed"
+        if open_paths:
+            text += f"; {open_paths} high, critical or unrated path(s) not yet reviewed"
         if disputed:
             text += f"; {disputed} disputed (scanners rate them two or more levels apart, counted at the highest)"
         if hidden:
             text += f"; {hidden_note(hidden)}"
         return ScanVerdict(ISSUES_FOUND, text, by_severity, did_not_run, disputed)
-    if pending and not did_not_run:
-        return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {pending} item(s) are unreviewed (they need a model key or your coding agent)", by_severity, did_not_run)
+    if (pending or open_paths) and not did_not_run:
+        left = [f"{pending} item(s) are unreviewed"] if pending else []
+        left += [f"{open_paths} high, critical or unrated path(s) from a way in to a dangerous operation are not yet reviewed"] if open_paths else []
+        return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {' and '.join(left)} (your coding agent can review them)", by_severity, did_not_run)
     if did_not_run:
         names = ", ".join(d.split(" (")[0] for d in did_not_run[:4]) + (" and more" if len(did_not_run) > 4 else "")
         return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {names} did not run", by_severity, did_not_run)

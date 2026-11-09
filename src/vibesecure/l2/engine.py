@@ -8,6 +8,7 @@ never reported as "no findings".
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from vibesecure.cache.content_hash_cache import ContentHashCache
 from vibesecure.graph.store import GraphStore
@@ -27,6 +28,9 @@ from vibesecure.l2.prune import prune
 from vibesecure.l2.taint import run_taint
 from vibesecure.schema.catalogue import CheckSpec
 from vibesecure.schema.finding import Finding
+
+if TYPE_CHECKING:
+    from vibesecure.l2.paths import PathLedger
 
 
 # The engines other than `sql`, each: (store, repo root, playbook) -> candidates.
@@ -57,6 +61,10 @@ class L2Result:
     suppressed: list[tuple[Finding, str]] = field(default_factory=list)  # (finding, the quote that showed it prevented)
     runs: list[CheckRun] = field(default_factory=list)
     pending: list[PendingItem] = field(default_factory=list)  # ambiguous findings nobody has read
+    # Every row a check raised, by the node it is about: (check id, verdict). The path accounting reads it (l2/paths.py):
+    # a path whose operation an agent's checked answer covers is reviewed.
+    verdicts: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    paths: "PathLedger | None" = None  # every way in -> dangerous operation path and its state (l2/paths.py)
 
     @property
     def not_run(self) -> list[CheckRun]:
@@ -151,6 +159,8 @@ def run_l2(
             if v.verdict == "unjudged" and v.candidate.judge:
                 result.pending.append(_judge_item(store, spec.id, v))
         run.judged = sum(1 for v in verdicts if v.verdict in ("confirmed", "mitigated", "unclear"))
+        for v in verdicts:
+            result.verdicts.setdefault(v.candidate.subject, []).append((spec.id, v.verdict))
         with store.batch():
             for v in verdicts:
                 finding = to_finding(store, v)

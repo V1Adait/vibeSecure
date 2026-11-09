@@ -28,6 +28,7 @@ from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore, SharedAn
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
 from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
+from vibesecure.l2.paths import account_paths
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
 from vibesecure.report.html import HTML_FILE, write_html
@@ -263,6 +264,8 @@ def print_l2(l2: L2Result) -> None:
     for r in l2.runs:
         if r.coverage and not r.not_run:
             print(f"  looked at ({r.check_id}): {r.coverage}")
+    if l2.paths is not None:
+        print(f"  paths: {l2.paths.summary()}")
     if l2.pending:
         print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (your coding agent can judge them: `vibesecure review next`)")
     for finding, quote in l2.suppressed[:5]:
@@ -318,6 +321,9 @@ def scan(
                 graph, target, cache=cache, redact=redactions(result),
                 labelled=bool(l1_.labels.labels) or not any(p.kind == "label_call" for p in l1_.pending), answers=answers, ask_roles=True,
             )  # fmt: skip
+            # Coverage decision 1: every way in -> dangerous operation path gets a state; a call that blocks one is asked about.
+            l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts)
+            l2_.pending += [i for i in l2_.paths.pending if all(p.id != i.id for p in l2_.pending)]
             return l1_, l2_, perf_counter() - began
 
         # D3 option A: calls and functions that blocked a check become items for the coding agent (written below);
@@ -363,7 +369,8 @@ def scan(
     crashed = l1.ledger.of(ANALYSIS_FAILED)  # our own analysis crashed on some functions or stages: the scan went on, but it is not complete
     if crashed:
         l1_not_run.append(f"analysis of {len(crashed)} function(s) or stage(s) (our code crashed on them; see the gap list)")
-    verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending), hidden=hidden)
+    verdict = combined_verdict(result, l2, [*reg.findings, *mcp.findings], l1_not_run, pending=len(pending), hidden=hidden,
+                               open_paths=len(l2.paths.open) if l2.paths is not None else 0)
     written = write_outputs(out_dir, target, verdict, result, l1, l2, view, l0_seconds=l0_seconds, l2_seconds=l2_seconds, summary=summary, hidden=hidden)
     record_run(out_dir, target, verdict.status, verdict.text, verdict.counts, cache_dir)
     print(f"\nSecurity view: {len(view.nodes)} nodes and {len(view.edges)} edges out of {view.graph_nodes:,} and {view.graph_edges:,} "
