@@ -5,18 +5,19 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_l2_engine import FIXTURES, scan_and_check
+from tests.test_l2_engine import FIXTURES, scan_and_check, scripted
 from tests.test_taint import decide
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import CoverageReport
 from vibesecure.l0.scan import L0Result
 from vibesecure.l1.gaps import UNRESOLVED_CALL, Gap
 from vibesecure.l1.answers import AnswerStore, PathAnswer
+from vibesecure.l1.pending import PendingItem
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l1.review import answer, next_items, write_pending
 from vibesecure.l1.untrusted import code_without_comments
 from vibesecure.l2 import L2Result
-from vibesecure.l2.path_review import check_path_answer, report_paths
+from vibesecure.l2.path_review import check_path_answer, code_for, plain_from_shown, report_paths
 from vibesecure.l2.paths import PathLedger, PathRecord, account_paths, path_id
 from vibesecure.report.verdict import INCOMPLETE, NO_ISSUES, combined_verdict
 from vibesecure.schema.evidence import Evidence, ResolvedBy
@@ -205,3 +206,84 @@ def test_answering_a_critical_path_queues_its_refutation_without_a_new_scan(scan
     assert "refute item" in answer(out, item.id, CLAIM, cache_dir=tmp_path / "cache")
     queued = next_items(out, kind="refute")
     assert queued and queued[0]["id"] == f"refute:{shell.id}" and "SECRET-REASONING" not in queued[0]["detail"]
+
+
+# ------------------------------------------------------------------ defences outside the path: gates and asked-for code (option C)
+
+GATES_AGENT = scripted([("APIRouter.post", "route", False, [])], {"fastapi": "http_server"})
+
+
+@pytest.fixture(scope="module")
+def gated(tmp_path_factory: pytest.TempPathFactory) -> Scanned:
+    root = tmp_path_factory.mktemp("gates") / "repo"
+    shutil.copytree(FIXTURES / "path-gates", root)
+    l1, result, store = scan_and_check(root, tmp_path_factory.mktemp("gw"), GATES_AGENT)
+    return l1, result, store, root
+
+
+def _account(scanned: Scanned, answers: AnswerStore | None = None) -> dict[str, PathRecord]:
+    l1, result, store, root = scanned
+    return by_function(account_paths(store, root, l1.ledger.gaps, result.verdicts, answers=answers))
+
+
+def _function(scanned: Scanned, name: str) -> str:
+    return next(n.id for n in scanned[2].nodes(NodeType.FUNCTION) if n.id.endswith(f"::{name}"))
+
+
+def _item(scanned: Scanned, answers: AnswerStore, fn: str) -> PendingItem:
+    l1, result, store, root = scanned
+    led = account_paths(store, root, l1.ledger.gaps, result.verdicts, answers=answers)
+    return next(i for i in led.pending if i.kind == "review_path" and i.subject == by_function(led)[fn].operation_node)
+
+
+def test_a_route_dependency_is_shown_as_a_gate_and_a_defence_quoted_from_it_counts_only_on_its_route(gated: Scanned, tmp_path: Path) -> None:
+    paths = _account(gated)
+    admin, logged = paths["run_admin"], paths["run_logged"]
+    assert any(f == "app/auth.py" and kind == "gate" for f, _, _, kind, _ in admin.gates)
+    shown, code = code_for(gated[3], admin.spans, None, admin.gates)
+    assert "G1 | gate, runs before the operation" in shown and "status_code=403" in code.gate
+    answers = AnswerStore(tmp_path / "answers.json")
+    stops = {"verdict": "not_vulnerable", "defence": "stops_it", "defence_quote": "raise HTTPException(status_code=403)"}
+    answers.submit(f"review:{admin.id}", "review_path", stops)
+    answers.submit(f"review:{logged.id}", "review_path", stops)
+    after = _account(gated, answers)
+    assert after["run_admin"].outcome == "not_vulnerable" and after["run_admin"].quote
+    assert after["run_logged"].state == "unreviewed" and "rejected" in after["run_logged"].reason  # not on that route
+
+
+def test_a_minion_can_ask_for_a_check_called_before_the_operation_and_its_code_then_counts(gated: Scanned, tmp_path: Path) -> None:
+    token = _account(gated)["run_token"]
+    verify = _function(gated, "verify_token")
+    assert verify in token.before  # called before the shell call
+    assert "Functions on the path:" in _item(gated, AnswerStore(tmp_path / "a0.json"), "run_token").detail
+    answers = AnswerStore(tmp_path / "answers.json")
+    answers.submit(f"review:{token.id}", "review_path", {"verdict": "unclear", "need_code": [verify]})
+    item = _item(gated, answers, "run_token")
+    assert "the code you asked for is shown" in item.rejected and any(g[3] == "gate" and verify in g[4] for g in item.gates)
+    # The next answer replaces the first; the code it asked for stays shown, so a quote from it is found.
+    answers.submit(f"review:{token.id}", "review_path", {"verdict": "not_vulnerable", "defence": "stops_it", "defence_quote": "raise HTTPException(status_code=401)"})
+    assert _account(gated, answers)["run_token"].outcome == "not_vulnerable"
+
+
+def test_asked_for_code_that_runs_after_the_operation_is_context_only_and_an_unknown_id_is_named(gated: Scanned, tmp_path: Path) -> None:
+    logged = _account(gated)["run_logged"]
+    after_it = _function(gated, "log_request")
+    assert after_it not in logged.before  # called only after the shell call
+    answers = AnswerStore(tmp_path / "answers.json")
+    answers.submit(f"review:{logged.id}", "review_path", {"verdict": "unclear", "need_code": [after_it, "app/auth.py::no_such_check"]})
+    item = _item(gated, answers, "run_logged")
+    assert [g[3] for g in item.gates if after_it in g[4]] == ["context"]
+    assert "no function has the id(s) app/auth.py::no_such_check" in item.rejected
+    answers.submit(f"review:{logged.id}", "review_path", {"verdict": "not_vulnerable", "defence": "stops_it", "defence_quote": "raise HTTPException(status_code=401)"})
+    assert "rejected" in _account(gated, answers)["run_logged"].reason  # a context block is never evidence
+
+
+def test_the_queue_keeps_path_gate_and_context_code_apart() -> None:
+    shown = "A | a.py:1-1\n   1 | run(x)\n\nG1 | gate, runs before the operation (x) | b.py:1-1\n   1 | check(x)\n\nC1 | context only, not evidence (y) | c.py:1-1\n   1 | allow(x)"
+    code = plain_from_shown(shown)
+    assert "run(x)" in code.path and "check(x)" in code.gate and "allow(x)" not in code.path + code.gate
+    stops = PathAnswer(verdict="not_vulnerable", defence="stops_it", defence_quote="check(x)")
+    assert check_path_answer(stops, code, ["a.py"])[0] == "not_vulnerable"
+    assert check_path_answer(stops.model_copy(update={"defence_quote": "allow(x)"}), code, ["a.py"])[0] == "rejected"
+    claim = PathAnswer(verdict="vulnerable", mechanism="x runs", step_quotes=["check(x)"])
+    assert check_path_answer(claim, code, ["a.py"])[0] == "rejected"  # a step of the path must be quoted from the path itself

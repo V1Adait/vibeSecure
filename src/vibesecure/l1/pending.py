@@ -51,6 +51,9 @@ class PendingItem:
     detail: str = ""  # extra context shown with the code (an agent loop's call sites, D1, D2...)
     version: str | None = None  # label and classify items: the package version an answer is shared under (None: not shared)
     spans: tuple[tuple[str, int, int], ...] = ()  # path items: (file, first line, last line) of every block of code shown
+    # path items: code outside the path's own steps, (file, first line, last line, "gate" or "context", why shown). A gate
+    # is code that code confirmed runs before the operation on this path; context is shown only to help, never evidence.
+    gates: tuple[tuple[str, int, int, str, str], ...] = ()
     severity: str = ""  # path items: the path's severity, decided by code
     rejected: str = ""  # why the agent's last answer to this item was rejected: the item is asked again
 

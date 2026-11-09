@@ -34,8 +34,8 @@ HOW_TO_ANSWER: dict[str, str] = {
     "judge": "Say whether the code shown prevents the problem: confirmed (it does not), mitigated (it does: copy the line that does it into mitigation_quote) or unclear.",
     "classify_package": "Say what this package is used for in the repo: one claim per capability, each with a quote copied from the code that uses it (the call shown, or another place the repo uses the package). A claim without a quote found in that code is dropped.",
     "resolve_call": "Say which repo function(s) this call runs, by id from `candidates` (a function not listed cannot be chosen), and copy a line from the call's code or a candidate's first line that supports it into evidence_quote. Leave targets empty if the code does not say.",
-    "review_path": "Answer the fixed questions in `detail` in order, from the code shown only, then give the verdict, the mechanism and one quote per step. Every quote must be copied exactly from the code shown; comments are not evidence. not_vulnerable needs a quoted defence, feature or trust line.",
-    "refute": "Try to refute the claim in `detail` from the code shown. Set refuted true only with the code that stops the attack copied into stopping_quote; otherwise refuted false.",
+    "review_path": "Answer the fixed questions in `detail` in order, from the code shown only, then give the verdict, the mechanism and one quote per step. Every quote must be copied exactly from the code shown; comments are not evidence. not_vulnerable needs a quoted defence, feature or trust line. A defence may be quoted from a gate block (G1, G2...), never from a context block (C1, C2...). If a defence may live in code not shown, name its function id in need_code.",
+    "refute": "Try to refute the claim in `detail` from the code shown. Set refuted true only with the code that stops the attack copied into stopping_quote (from the path's blocks or a gate block, never a context block); otherwise refuted false. If code that may stop it is not shown, name its function id in need_code.",
     "agent": "Say whether this is an agent: is_agent_loop true only if the model's reply chooses functions (tools) that the code then runs, and the loop or library continues on their results. A function the application always calls with the model's text as input (an app under test, a scorer, a callback) is not a tool. Copy the code that limits the number of steps into step_limit_quote (empty if nothing does) and any code that holds a tool until a person approves it into deferral_quote. For a loop, give each call site listed in `detail` (D1, D2...) a role: runs_tool, gate (decides whether a tool may run) or other. Quotes must be copied exactly from the code shown.",
 }
 
@@ -76,7 +76,7 @@ def write_pending(out_dir: Path, store: GraphStore, root: Path, items: Sequence[
     for item in items:
         file, first, last = _span(store, item)
         if item.spans:  # a path item: one block per step of the path, labelled A, B, C...
-            shown, _ = code_for(root, item.spans, redact)
+            shown, _ = code_for(root, item.spans, redact, item.gates)
         else:
             sl = build_slice(root, file, first, last, redact, context=3) if file and first else None
             shown = sl.numbered if sl is not None else ""
@@ -145,6 +145,8 @@ def answer(out_dir: Path, item_id: str, raw: dict[str, object], cache_dir: Path 
 def _queue_refutation(out_dir: Path, item: dict[str, Any], parsed: PathAnswer) -> str:
     """A high, critical or unrated claim that passes the checks gets its `refute` item now, so the review can go on
     without a scan in between (coverage decision 2). The scan checks both answers again against the code itself."""
+    if parsed.need_code:
+        return f"recorded for review_path {item['subject']}; the code it asks for ({', '.join(parsed.need_code[:6])}) is shown after the next scan, and the item is asked again"
     code = str(item.get("code", ""))
     files = [str(f) for f in item.get("files", [])] if isinstance(item.get("files"), list) else []
     outcome, why, _ = check_path_answer(parsed, plain_from_shown(code), files)

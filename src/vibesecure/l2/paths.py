@@ -41,7 +41,7 @@ from vibesecure.l1.gaps import TRACE_CUT, UNKNOWN_ENTRY, UNRESOLVED_CALL, Gap, i
 from vibesecure.l2.catalogue_loader import load_catalogue
 from vibesecure.l1.slices import RedactMap
 from vibesecure.l2.pass_through import _Graph
-from vibesecure.l2.path_review import review_paths
+from vibesecure.l2.path_review import Gate, is_test_file, review_paths
 from vibesecure.l2.taint import _down, _strs, cleaner_index, cleaners_on, neutralised_by
 from vibesecure.schema.finding import Severity
 from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
@@ -62,6 +62,12 @@ MAX_BLOCKS = 8  # blocks of code a path item shows
 MAX_BLOCK_LINES = 40
 CONTEXT = 2
 MAX_UP = 6  # how far up the callers a no-way-in operation is followed to find who could call it
+MAX_GATES = 6  # gate blocks a path item shows
+GATE_DEPTH = 2  # how deep below a function called before the operation code still counts as running before it
+# Operations that can stand between an input and the operation: identity and permission checks, validators,
+# sanitisers, approvals, rate limits, sandboxes.
+GATE_OPS = frozenset({"auth_check", "authorize", "validate", "sanitise", "approval", "rate_limit", "sandbox"})
+FUNCTION_TYPES = (NodeType.FUNCTION, NodeType.HANDLER)
 _CALLEE = re.compile(r"call through (.+?) not resolved \(")  # the unresolved-call gap's own fixed wording (l1/gaps.py)
 
 
@@ -81,6 +87,13 @@ class PathRecord:
     properties: dict[str, JsonValue] = field(default_factory=dict)
     blocked_by: str = ""  # the call that could not be followed, for a resolve_call item
     spans: tuple[tuple[str, int, int], ...] = ()  # the code a review item shows: (file, first line, last line) per block
+    # Defences outside the path's own steps that code confirmed run before the operation (route guards, a check or a
+    # checking function called earlier on the path, a decorator, the tool's approval gate), shown as `gate` blocks;
+    # `before` every function code confirmed runs before the operation, which a requested function must be among to
+    # count as a gate; `frames` the functions the path runs through, named in the item so a minion can ask by id.
+    gates: tuple[tuple[str, int, int, str, str], ...] = ()
+    before: frozenset[str] = frozenset()
+    frames: tuple[str, ...] = ()
     # After a review (l2/path_review.py): vulnerable / awaiting_refutation / confirmed / suppressed / not_vulnerable / unclear,
     # with the claim (mechanism and step quotes) and the quote that settled it.
     outcome: str = ""
@@ -92,6 +105,7 @@ class PathRecord:
             "id": self.id, "operation_node": self.operation_node, "operation": self.operation, "source": self.source, "kind": self.kind,
             "trust": self.trust, "severity": self.severity, "state": self.state, "reason": self.reason, "file": self.file, "line": self.line,
             "properties": self.properties, "blocked_by": self.blocked_by, "outcome": self.outcome, "claim": self.claim, "quote": self.quote,
+            "gates": [{"where": f"{f}:{a}-{b}", "kind": k, "why": w} for f, a, b, k, w in self.gates], "frames": [*self.frames],
         }  # fmt: skip
 
 
@@ -270,6 +284,99 @@ def account_paths(
             out.append((op.evidence.file, max(1, line - CONTEXT), line + CONTEXT))
         return tuple(out)
 
+    by_short: dict[str, list[str]] = defaultdict(list)  # a function's own name -> its ids, to read a decorator's name
+    for n in g.nodes.values():
+        if n.type in FUNCTION_TYPES:
+            by_short[_short(n.id)].append(n.id)
+    lines_of: dict[str, list[str]] = {}
+
+    def decorators(fn: Node) -> list[str]:
+        """The repo functions decorating `fn`, where the decorator's name names exactly one function."""
+        rel = fn.evidence.file
+        if rel not in lines_of:
+            try:
+                lines_of[rel] = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                lines_of[rel] = []
+        lines, out = lines_of[rel], []
+        i = fn.evidence.start_line - 1  # the evidence may start at the first decorator or at the definition
+        while 0 <= i < len(lines) and lines[i].strip().startswith("@"):
+            i += 1
+        i -= 1
+        while i >= 0 and lines[i].strip().startswith("@"):
+            name = lines[i].strip()[1:].split("(", 1)[0].strip()
+            hits = by_short.get(name.rsplit(".", 1)[-1], [])
+            if len(hits) == 1 and hits[0] != fn.id:
+                out.append(hits[0])
+            i -= 1
+        return out
+
+    def checks_in(fn_id: str) -> bool:
+        node = g.nodes.get(fn_id)
+        role = node.attrs.get("role") if node is not None else None
+        return (isinstance(role, dict) and role.get("operation") in GATE_OPS) or any(o.attrs.get("operation") in GATE_OPS for o, _ in g.ops.get(fn_id, ()))
+
+    def frames_of(steps: object, op: Node) -> list[tuple[str, int]]:
+        """The functions the path runs through, in order, each with the byte where the path leaves it (or reaches the
+        operation): what runs in that function before that byte runs before the operation."""
+        out: dict[str, int] = {}
+        for st in steps if isinstance(steps, list) else []:
+            scope, at = (st.get("scope"), st.get("start_byte")) if isinstance(st, dict) else (None, None)
+            node = g.nodes.get(scope) if isinstance(scope, str) else None
+            if node is not None and node.type in FUNCTION_TYPES and isinstance(at, int):
+                out[node.id] = at
+        own, span = owner.get(op.id, ""), op.evidence.span
+        if own and span is not None and span.start_byte is not None:
+            out[own] = span.start_byte
+        return list(out.items())
+
+    def gates_for(frames: list[tuple[str, int]], spans: tuple[tuple[str, int, int], ...], tool: str | None) -> tuple[tuple[Gate, ...], frozenset[str]]:
+        """The gate blocks code confirms run before the operation on this path, and every function it confirms does.
+        Test code is never a gate."""
+        blocks: list[Gate] = []
+        before: set[str] = set()
+
+        def add(file: str, first: int, last: int, why: str) -> None:
+            first = max(1, first)
+            shown = any(f == file and a <= first and last <= b for f, a, b in spans) or any(b[:3] == (file, first, last) for b in blocks)
+            if not shown and not is_test_file(file) and len(blocks) < MAX_GATES:
+                blocks.append((file, first, last, "gate", why))
+
+        def add_fn(fid: str, why: str) -> None:
+            node = g.nodes.get(fid)
+            if node is not None:
+                ev = node.evidence
+                add(ev.file, ev.start_line, min(ev.end_line, ev.start_line + MAX_BLOCK_LINES), why)
+
+        first = frames[0][0] if frames else ""
+        name = g.nodes[first].name if first in g.nodes else first
+        for holder in [first, *endpoints_of.get(first, [])] if first else []:  # framework guards: middleware, dependencies
+            for gid in sorted(g.guards.get(holder, ())):
+                before.add(gid)
+                add_fn(gid, f"registered to run before {name}")
+        for gid in sorted(set(approvals.get(tool, []))) if tool else []:
+            before.add(gid)
+            add_fn(gid, "approval gate on this tool")
+        for fid, point in frames:
+            fname = g.nodes[fid].name
+            node = g.nodes[fid]
+            for d in decorators(node):
+                before |= g.reach(d, GATE_DEPTH)
+                add_fn(d, f"decorates {fname}")
+            for check, _ in g.ops.get(fid, ()):
+                sp = check.evidence.span
+                if check.attrs.get("operation") in GATE_OPS and sp is not None and sp.start_byte is not None and sp.start_byte < point:
+                    ev = check.evidence
+                    add(ev.file, ev.start_line - CONTEXT, ev.end_line + CONTEXT, f"a {check.attrs['operation']} call in {fname}, before the path goes on")
+            for e in g.calls.get(fid, ()):
+                sp = e.evidence.span
+                if sp is None or sp.start_byte is None or sp.start_byte >= point:
+                    continue
+                before |= g.reach(e.target, GATE_DEPTH)
+                if checks_in(e.target):
+                    add_fn(e.target, f"called by {fname} at line {e.evidence.start_line}, before the path goes on")
+        return tuple(blocks), frozenset(before - {f for f, _ in frames})
+
     ledger = PathLedger()
     reached: set[str] = set()
     places: list[tuple[PathRecord, object]] = []  # each record and the edge or node it is stored on
@@ -295,8 +402,12 @@ def account_paths(
             state, why = "blocked", "the trace into this operation was cut by a limit or a cycle"
         else:
             state, why = "unreviewed", "not yet looked at"
+        spans = flow_spans(e.attrs.get("path"))
+        frames = frames_of(e.attrs.get("path"), op)
+        gates, before = gates_for(frames, spans, tool_of.get(e.source))
         rec = PathRecord(path_id(e.source, op.id), op.id, op_name, e.source, str(e.attrs.get("kind", "")), trust, severity(op_name, trust),
-                         state, why, op.evidence.file, op.evidence.start_line, props, spans=flow_spans(e.attrs.get("path")))  # fmt: skip
+                         state, why, op.evidence.file, op.evidence.start_line, props, spans=spans, gates=gates, before=before,
+                         frames=tuple(f for f, _ in frames))  # fmt: skip
         ledger.paths.append(rec)
         places.append((rec, e))
     for op in sorted((n for n in g.nodes.values() if n.attrs.get("operation") in DANGEROUS and n.id not in reached and "#source" not in n.id), key=lambda n: n.id):
@@ -320,11 +431,15 @@ def account_paths(
         else:
             state = "unreviewed"
             why = f"no known way in: the parameters of {uncalled[op.id]} reach it but nothing calls that function" if op.id in uncalled else "no known way in; reviewed as if reachable, after the paths with one"
+        spans = op_spans(op)
+        frames = frames_of(None, op)
+        gates, before = gates_for(frames, spans, None)
         rec = PathRecord(path_id("", op.id), op.id, op_name, "", "no_known_way_in", "", severity(op_name, "attacker"), state, why,
-                         op.evidence.file, op.evidence.start_line, props, blocked_by, spans=op_spans(op))  # fmt: skip
+                         op.evidence.file, op.evidence.start_line, props, blocked_by, spans=spans, gates=gates, before=before,
+                         frames=tuple(f for f, _ in frames))  # fmt: skip
         ledger.paths.append(rec)
         places.append((rec, op))
-    review_paths(ledger, root, answers, redact)
+    review_paths(ledger, root, answers, redact, g.nodes)
     with store.batch():
         for rec, place in places:
             if isinstance(place, Edge):

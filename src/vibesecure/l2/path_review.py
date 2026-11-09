@@ -18,11 +18,18 @@ quoted one suppresses it, listed with the quote. Lower severities are confirmed 
 
 A confirmed path is reported under the existing check for its operation (decided 2026-11-09); when that check already
 has a finding on the same operation, the review is attached to it rather than reported twice.
+
+A defence often lives outside the code the data passed through: route middleware, a dependency or decorator, a check in
+a caller, an approval gate on the tool. So an item also shows, as `gate` blocks, the defences code knows run before the
+operation on this path, and a minion that still cannot decide may name more functions by id (`need_code`); code checks
+each id exists and shows its code in the next round (decided 2026-11-09, option C). A quote counts as a defence only
+from the path's own code or a gate block: requested code that code cannot confirm runs before the operation on this
+path, or that is test code, is shown as a `context` block and is never evidence.
 """
 
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from pydantic import JsonValue
 
@@ -36,6 +43,7 @@ from vibesecure.l2.catalogue_loader import load_catalogue
 from vibesecure.l2.emit import to_finding
 from vibesecure.l2.judge import Verdict
 from vibesecure.schema.finding import Severity
+from vibesecure.schema.graph import Node, NodeType
 
 if TYPE_CHECKING:
     from vibesecure.l2.engine import L2Result
@@ -46,6 +54,10 @@ OPEN = frozenset({"critical", "high", "unrated"})  # claims at these severities 
 RANK = {s: i for i, s in enumerate(("critical", "high", "unrated", "medium", "low", "info"))}
 _TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
 _NUMBERED = re.compile(r"^\s*\d+ \| ?(.*)$")
+_HEADER = re.compile(r"^([A-Z])(\d*) \| ")  # a block's label: A..H the path's own steps, G1.. gates, C1.. context
+MAX_BLOCK_LINES = 40
+REQUESTABLE = (NodeType.FUNCTION, NodeType.HANDLER, NodeType.MIDDLEWARE)
+Gate = tuple[str, int, int, str, str]  # (file, first line, last line, "gate" or "context", why it is shown)
 # The check a confirmed path is reported under, by its operation (decided 2026-11-09).
 CHECK_FOR = {
     **{op: "untrusted-input-to-dangerous-call" for op in ("shell", "code_exec", "deserialize", "db_read", "db_write", "file_read", "file_write", "http_request")},
@@ -59,37 +71,63 @@ QUESTIONS = """Answer in order, from the code shown only:
 3. attacker_controls_input: the trust label above was set by code from who controls the data when the program runs. You may challenge it only by quoting code (trust_challenge_quote), never by opinion.
 4. defence: is there a defence on the way that really stops it (none, partial, stops_it)? Read the defence's own code; a library defence known only from memory does not count. Quote the line that stops it (defence_quote).
 5. gain: what does the attacker gain that they did not have?
-Then give verdict (vulnerable, not_vulnerable, unclear), the mechanism in one or two sentences, and step_quotes: one line copied from the code for each step from the way in to the operation. Comments are not evidence."""
+Then give verdict (vulnerable, not_vulnerable, unclear), the mechanism in one or two sentences, and step_quotes: one line copied from the code for each step from the way in to the operation. Comments are not evidence.
+Blocks A, B, C... are the path's own steps; blocks G1, G2... are gates that code confirmed run before the operation on this path; a defence may be quoted from either. Blocks C1, C2... are context only and never count as evidence.
+If a check, validator or approval that may stop it is not in the code shown, name its function id in need_code (ids look like the ones under "Functions on the path") and answer unclear; its code is shown in the next round."""
 
-REFUTE = """Another reader made the claim above about this path. Try to refute it from the code shown: is there code on this path that stops the attack (a check that rejects the input, a fixed list of allowed values, a sandbox, an approval before the operation)? Refute only by copying that code into stopping_quote; comments and names are not evidence. If nothing in the code shown stops it, answer refuted false."""
+REFUTE = """Another reader made the claim above about this path. Try to refute it from the code shown: is there code on this path that stops the attack (a check that rejects the input, a fixed list of allowed values, a sandbox, an approval before the operation)? Refute only by copying that code into stopping_quote; comments and names are not evidence. Blocks A, B, C... and gates G1, G2... count; context blocks C1, C2... do not. If code that may stop it is not shown, name its function id in need_code and answer refuted false; its code is shown in the next round and your answer is asked again. If nothing in the code shown stops it, answer refuted false."""
 
 
-def code_for(root: Path, spans: tuple[tuple[str, int, int], ...], redact: RedactMap | None) -> tuple[str, str]:
-    """(the labelled, numbered blocks an item shows; the same code as plain text with comments removed, which quotes are
-    matched against)."""
-    shown, plain = [], []
+class Code(NamedTuple):
+    """The code an item shows, as plain text with comments removed, which quotes are matched against."""
+
+    path: str  # the path's own steps
+    gate: str = ""  # code confirmed to run before the operation on this path (never context blocks)
+
+
+def code_for(root: Path, spans: tuple[tuple[str, int, int], ...], redact: RedactMap | None, gates: tuple[Gate, ...] = ()) -> tuple[str, Code]:
+    """(the labelled, numbered blocks an item shows; the same code as plain text)."""
+    shown, path, gate = [], [], []
     for label, (file, first, last) in zip("ABCDEFGH", spans):
         sl = build_slice(root, file, first, last, redact, context=0)
         if sl is None:
             continue
         shown.append(f"{label} | {file}:{sl.start_line}-{sl.end_line}\n{sl.numbered}")
-        plain.append(code_without_comments(sl.text))
-    return "\n\n".join(shown), "\n".join(plain)
+        path.append(code_without_comments(sl.text))
+    n = {"gate": 0, "context": 0}
+    for file, first, last, kind, why in gates:
+        sl = build_slice(root, file, first, last, redact, context=0)
+        if sl is None:
+            continue
+        n[kind] += 1
+        head = f"G{n[kind]} | gate, runs before the operation ({why})" if kind == "gate" else f"C{n[kind]} | context only, not evidence ({why})"
+        shown.append(f"{head} | {file}:{sl.start_line}-{sl.end_line}\n{sl.numbered}")
+        if kind == "gate":
+            gate.append(code_without_comments(sl.text))
+    return "\n\n".join(shown), Code("\n".join(path), "\n".join(gate))
 
 
-def plain_from_shown(shown: str) -> str:
-    """The plain code inside an item's numbered blocks (as `pending.json` holds them), comments removed."""
-    blocks, current = [], []
+def plain_from_shown(shown: str) -> Code:
+    """The plain code inside an item's numbered blocks (as `pending.json` holds them), comments removed, by block kind."""
+    path: list[str] = []
+    gate: list[str] = []
+    current: list[str] = []
+    kind = "path"
+
+    def close() -> None:
+        if current and kind != "context":
+            (gate if kind == "gate" else path).append(code_without_comments("\n".join(current)))
+        current.clear()
+
     for line in shown.splitlines():
-        m = _NUMBERED.match(line)
-        if m:
+        head = _HEADER.match(line)
+        if head:
+            close()
+            kind = "path" if not head.group(2) else "gate" if head.group(1) == "G" else "context"
+        elif m := _NUMBERED.match(line):
             current.append(m.group(1))
-        elif current:
-            blocks.append("\n".join(current))
-            current = []
-    if current:
-        blocks.append("\n".join(current))
-    return "\n".join(code_without_comments(b) for b in blocks)
+    close()
+    return Code("\n".join(path), "\n".join(gate))
 
 
 def _found(quote: str, plain_norm: str) -> bool:
@@ -100,9 +138,12 @@ def is_test_file(file: str) -> bool:
     return bool(_TEST_FILE.search(file.replace("\\", "/")))
 
 
-def check_path_answer(ans: PathAnswer, plain: str, files: list[str]) -> tuple[str, str, str]:
-    """(outcome, why, quote). outcome: vulnerable, not_vulnerable, unclear or rejected."""
-    norm = normalise_for_match(plain)
+def check_path_answer(ans: PathAnswer, code: Code | str, files: list[str]) -> tuple[str, str, str]:
+    """(outcome, why, quote). outcome: vulnerable, not_vulnerable, unclear or rejected. Step quotes must come from the
+    path's own code; a defence, feature or trust quote from that code or a gate block."""
+    code = code if isinstance(code, Code) else Code(code)
+    steps_norm = normalise_for_match(code.path)
+    norm = normalise_for_match(code.path + "\n" + code.gate)
     if ans.verdict == "unclear":
         return "unclear", "your coding agent could not tell from the code shown", ""
     if ans.verdict == "not_vulnerable":
@@ -119,17 +160,18 @@ def check_path_answer(ans: PathAnswer, plain: str, files: list[str]) -> tuple[st
         return "rejected", "a vulnerable verdict cannot also say a defence stops it or that production code cannot reach it", ""
     if not ans.mechanism.strip() or not ans.step_quotes:
         return "rejected", "a vulnerable verdict needs the mechanism and a quote for each step", ""
-    missing = [q for q in ans.step_quotes if not _found(q, norm)]
+    missing = [q for q in ans.step_quotes if not _found(q, steps_norm)]
     if missing:
         return "rejected", f"{len(missing)} step quote(s) are not in the code shown with comments removed (first: {missing[0][:60]!r})", ""
     return "vulnerable", ans.mechanism.strip()[:400], ""
 
 
-def check_refutation(ans: RefuteAnswer, plain: str) -> tuple[str, str, str]:
-    """(outcome, why, quote). outcome: refuted, stands or rejected."""
+def check_refutation(ans: RefuteAnswer, code: Code | str) -> tuple[str, str, str]:
+    """(outcome, why, quote). outcome: refuted, stands or rejected. The stopping quote may come from a gate block."""
+    code = code if isinstance(code, Code) else Code(code)
     if not ans.refuted:
         return "stands", ans.why[:200] or "the refutation found nothing that stops it", ""
-    if _found(ans.stopping_quote, normalise_for_match(plain)):
+    if _found(ans.stopping_quote, normalise_for_match(code.path + "\n" + code.gate)):
         return "refuted", ans.why[:200] or "code on the path stops it", ans.stopping_quote[:200]
     return "rejected", "a refutation needs the code that stops the attack, quoted from the code shown (comments removed)", ""
 
@@ -137,13 +179,14 @@ def check_refutation(ans: RefuteAnswer, plain: str) -> tuple[str, str, str]:
 def _summary(rec: "PathRecord") -> str:
     way = f"{rec.kind} input ({rec.trust}) from {rec.source}" if rec.source else "no known way in (review it as if reachable)"
     props = "; ".join(f"{k}: {v.get('status') if isinstance(v, dict) else v}" for k, v in rec.properties.items())
-    return f"Path: {way} reaches the {rec.operation} call {rec.operation_node} ({rec.file}:{rec.line}). Severity set by code: {rec.severity}.\nWhat code found on it: {props}."
+    frames = f"\nFunctions on the path: {', '.join(rec.frames)}." if rec.frames else ""
+    return f"Path: {way} reaches the {rec.operation} call {rec.operation_node} ({rec.file}:{rec.line}). Severity set by code: {rec.severity}.\nWhat code found on it: {props}.{frames}"
 
 
 def review_item(rec: "PathRecord", rejected: str = "") -> PendingItem:
-    detail = _summary(rec) + "\n" + QUESTIONS + (f"\nYour earlier answer was rejected: {rejected}." if rejected else "")
+    detail = _summary(rec) + "\n" + QUESTIONS + (f"\nYour earlier answer was not used: {rejected}." if rejected else "")
     return PendingItem("review_path", f"review:{rec.id}", rec.operation_node, rejected or f"nobody has reviewed this {rec.severity} path yet",
-                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected)  # fmt: skip
+                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected, gates=rec.gates)  # fmt: skip
 
 
 def refute_detail(mechanism: str, quotes: list[str], summary: str) -> str:
@@ -155,21 +198,62 @@ def refute_detail(mechanism: str, quotes: list[str], summary: str) -> str:
 
 def refute_item(rec: "PathRecord", mechanism: str, quotes: list[str], rejected: str = "") -> PendingItem:
     """The claim and the path, nothing of the first answer's reasoning (decision 2)."""
-    detail = refute_detail(mechanism, quotes, _summary(rec)) + (f"\nYour earlier answer was rejected: {rejected}." if rejected else "")
+    detail = refute_detail(mechanism, quotes, _summary(rec)) + (f"\nYour earlier answer was not used: {rejected}." if rejected else "")
     return PendingItem("refute", f"refute:{rec.id}", rec.operation_node, rejected or f"a {rec.severity} claim waits for an independent refutation",
-                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected)  # fmt: skip
+                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected, gates=rec.gates)  # fmt: skip
 
 
-def review_paths(ledger: "PathLedger", root: Path, answers: AnswerStore | None, redact: RedactMap | None) -> None:
-    """Apply the agent's answers to the ledger's records and list the items still needed, most severe first."""
+def _requested(rec: "PathRecord", item_id: str, answers: AnswerStore | None, nodes: dict[str, Node]) -> tuple[list[Gate], str]:
+    """The code the agent asked to see for this item, as blocks, and why the item must be asked again (fresh code to
+    show, or ids that name no function); "" when the latest answer can be used."""
+    req = answers.code_request(item_id) if answers is not None else None
+    if req is None:
+        return [], ""
+    blocks: list[Gate] = []
+    shown: list[str] = []
+    bad: list[str] = []
+    for fid in req.ids:
+        node = nodes.get(fid)
+        if node is None or node.type not in REQUESTABLE:
+            bad += [fid] if fid in req.fresh else []
+            continue
+        ev = node.evidence
+        confirmed = fid in rec.before and not is_test_file(ev.file)
+        why = f"asked for: {fid}; code confirms it runs before the operation" if confirmed else f"asked for: {fid}; code could not confirm it runs before the operation on this path"
+        blocks.append((ev.file, ev.start_line, min(ev.end_line, ev.start_line + MAX_BLOCK_LINES), "gate" if confirmed else "context", why))
+        shown += [fid] if fid in req.fresh else []
+    again = []
+    if shown:
+        again.append(f"the code you asked for is shown ({', '.join(shown)})")
+    if bad:
+        again.append(f"no function has the id(s) {', '.join(b[:80] for b in bad)}; use ids like those under Functions on the path")
+    return blocks, "; ".join(again)
+
+
+def _merged(gates: tuple[Gate, ...], more: list[Gate]) -> tuple[Gate, ...]:
+    """Add blocks not already shown; a requested function code already shows as a gate stays a gate."""
+    seen = {g[:3] for g in gates}
+    return gates + tuple(g for g in more if g[:3] not in seen)
+
+
+def review_paths(ledger: "PathLedger", root: Path, answers: AnswerStore | None, redact: RedactMap | None, nodes: dict[str, Node] | None = None) -> None:
+    """Apply the agent's answers to the ledger's records and list the items still needed, most severe first. `nodes`:
+    the graph's nodes, which a requested function id must name."""
+    nodes = nodes or {}
     for rec in sorted(ledger.paths, key=lambda p: (RANK.get(p.severity, 9), not p.source, p.operation_node, p.source)):
         if rec.state not in ("unreviewed", "blocked"):
             continue
+        asked, again = _requested(rec, f"review:{rec.id}", answers, nodes)
+        rec.gates = _merged(rec.gates, asked)
         ans = answers.path_review(rec.id) if answers is not None else None
         if ans is None:
             ledger.pending.append(review_item(rec))
             continue
-        _, plain = code_for(root, rec.spans, redact)
+        if again:  # the agent asked for code it has not seen yet: show it and ask again
+            rec.reason = f"waiting for an answer with the code your coding agent asked for: {again}"
+            ledger.pending.append(review_item(rec, again))
+            continue
+        _, plain = code_for(root, rec.spans, redact, rec.gates)
         outcome, why, quote = check_path_answer(ans, plain, [f for f, _, _ in rec.spans])
         if outcome == "rejected":
             rec.reason = f"your coding agent's answer was rejected: {why}"
@@ -187,6 +271,14 @@ def review_paths(ledger: "PathLedger", root: Path, answers: AnswerStore | None, 
             rec.reason, rec.outcome = "claim checked against the code", "confirmed"
             continue
         ref = answers.refutation(rec.id) if answers is not None else None
+        asked, again = _requested(rec, f"refute:{rec.id}", answers, nodes)
+        rec.gates = _merged(rec.gates, asked)
+        if ref is not None and again:
+            rec.reason, rec.outcome = f"waiting for a refutation with the code it asked for: {again}", "awaiting_refutation"
+            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), again))
+            continue
+        if asked:  # the refuter's own requested code counts for its stopping quote
+            _, plain = code_for(root, rec.spans, redact, rec.gates)
         if ref is None:
             rec.reason, rec.outcome = "claim checked; waiting for an independent refutation", "awaiting_refutation"
             ledger.pending.append(refute_item(rec, why, list(ans.step_quotes)))
@@ -238,4 +330,4 @@ def report_paths(ledger: "PathLedger", store: GraphStore, l2: "L2Result", checks
             l2.findings.append(finding)
 
 
-__all__ = ["CHECK_FOR", "OPEN", "QUESTIONS", "check_path_answer", "check_refutation", "code_for", "plain_from_shown", "refute_detail", "refute_item", "report_paths", "review_item", "review_paths"]
+__all__ = ["CHECK_FOR", "OPEN", "QUESTIONS", "Code", "Gate", "check_path_answer", "check_refutation", "code_for", "plain_from_shown", "refute_detail", "refute_item", "report_paths", "review_item", "review_paths"]

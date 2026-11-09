@@ -133,6 +133,9 @@ class PathAnswer(Frozen):
     mechanism: str = ""  # how the attack works, in one or two sentences
     step_quotes: list[str] = []  # the lines of each step, from the way in to the operation
     confidence: float = 0.5
+    # Function ids (as the item names them, file.py::name) whose code is needed to decide: a check, validator or
+    # approval that lives outside the code shown. Code checks each id exists; its code is shown in the next round.
+    need_code: list[str] = []
 
 
 class RefuteAnswer(Frozen):
@@ -143,12 +146,25 @@ class RefuteAnswer(Frozen):
     stopping_quote: str = ""
     why: str = ""
     confidence: float = 0.5
+    need_code: list[str] = []  # as for PathAnswer: function ids whose code is needed to decide
+
+
+class CodeRequest(Frozen):
+    """The code an agent asked to see for one path item, kept across its answers (an answer replaces the last one, the
+    request does not): `ids` every function asked for so far, `fresh` the ones the latest answer added."""
+
+    ids: list[str] = []
+    fresh: list[str] = []
 
 
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
     "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer,
 }  # fmt: skip
+# What answers.json may hold: every answer kind, and the code requests kept beside path answers (never submitted directly).
+STORED: dict[str, type[Frozen]] = {**SCHEMAS, "code_request": CodeRequest}
+CODE_REQUEST_KINDS = ("review_path", "refute")
+MAX_CODE_REQUESTS = 6
 # Kinds that exist as pending items but cannot be answered yet: the scan has no way to use the answer.
 UNSUPPORTED: tuple[str, ...] = ()
 
@@ -168,7 +184,7 @@ def _load(path: Path | None) -> dict[str, tuple[str, Frozen]]:
         raw = {}
     for key, entry in (raw.items() if isinstance(raw, dict) else ()):
         kind = entry.get("kind") if isinstance(entry, dict) else None
-        schema = SCHEMAS.get(kind) if isinstance(kind, str) else None
+        schema = STORED.get(kind) if isinstance(kind, str) else None
         if schema is None:
             continue
         try:
@@ -270,6 +286,10 @@ class AnswerStore:
         answer = self.get(f"refute:{path_id}", "refute")
         return answer if isinstance(answer, RefuteAnswer) else None
 
+    def code_request(self, item_id: str) -> CodeRequest | None:
+        answer = self.get(f"code:{item_id}", "code_request")
+        return answer if isinstance(answer, CodeRequest) else None
+
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")
         return answer if isinstance(answer, JudgeAnswer) else None
@@ -288,10 +308,20 @@ class AnswerStore:
         except ValidationError as exc:
             raise AnswerRejected(f"the answer does not fit {kind}: {exc.errors()[0]['msg']} at {'.'.join(str(p) for p in exc.errors()[0]['loc'])}") from exc
         self._answers[item_id] = (kind, parsed)
+        if kind in CODE_REQUEST_KINDS:
+            self._keep_request(item_id, list(getattr(parsed, "need_code", [])))
         self.save()
         if self.shared is not None and kind in SHARED_KINDS and version is not None:
             self.shared.put(item_id, version, kind, parsed)
         return parsed
+
+    def _keep_request(self, item_id: str, asked: list[str]) -> None:
+        """Add the ids this answer asks for to the item's request; the ones not asked before are its fresh ones."""
+        before = self.code_request(item_id)
+        ids = list(before.ids) if before is not None else []
+        fresh = [i.strip() for i in dict.fromkeys(asked) if i.strip() and i.strip() not in ids][: max(0, MAX_CODE_REQUESTS - len(ids))]
+        if before is not None or fresh:
+            self._answers[f"code:{item_id}"] = ("code_request", CodeRequest(ids=[*ids, *fresh], fresh=fresh))
 
     def save(self) -> None:
         if self.path is not None:
@@ -309,6 +339,6 @@ def schema_text(kind: str) -> str:
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
-    "SCHEMAS", "UNSUPPORTED", "answerable_kinds", "schema_text",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
+    "SCHEMAS", "STORED", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip
