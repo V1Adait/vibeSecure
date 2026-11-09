@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from vibesecure.l0.scan import L0Result
+from vibesecure.l0.scope import hidden_note
 from vibesecure.l0.types import RAN
 from vibesecure.l2.engine import L2Result
 from vibesecure.schema.finding import Finding, Severity
@@ -24,15 +25,19 @@ class ScanVerdict:
     text: str
     counts: dict[str, int] = field(default_factory=dict)  # severity -> findings (code scanners and checks)
     did_not_run: list[str] = field(default_factory=list)
+    disputed: int = 0  # findings whose scanners differ by two levels or more; counted in `counts` at the highest rating
 
 
-def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = (), pending: int = 0) -> ScanVerdict:
+def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = (), pending: int = 0,
+                     hidden: Sequence[Finding] = ()) -> ScanVerdict:
     """`l1_findings` and `l1_not_run`: findings and checks of the repo-map stage itself (the
     registry existence check). `pending`: judgements nobody has given (no model key, no agent
-    answers, the cap): work was left unreviewed, so a scan without findings is incomplete."""
+    answers, the cap): work was left unreviewed, so a scan without findings is incomplete. `hidden`: findings about the
+    docs site and dev-only packages (l0/scope.py): not in the counts, named in the text."""
     findings = [*l0.project_findings, *l1_findings, *l2.findings]
     counts = Counter(f.severity for f in findings)
     by_severity = {s.value: counts[s] for s in ORDER if counts[s]}
+    disputed = sum(bool(f.attrs.get("disputed")) for f in findings)
     did_not_run = [f"{r.tool} (code scanner)" for r in l0.runs if r.status not in RAN]
     did_not_run += [f"{r.check_id} (check: {r.not_run})" for r in l2.not_run]
     did_not_run += list(l1_not_run)
@@ -44,12 +49,16 @@ def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] 
             text += f"; partial, {len(did_not_run)} scanner(s) or check(s) did not run"
         if pending:
             text += f"; {pending} item(s) are unreviewed"
-        return ScanVerdict(ISSUES_FOUND, text, by_severity, did_not_run)
+        if disputed:
+            text += f"; {disputed} disputed (scanners rate them two or more levels apart, counted at the highest)"
+        if hidden:
+            text += f"; {hidden_note(hidden)}"
+        return ScanVerdict(ISSUES_FOUND, text, by_severity, did_not_run, disputed)
     if pending and not did_not_run:
         return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {pending} item(s) are unreviewed (they need a model key or your coding agent)", by_severity, did_not_run)
     if did_not_run:
         names = ", ".join(d.split(" (")[0] for d in did_not_run[:4]) + (" and more" if len(did_not_run) > 4 else "")
         return ScanVerdict(INCOMPLETE, f"INCOMPLETE: no issues found in what ran, but {names} did not run", by_severity, did_not_run)
     gaps = len(l0.coverage.gap_files)
-    text = "NO ISSUES FOUND in what was analysed" + (f"; {gaps} file(s) were not analysed" if gaps else "")
+    text = "NO ISSUES FOUND in what was analysed" + (f"; {gaps} file(s) were not analysed" if gaps else "") + (f"; {hidden_note(hidden)}" if hidden else "")
     return ScanVerdict(NO_ISSUES, text, by_severity, did_not_run)

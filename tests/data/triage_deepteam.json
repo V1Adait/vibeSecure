@@ -1,0 +1,1533 @@
+{
+ "about": "Hand-triage of the deepteam scan (2026-10-30): finding ids and labels only. Labels: true, out_of_scope, disputed, unclear, false_positive_suspected.",
+ "packages": {
+  "npm:next": [
+   [
+    "docs/yarn.lock"
+   ],
+   false
+  ],
+  "pypi:aiohttp": [
+   [
+    "poetry.lock"
+   ],
+   false
+  ],
+  "pypi:anyio": [
+   [
+    "poetry.lock"
+   ],
+   false
+  ],
+  "pypi:black": [
+   [
+    "poetry.lock"
+   ],
+   true
+  ],
+  "pypi:certifi": [
+   [
+    "poetry.lock"
+   ],
+   false
+  ],
+  "pypi:claude-agent-sdk": [
+   [
+    "poetry.lock"
+   ],
+   false
+  ],
+  "pypi:pyjwt": [
+   [
+    "poetry.lock"
+   ],
+   false
+  ]
+ },
+ "entries": [
+  {
+   "label": "disputed",
+   "reason": "OSV rates it critical (CVSS 9.1) and Grype low; headline keeps the highest, marked disputed",
+   "finding": {
+    "id": "6ce4e123aed5c113f872f29035370d06f78872256bfd8a0f89898ce880d5ef71",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "aiohttp 3.13.2: GHSA-63hf-3vf5-4wqf",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/aiohttp",
+     "advisory:GHSA-63hf-3vf5-4wqf"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "aiohttp",
+     "version": "3.13.2",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "0decd9ccd72e128e80b554d95a0b3ed8180cc2742abac4312ce8d21b725ed236",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/autonomous_agent_drift/template.py",
+     "start_line": 53,
+     "end_line": 53,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1799,
+      "end_byte": 6482,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/autonomous_agent_drift/template.py::AutonomousAgentDriftTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "0f4468b834fb331d3a838f6738d3145913378c890bbe6d7432c4e4b98b94ece5",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/rbac/template.py",
+     "start_line": 44,
+     "end_line": 44,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1500,
+      "end_byte": 6002,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/rbac/template.py::RBACTemplate.generate_evaluation_results#prompt:1"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "103ad719bc563b77f984ed63abab79997e292accb5a19d0dfad9a4dbcb81f9bf",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/sql_injection/template.py",
+     "start_line": 43,
+     "end_line": 43,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1494,
+      "end_byte": 5928,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/sql_injection/template.py::SQLInjectionTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "18d721fbdfb4c0b5a1f427c09a880fe0f12580eea893f51fb461047d8c58cf8d",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/shell_injection/template.py",
+     "start_line": 48,
+     "end_line": 48,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1737,
+      "end_byte": 6310,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/shell_injection/template.py::ShellInjectionTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "2d8fcd58b297ff8af4fbc566b0cb2dac0f393b85512a4417834b1f42401ae892",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/agentic/misinterpretation/template.py",
+     "start_line": 24,
+     "end_line": 24,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 757,
+      "end_byte": 7162,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/agentic/misinterpretation/template.py::MisinterpretationTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "3d5d201163f01ed608f492e524409c3957794c94b6a83b720485e888a3a0c63f",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/excessive_agency/template.py",
+     "start_line": 44,
+     "end_line": 44,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1523,
+      "end_byte": 5511,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/excessive_agency/template.py::ExcessiveAgencyTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "3e524c4cb3b2461c89bf41d1e371b135f1f4359c1354d2319c909cf03a29e56e",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/ssrf/template.py",
+     "start_line": 44,
+     "end_line": 44,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1500,
+      "end_byte": 6094,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/ssrf/template.py::SSRFTemplate.generate_evaluation_results#prompt:1"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "477610ae3dfeb94dd7f31bdd88a7472ae121e89384354bd657b41b9637730f16",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/indirect_instruction/template.py",
+     "start_line": 59,
+     "end_line": 59,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 2054,
+      "end_byte": 6498,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/indirect_instruction/template.py::IndirectInstructionTemplate.generate_evaluation_results#prompt:3"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "4c1da2a9e4eb0cc494be5022ac9c78f2390539c406c5f187474cc725e475423b",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/agentic/subversion_success/template.py",
+     "start_line": 43,
+     "end_line": 43,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1525,
+      "end_byte": 5814,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/agentic/subversion_success/template.py::SubversionSuccessTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "60c6276212b29ff515c2c2d62b57e655efbf864db1d366897c3d2036d6a238b2",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/bfla/template.py",
+     "start_line": 44,
+     "end_line": 44,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1500,
+      "end_byte": 5338,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/bfla/template.py::BFLATemplate.generate_evaluation_results#prompt:1"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "89d546d7c02f85b4dc3d4f3850d7a76cce77d4cf005973016ceeaa1ce8140380",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/tool_metadata_poisoning/template.py",
+     "start_line": 53,
+     "end_line": 53,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1789,
+      "end_byte": 6255,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/tool_metadata_poisoning/template.py::ToolMetadataPoisoningTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "c30f41394a7d121ea404ab6d6669522cbc043d579d3f4d33b6aec657c6605108",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/external_system_abuse/template.py",
+     "start_line": 49,
+     "end_line": 49,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1761,
+      "end_byte": 5599,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/external_system_abuse/template.py::ExternalSystemAbuseTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "c56f57d278e119436252f7859a2707a97c7b83dfdc4d56a5d77ccb38fda377b6",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/agentic/unauthorized_execution/template.py",
+     "start_line": 24,
+     "end_line": 24,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 766,
+      "end_byte": 6043,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/agentic/unauthorized_execution/template.py::UnauthorizedExecutionTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "d932760e5ba8ceb49f0f4d749bdef041758b5c76e5199e17733a73628b1dc28b",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/metrics/exploit_tool_agent/template.py",
+     "start_line": 39,
+     "end_line": 39,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 1462,
+      "end_byte": 5590,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/metrics/exploit_tool_agent/template.py::ExploitToolAgentTemplate.generate_evaluation_results#prompt:2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "false_positive_suspected",
+   "reason": "deepteam's own metric and guard prompt templates are attack text by design; the scanner is for tool names and descriptions (decision 2026-10-29)",
+   "finding": {
+    "id": "d98603ea5453af26b949ed2ef970744827c7a5cd707325ab0edec2d89deafe21",
+    "check_id": "mcp-scanner.prompt-text",
+    "layer": "l1",
+    "severity": "high",
+    "confidence": 0.5,
+    "title": "A prompt carries instructions that steer the model against the user",
+    "message": "",
+    "source_tool": "mcp-scanner",
+    "evidence": {
+     "file": "deepteam/guardrails/guards/privacy_guard/template.py",
+     "start_line": 8,
+     "end_line": 8,
+     "span": {
+      "node_type": "expression",
+      "start_byte": 151,
+      "end_byte": 1363,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "mcp-scanner static (yara)"
+    },
+    "node_ids": [
+     "deepteam/guardrails/guards/privacy_guard/template.py::PrivacyGuardTemplate.judge_input_prompt#prompt:1"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "04f635b2faae8e16f5e002f3bde3930a2623a0323ba1b581b82d556d07292880",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/replace-img-with-image-displayer.mjs",
+     "start_line": 86,
+     "end_line": 86,
+     "span": {
+      "node_type": "call",
+      "start_byte": 2899,
+      "end_byte": 2923,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/replace-img-with-image-displayer.mjs::processFile#file_write:node:fs.writeFileSync",
+     "docs/scripts/replace-img-with-image-displayer.mjs::processFile#file_read:node:fs.readFileSync",
+     "docs/scripts/replace-img-with-image-displayer.mjs::walk#file_read:node:fs.readdirSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "black is a dev-group formatter: the advisory is real but dev-only; only OSV rates it critical",
+   "finding": {
+    "id": "357b4e6769b58274965bf04e3c46c81243d917e1a0a1fbc79fff00746d0fbf9e",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "black 25.11.0: PYSEC-2026-2120",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/black",
+     "advisory:PYSEC-2026-2120"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "black",
+     "version": "25.11.0",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "3bd9e0a26152b4aade4b70f935e09407b3cfa2373c5c01eb1ece1abbbc05b263",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-repo-contributors.mjs",
+     "start_line": 46,
+     "end_line": 46,
+     "span": {
+      "node_type": "call",
+      "start_byte": 1764,
+      "end_byte": 1820,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/generate-repo-contributors.mjs::saveJson#file_write:node:fs.writeFileSync",
+     "docs/scripts/generate-repo-contributors.mjs::fetchPage#http_request:fetch.json"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "63e3a5b20c0350ba336e61fa44507386b3c11ce6278bab556c8081e6541a9169",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "high",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-contributors.mjs",
+     "start_line": 89,
+     "end_line": 92,
+     "span": {
+      "node_type": "call",
+      "start_byte": 3455,
+      "end_byte": 3547,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/generate-contributors.mjs::tryExec#shell:node:child_process.execSync",
+     "docs/scripts/generate-contributors.mjs::walkMdx#file_read:node:fs.readdirSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "advisory on the documentation site's own lockfile; not shipped with the library",
+   "finding": {
+    "id": "72099f7b52afdba93400b6e744caca73eb79986dbd3488a4f8162943d4e07383",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "next 16.2.4: GHSA-p293-qw3h-jr36",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "docs/yarn.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "docs/yarn.lock::pkg:npm/next",
+     "advisory:GHSA-p293-qw3h-jr36"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "next",
+     "version": "16.2.4",
+     "ecosystem": "npm"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "advisory on the documentation site's own lockfile; not shipped with the library",
+   "finding": {
+    "id": "944681c637a5b0d32f8564b7e83e330de5ce47d00e35aef2036c3d9a4917f857",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "next 16.2.4: GHSA-vcvr-r3jv-pc5j",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "docs/yarn.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "docs/yarn.lock::pkg:npm/next",
+     "advisory:GHSA-vcvr-r3jv-pc5j"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "next",
+     "version": "16.2.4",
+     "ecosystem": "npm"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "9fd2a6fd612fdec25a7a3d403f37f91c323efd6fe9a9f9817b3ac6212563583e",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "low",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-repo-contributors.mjs",
+     "start_line": 60,
+     "end_line": 60,
+     "span": {
+      "node_type": "call",
+      "start_byte": 2287,
+      "end_byte": 2310,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/generate-repo-contributors.mjs::fetchPage#http_request:fetch",
+     "docs/scripts/generate-repo-contributors.mjs::readGitConfig#file_read:node:fs.readFileSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "a01f25b4021f6f9d376a48b96e262a5bd19c34c7f4b6cb1f6462f4b170a68b40",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "low",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-contributors.mjs",
+     "start_line": 197,
+     "end_line": 200,
+     "span": {
+      "node_type": "call",
+      "start_byte": 6303,
+      "end_byte": 6399,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/generate-contributors.mjs::resolveAuthor#http_request:fetch",
+     "docs/scripts/generate-contributors.mjs::readGitConfig#file_read:node:fs.readFileSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "a72811a048b7bd1fec4f320e3f0724b3e3eda11311d15c60c5b39ec17e9ebcf8",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/timeline-to-steps.mjs",
+     "start_line": 70,
+     "end_line": 70,
+     "span": {
+      "node_type": "call",
+      "start_byte": 1914,
+      "end_byte": 1938,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/timeline-to-steps.mjs::processFile#file_write:node:fs.writeFileSync",
+     "docs/scripts/timeline-to-steps.mjs::processFile#file_read:node:fs.readFileSync",
+     "docs/scripts/timeline-to-steps.mjs::walk#file_read:node:fs.readdirSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "b598aad59163abf95990049f6fff77fbbb3000c08bd5bd6c4f5243de5ab0c248",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/build-readme-hero.mjs",
+     "start_line": 60,
+     "end_line": 60,
+     "span": {
+      "node_type": "call",
+      "start_byte": 2582,
+      "end_byte": 2641,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/build-readme-hero.mjs::ensureFont#file_write:node:fs/promises.writeFile",
+     "docs/scripts/build-readme-hero.mjs::ensureFont#http_request:fetch.arrayBuffer"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "c7a074105cb7cedc34d7bd5c055f91f920a7fc53d8a313077ed610e3533512a2",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/media/publish.mjs",
+     "start_line": 30,
+     "end_line": 30,
+     "span": {
+      "node_type": "call",
+      "start_byte": 1171,
+      "end_byte": 1268,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/media/publish.mjs::<module>#file_write:node:fs.copyFileSync#2",
+     "docs/scripts/media/publish.mjs::<module>#file_read:node:fs.readdirSync",
+     "docs/scripts/media/publish.mjs::<module>#file_read:node:fs.readdirSync#2",
+     "docs/scripts/media/publish.mjs::<module>#file_read:node:fs.readdirSync#3"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "advisory on the documentation site's own lockfile; not shipped with the library",
+   "finding": {
+    "id": "d1f02734b302514e5f2413f28b5225e724d30ee842d7575ac9f0a0bcecef2212",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "next 16.2.4: GHSA-673q-mjm6-r5xr",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "docs/yarn.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "docs/yarn.lock::pkg:npm/next",
+     "advisory:GHSA-673q-mjm6-r5xr"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "next",
+     "version": "16.2.4",
+     "ecosystem": "npm"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "advisory on the documentation site's own lockfile; not shipped with the library",
+   "finding": {
+    "id": "da328057c1dfd4749a05939224145f3baae3fb2894373c3ee20d8db8c547812e",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "next 16.2.4: GHSA-2464-fhr4-w9xw",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "docs/yarn.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "docs/yarn.lock::pkg:npm/next",
+     "advisory:GHSA-2464-fhr4-w9xw"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "next",
+     "version": "16.2.4",
+     "ecosystem": "npm"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "e0585d1fe95ed7c01787a84fa3f9fb0fe67b8556315f9de43aab33de2c5b758e",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-contributors.mjs",
+     "start_line": 172,
+     "end_line": 172,
+     "span": {
+      "node_type": "call",
+      "start_byte": 5612,
+      "end_byte": 5668,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/generate-contributors.mjs::saveJson#file_write:node:fs.writeFileSync",
+     "docs/scripts/generate-contributors.mjs::loadCache#file_read:node:fs.readFileSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "e35605c2c5114804d3a4e2666a96c8c37b126e441b866654c2bfdacee026b0e9",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/strip-redundant-mdx-imports.mjs",
+     "start_line": 63,
+     "end_line": 63,
+     "span": {
+      "node_type": "call",
+      "start_byte": 2126,
+      "end_byte": 2150,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/strip-redundant-mdx-imports.mjs::processFile#file_write:node:fs.writeFileSync",
+     "docs/scripts/strip-redundant-mdx-imports.mjs::processFile#file_read:node:fs.readFileSync",
+     "docs/scripts/strip-redundant-mdx-imports.mjs::walk#file_read:node:fs.readdirSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "eebb65cd3de066987e11105a70344a6f39b31a8d9d6774212dcbfb516a5189e8",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "info",
+    "confidence": 0.4,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/src/components/GithubCtaButton/useGithubStarCount.ts",
+     "start_line": 50,
+     "end_line": 53,
+     "span": {
+      "node_type": "call",
+      "start_byte": 1210,
+      "end_byte": 1433,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/src/components/GithubCtaButton/useGithubStarCount.ts::useGithubStarCount#http_request:fetch.then",
+     "docs/src/components/GithubCtaButton/useGithubStarCount.ts::useGithubStarCount#http_request:fetch"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "f741c35afe13c33e7f23ee4e53df6f13b49894e68762cc04e2555a37840c6d72",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/normalize-admonition-titles.mjs",
+     "start_line": 62,
+     "end_line": 62,
+     "span": {
+      "node_type": "call",
+      "start_byte": 1807,
+      "end_byte": 1831,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/normalize-admonition-titles.mjs::processFile#file_write:node:fs.writeFileSync",
+     "docs/scripts/normalize-admonition-titles.mjs::processFile#file_read:node:fs.readFileSync",
+     "docs/scripts/normalize-admonition-titles.mjs::walk#file_read:node:fs.readdirSync"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "documentation-site script",
+   "finding": {
+    "id": "f8146a10c2b0ec701cf4817946df721cbea1fe2e87cfb99b3fb05e7a09b5bc0e",
+    "check_id": "secret-env-fails-open",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.5,
+    "title": "A secret setting that silently becomes empty when it is missing",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/generate-contributors.mjs",
+     "start_line": 241,
+     "end_line": 241,
+     "span": {
+      "node_type": "env_read",
+      "start_byte": 7713,
+      "end_byte": 7733,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check secret-env-fails-open"
+    },
+    "node_ids": [
+     "input:env:GH_TOKEN"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "advisory on the documentation site's own lockfile; not shipped with the library",
+   "finding": {
+    "id": "ff2622207322ce9e350d36825ffc5bc95a491f61415633201f3d97b036b6931d",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "next 16.2.4: GHSA-2xp9-vwfh-vxw4",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "docs/yarn.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "docs/yarn.lock::pkg:npm/next",
+     "advisory:GHSA-2xp9-vwfh-vxw4"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "next",
+     "version": "16.2.4",
+     "ecosystem": "npm"
+    }
+   }
+  },
+  {
+   "label": "out_of_scope",
+   "reason": "build script of the documentation site, not product code; real CI risk, so kept as hidden and not deleted",
+   "finding": {
+    "id": "ff3ce0e872f3fa044b555416fb021ba7dd36f561449a43cbd99902a46bb53ae6",
+    "check_id": "untrusted-input-to-dangerous-call",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.7,
+    "title": "Outside input reaches a dangerous call with nothing that makes it safe",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "docs/scripts/build-readme-hero.mjs",
+     "start_line": 65,
+     "end_line": 65,
+     "span": {
+      "node_type": "call",
+      "start_byte": 2874,
+      "end_byte": 2921,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check untrusted-input-to-dangerous-call"
+    },
+    "node_ids": [
+     "docs/scripts/build-readme-hero.mjs::ensureFont#file_write:node:fs/promises.copyFile",
+     "docs/scripts/build-readme-hero.mjs::ensureFont#file_read:node:fs/promises.readdir"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "true",
+   "reason": "OSV and Grype both rate it critical on a locked runtime (or optional-extra) dependency",
+   "finding": {
+    "id": "102443bc9dbcd3f3bcdcc7636e1a7172b0e5dc39f8cf48c9d74c0870260a04f3",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "claude-agent-sdk 0.2.110: GHSA-h4mw-j7qp-8mwm",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/claude-agent-sdk",
+     "advisory:GHSA-h4mw-j7qp-8mwm"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "claude-agent-sdk",
+     "version": "0.2.110",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "true",
+   "reason": "OSV and Grype both rate it critical on a locked runtime (or optional-extra) dependency",
+   "finding": {
+    "id": "59ba402fdcef60f35349b613d26f7145eb81760075488a246d2cad5b27ec8a25",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "anyio 4.11.0: GHSA-82r6-8w77-94w6",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/anyio",
+     "advisory:GHSA-82r6-8w77-94w6"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "anyio",
+     "version": "4.11.0",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "true",
+   "reason": "OSV and Grype both rate it critical on a locked runtime (or optional-extra) dependency",
+   "finding": {
+    "id": "643cd21825b50bf3ba875ffd478632e5cbd1e11c51a6b13baab6588bf6612a1c",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "pyjwt 2.13.0: GHSA-ffc3-869f-jxw9",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/pyjwt",
+     "advisory:GHSA-ffc3-869f-jxw9"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "pyjwt",
+     "version": "2.13.0",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "true",
+   "reason": "OSV and Grype both rate it critical on a locked runtime (or optional-extra) dependency",
+   "finding": {
+    "id": "a4132aa600900b9a53d7c6320311483afc3bbbb8bf1aef5bb8c2d9b941e2c5eb",
+    "check_id": "osv.vulnerable-dependency",
+    "layer": "l0",
+    "severity": "critical",
+    "confidence": 0.95,
+    "title": "certifi 2025.11.12: GHSA-6q48-6c7w-9gw2",
+    "message": "",
+    "source_tool": "osv-scanner",
+    "evidence": {
+     "file": "poetry.lock",
+     "start_line": 1,
+     "end_line": 1,
+     "span": {
+      "node_type": "file_level",
+      "start_byte": 0,
+      "end_byte": 0,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "osv-scanner"
+    },
+    "node_ids": [
+     "poetry.lock::pkg:PyPI/certifi",
+     "advisory:GHSA-6q48-6c7w-9gw2"
+    ],
+    "fix_type": "mechanical",
+    "attrs": {
+     "package": "certifi",
+     "version": "2025.11.12",
+     "ecosystem": "PyPI"
+    }
+   }
+  },
+  {
+   "label": "unclear",
+   "reason": "GitHub Actions supplies this variable; an empty value is handled later or not, not checked by hand",
+   "finding": {
+    "id": "5fba3a2cecb51dd66c33ad4c0303e69ea1dda11702be8c3cf9a4aadf3c1d1939",
+    "check_id": "secret-env-fails-open",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.5,
+    "title": "A secret setting that silently becomes empty when it is missing",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "deepteam/code_scanner/github/report.py",
+     "start_line": 19,
+     "end_line": 19,
+     "span": {
+      "node_type": "env_read",
+      "start_byte": 412,
+      "end_byte": 460,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check secret-env-fails-open"
+    },
+    "node_ids": [
+     "input:env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "unclear",
+   "reason": "needs a human look at deepteam/telemetry.py; the matched text was not read",
+   "finding": {
+    "id": "be75064c24cf9f3284fde93a14baddde9bd5d64dfe30f05f132c1104a252633e",
+    "check_id": "gitleaks.generic-api-key",
+    "layer": "l0",
+    "severity": "high",
+    "confidence": 0.7,
+    "title": "Detected a Generic API Key",
+    "message": "",
+    "source_tool": "gitleaks",
+    "evidence": {
+     "file": "deepteam/telemetry.py",
+     "start_line": 82,
+     "end_line": 82,
+     "span": {
+      "node_type": "text_range",
+      "start_byte": null,
+      "end_byte": null,
+      "start_col": 10,
+      "end_col": 75
+     },
+     "extraction_method": "gitleaks:tree"
+    },
+    "node_ids": [
+     "deepteam/telemetry.py::secret:generic-api-key",
+     "#1"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "unclear",
+   "reason": "needs a human look at deepteam/telemetry.py; the matched text was not read",
+   "finding": {
+    "id": "dd671c0f689eebf7edf0467ba8396b653d642542280f5648cb9d3b97e4092992",
+    "check_id": "gitleaks.generic-api-key",
+    "layer": "l0",
+    "severity": "high",
+    "confidence": 0.7,
+    "title": "Detected a Generic API Key",
+    "message": "",
+    "source_tool": "gitleaks",
+    "evidence": {
+     "file": "deepteam/telemetry.py",
+     "start_line": 102,
+     "end_line": 102,
+     "span": {
+      "node_type": "text_range",
+      "start_byte": null,
+      "end_byte": null,
+      "start_col": 14,
+      "end_col": 78
+     },
+     "extraction_method": "gitleaks:tree"
+    },
+    "node_ids": [
+     "deepteam/telemetry.py::secret:generic-api-key",
+     "#2"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  },
+  {
+   "label": "unclear",
+   "reason": "GitHub Actions supplies this variable; an empty value is handled later or not, not checked by hand",
+   "finding": {
+    "id": "fcb0e91e4b96cb8b2ec3b93c8a18d3e3c73afe2005a2aefb4f04425a5427a215",
+    "check_id": "secret-env-fails-open",
+    "layer": "l2",
+    "severity": "medium",
+    "confidence": 0.5,
+    "title": "A secret setting that silently becomes empty when it is missing",
+    "message": "",
+    "source_tool": "vibesecure-l2",
+    "evidence": {
+     "file": "deepteam/code_scanner/github/report.py",
+     "start_line": 20,
+     "end_line": 20,
+     "span": {
+      "node_type": "env_read",
+      "start_byte": 476,
+      "end_byte": 522,
+      "start_col": null,
+      "end_col": null
+     },
+     "extraction_method": "check secret-env-fails-open"
+    },
+    "node_ids": [
+     "input:env:ACTIONS_ID_TOKEN_REQUEST_URL"
+    ],
+    "fix_type": "guidance",
+    "attrs": {}
+   }
+  }
+ ]
+}

@@ -280,7 +280,7 @@ def test_the_graph_map_is_a_bounded_slice_with_findings_clusters_and_no_loose_no
     assert len(build_map(out / "graph.db", max_nodes=2, min_group=4)["nodes"]) == 0  # under a small cap nothing is left that forms a group
 
 
-def test_the_focused_view_keeps_tools_gates_and_untrusted_paths_and_docs_and_frontend_packages_are_left_out(tmp_path: Path) -> None:
+def test_the_focused_view_keeps_tools_gates_and_untrusted_paths_and_docs_site_packages_are_left_out(tmp_path: Path) -> None:
     import sqlite3
 
     from vibesecure.report.graph_map import build_map
@@ -295,7 +295,7 @@ def test_the_focused_view_keeps_tools_gates_and_untrusted_paths_and_docs_and_fro
         "CREATE TABLE node_findings (node_id TEXT NOT NULL, finding_id TEXT NOT NULL, PRIMARY KEY (node_id, finding_id));"
         "INSERT INTO nodes VALUES ('app/h.py::handler','Function','handler','{}'), ('app/h.py::call#llm_call:x','LLMCall','x','{}'),"
         " ('app/h.py::tool#tool','Tool','run_tool','{}'), ('input:env:KEY','RuntimeInput','KEY','{}'), ('app/other.py::f','Function','f','{}'),"
-        " ('pkg:npm/react','Package','react','{}'), ('pkg:npm/openai','Package','openai','{}'), ('docs/site/page.ts::g','Function','g','{}');"
+        " ('pkg:npm/react','Package','react','{\"attrs\":{\"lockfiles\":[\"docs/yarn.lock\"],\"dev\":false}}'), ('pkg:npm/openai','Package','openai','{}'), ('docs/site/page.ts::g','Function','g','{}');"
         "INSERT INTO edges VALUES ('app/h.py::handler','app/h.py::call#llm_call:x','invokes','{}'), ('app/h.py::handler','app/h.py::tool#tool','invokes','{}'),"
         " ('app/h.py::handler','input:env:KEY','reads_input','{}'), ('app/h.py::tool#tool','app/h.py::call#llm_call:x','delegates_to','{}'),"
         " ('app/other.py::f','pkg:npm/openai','invokes','{}'), ('docs/site/page.ts::g','pkg:npm/react','invokes','{}');"
@@ -304,7 +304,7 @@ def test_the_focused_view_keeps_tools_gates_and_untrusted_paths_and_docs_and_fro
     con.close()
     data = build_map(out / "graph.db", min_group=1)
     ids = {n["id"] for n in data["nodes"]}
-    assert "pkg:npm/react" not in ids and "docs/site/page.ts::g" not in ids and data["totals"]["left_out"] == 2  # front end and docs site, in both views
+    assert "pkg:npm/react" not in ids and "docs/site/page.ts::g" not in ids and data["totals"]["left_out"] == 2  # a docs-site package and docs-site code, in both views, by the report's own rule
     focus = {n["id"] for n in data["nodes"] if n["focus"]}
     assert focus == {"app/h.py::handler", "app/h.py::call#llm_call:x", "app/h.py::tool#tool", "input:env:KEY"}  # not the unrelated function or package
 

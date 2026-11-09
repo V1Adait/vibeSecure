@@ -194,7 +194,7 @@ def build_harness(
     identity = build_identity(cg, operations, endpoints, res.edges, [n for n in res.nodes if n.type == NodeType.MEMORY], env_reads or [], {f: label.operation for f, label in res.roles.labels.items()})
     for function, label in res.roles.labels.items():  # the role on the function itself, which also covers a guard the framework calls
         identity.setdefault(function, {}).update(role_attrs(label))
-    for op_id, facts in failure_grid(cg, operations).items():  # what the code does when each labelled call fails
+    for op_id, facts in failure_grid(cg, operations, res.gaps).items():  # what the code does when each labelled call fails
         identity.setdefault(op_id, {}).update(facts)
     for function in res.roles.unreviewed:  # candidates nobody has labelled: a check that meets one asks for its role (D10 option B)
         identity.setdefault(function, {})["role_candidate"] = True

@@ -18,6 +18,8 @@ from typing import Any
 
 from vibesecure.graph.view import SecurityView
 from vibesecure.l0.scan import L0Result
+from vibesecure.l0.scope import hidden_note
+from vibesecure.schema.finding import Finding
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2.engine import L2Result
 from vibesecure.l1.pending import count_by_kind
@@ -33,16 +35,18 @@ STATS_FORMAT = "vibesecure.run-stats/1"
 REPORT_FILE, VIEW_FILE, GRAPH_FILE, STATS_FILE = "report.json", "security-view.json", "graph.db", "run-stats.json"
 
 
-def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result) -> dict[str, Any]:
+def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, hidden: list[Finding] | None = None) -> dict[str, Any]:
     cg = l1.code_graph
     return {
         "format": REPORT_FORMAT,
         "tool": {"name": "vibesecure", "version": tool_version()},
         "target": str(target),
-        "verdict": {"status": verdict.status, "text": verdict.text, "counts": verdict.counts, "did_not_run": verdict.did_not_run},
+        "verdict": {"status": verdict.status, "text": verdict.text, "counts": verdict.counts, "disputed": verdict.disputed, "did_not_run": verdict.did_not_run},
         "findings": [f.model_dump(mode="json") for f in ordered([*l0.project_findings, *l1.registry.findings, *l1.mcp_scan.findings, *l2.findings])],
         "suppressed": [{"finding": f.model_dump(mode="json"), "prevented_by": quote} for f, quote in l2.suppressed],
         "vendored_findings": len(l0.vendored_findings),
+        # Findings about the docs site and dev-only packages: not in the verdict counts, kept here in full (l0/scope.py).
+        "hidden_findings": {"note": hidden_note(hidden or []), "count": len(hidden or []), "findings": [f.model_dump(mode="json") for f in ordered(hidden or [])]},
         "scanners": [{"tool": r.tool, "version": r.version, "status": r.status.value, "detail": r.detail} for r in l0.runs],
         "checks": [
             {"id": r.check_id, "title": r.title, "ran": not r.not_run, "not_run": r.not_run, "candidates": r.candidates,
@@ -115,9 +119,10 @@ def write_json(path: Path, data: Any) -> None:
 
 
 def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result, l2: L2Result, view: SecurityView,
-                  l0_seconds: float = 0.0, l2_seconds: float = 0.0, summary: dict[str, Any] | None = None) -> list[Path]:
+                  l0_seconds: float = 0.0, l2_seconds: float = 0.0, summary: dict[str, Any] | None = None,
+                  hidden: list[Finding] | None = None) -> list[Path]:
     report, view_path, sarif, stats = out_dir / REPORT_FILE, out_dir / VIEW_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
-    write_json(report, build_report(target, verdict, l0, l1, l2))
+    write_json(report, build_report(target, verdict, l0, l1, l2, hidden))
     write_json(view_path, view.model_dump(mode="json"))
     write_sarif(sarif, l0, l2, [*l1.registry.findings, *l1.mcp_scan.findings])
     page = write_html(out_dir / HTML_FILE, build_atom_graph(view), target.name or str(target), summary)

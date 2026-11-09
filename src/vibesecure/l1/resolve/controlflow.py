@@ -860,10 +860,11 @@ def on_failure(cfg: CFG, call: Span) -> dict[str, object]:
     if not dispatches:
         return {"status": "propagates"}
     normal = cfg.graph(frozenset(e for e in cfg.edges if e[2] == "exc"))  # success and handler paths, no further errors
-    # Stop at loop heads: `except: continue` skips this item's work; reaching it again next time round is not carrying on.
-    normal.remove_nodes_from([n.id for n in cfg.nodes if n.kind == "loop" and n.id != node.id])
-    after = nx.descendants(normal, node.id)
     entries = [h for d in dispatches for h in cfg.nodes[d].handler_entries]
+    # Stop at loop heads: `except: continue` skips this item's work; reaching it again next time round is not carrying on.
+    # A handler that itself starts with a loop (`except E: for t in ts: ...`) keeps that loop head: it is the handler's own code.
+    normal.remove_nodes_from([n.id for n in cfg.nodes if n.kind == "loop" and n.id != node.id and n.id not in entries])
+    after = nx.descendants(normal, node.id)
     rejoins = False
     returns: set[str] = set()
     reaches_raise = False

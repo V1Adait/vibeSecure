@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from typing import TypeVar
 from pathlib import PurePosixPath
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +17,7 @@ from vibesecure.l1.classify import ClassifiedPackage, ClassifyContext, classify_
 from vibesecure.l1.config import ConfigIngest, ingest
 from vibesecure.l1.endpoints import EndpointDef, find_endpoints
 from vibesecure.l1.entrypoints import EntryResult, build_entrypoints
-from vibesecure.l1.gaps import Ledger, build_ledger
+from vibesecure.l1.gaps import ANALYSIS_FAILED, Gap, Ledger, build_ledger
 from vibesecure.l1.installed import read_installed
 from vibesecure.l1.inventory import MAX_FILE_BYTES, Inventory, add_uses, build_inventory
 from vibesecure.l1.harness import AgentContext, HarnessResult, build_harness
@@ -117,12 +118,25 @@ class L1Result:
         ]  # fmt: skip
 
 
+T = TypeVar("T")
+
+
 def redactions(l0: L0Result | None) -> RedactMap:
     if l0 is None:
         return {}
     return redaction_map(
         [(f.evidence.file, f.evidence.start_line, f.evidence.end_line) for f in l0.findings if f.source_tool == "gitleaks"]
     )
+
+
+def _soft(stage: str, fn: Callable[[], T], empty: T, failed: list[Gap]) -> T:
+    """Run a stage whose result can safely be empty. If our own code crashes on this repo, the scan goes on without
+    the stage's facts and the failure is recorded as a gap, so the verdict says the scan is incomplete (never clean)."""
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001
+        failed.append(Gap(f"{stage}: not analysed ({type(exc).__name__}: {exc})", ANALYSIS_FAILED, stage, detail=type(exc).__name__))
+        return empty
 
 
 def _server_sources(root: Path, inventory: Inventory) -> dict[str, bytes]:
@@ -180,9 +194,10 @@ def run_l1(
                               inventory, classified, package_ids)  # fmt: skip
     endpoints = entry.endpoints
     clock.mark("routes")
-    launch_points = find_launch_points(root, files, code_graph, endpoints) if code_graph is not None else []
-    cli_inputs = find_cli_flags(code_graph) if code_graph is not None else CliInputs()
-    test_intent = find_test_intent(root, files, code_graph) if code_graph is not None else {}
+    failed: list[Gap] = []  # stages that crashed on this repo (see _soft)
+    launch_points = _soft("launch points", lambda: find_launch_points(root, files, code_graph, endpoints), [], failed) if code_graph is not None else []
+    cli_inputs = _soft("command-line flags", lambda: find_cli_flags(code_graph), CliInputs(), failed) if code_graph is not None else CliInputs()
+    test_intent = _soft("test intent", lambda: find_test_intent(root, files, code_graph), {}, failed) if code_graph is not None else {}
     # D3 option A: the model resolves a dynamic call only when a check is blocked by it (scan pass 2); this pass uses stored answers only.
     residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=None if on_demand_resolution else models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
     clock.mark("dynamic calls (model)")
@@ -199,7 +214,7 @@ def run_l1(
     label_gaps(residue, code_graph, labels, label_ctx, endpoints)
     clock.mark("label unexplained calls (model)")
     operations = build_operations(code_graph, labels, package_ids)
-    env_reads = find_env_reads(root, unvendored)
+    env_reads = _soft("environment reads", lambda: find_env_reads(root, unvendored), [], failed)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers, on_demand=on_demand_resolution,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
@@ -209,16 +224,17 @@ def run_l1(
     harness.edges += prompt_files.edges
     harness.counts["prompts"] += prompt_files.prompt_files
     harness.counts["prompt_files"] += prompt_files.prompt_files
-    harness.nodes += find_credential_files(root, unvendored)  # credentials the project saves to a file in the user's home folder
+    harness.nodes += _soft("credential files", lambda: find_credential_files(root, unvendored), [], failed)  # credentials the project saves to a file in the user's home folder
     if code_graph is not None:  # model calls that go through a library running an agent with tools of its own, and the limiting settings seen
-        for call_id, facts in agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified).items():
+        for call_id, facts in _soft("agent runtime settings", lambda: agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified), {}, failed).items():
             harness.attr_updates.setdefault(call_id, {})["agent_runtime"] = facts
     mcp_scan = scan_tool_descriptions(harness.nodes, work_dir or default_cache_dir() / "work", mcp_scanner, root)
     clock.mark("agents, prompts, flows")
     config = ingest(root, unvendored)
     env_inputs = group_env_inputs(env_reads, {v.name: list(v.defined_in) for v in config.env_vars})
-    schema = read_schema(root, unvendored, pglast)
+    schema = _soft("SQL schema", lambda: read_schema(root, unvendored, pglast), SchemaResult(), failed)
     ledger = build_ledger(code_graph, inventory, classified, entry, harness)
+    ledger.gaps.extend(failed)
     clock.mark("config, SQL, ledger")
     with store.batch():
         stats = link(store, inventory, classified, l0.findings if l0 else [], l0.coverage if l0 else None, code_graph, dependencies)

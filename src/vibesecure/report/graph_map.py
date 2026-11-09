@@ -8,12 +8,13 @@ page must show it as text only.
 """
 
 import json
-import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
 import networkx as nx
+
+from vibesecure.l0.scope import package_scope, path_scope
 
 MAX_NODES = 1_500
 MAX_EDGES = 4_500
@@ -40,20 +41,14 @@ EDGE_ORDER = ["passes_untrusted_to", "guarded_by", "egresses_to", "delegates_to"
 FOCUS_KINDS = {"Agent", "Tool", "ApprovalGate", "ControlLoop", "SharedState", "Credential", "DeployTarget", "Source", "RuntimeInput"}
 FOCUS_EDGES = {"passes_untrusted_to", "guarded_by", "delegates_to", "egresses_to", "writes_to", "reads_input"}
 FOCUS_MIN_GROUP = 3
-# Documentation-site and front-end code is not what a security reader of an AI app is after. Dropped from both views unless it
-# carries a medium-or-worse finding; the count of what was dropped is reported.
-DOC_DIRS = {"docs", "docs-site", "docs_src", "documentation", "website", "site", "www"}
-FRONTEND_NPM = re.compile(
-    r"^(@types/)?(react|react-dom|next|vue|svelte|preact|solid-js)$|^@(radix-ui|tailwindcss|mdx-js|fortawesome|types/mdx)(/|$)"
-    r"|tailwind|postcss|autoprefixer|mermaid|katex|mdx|fumadocs|lucide|shiki|rehype|remark|framer-motion|^react-|-react$|eslint|prettier"
-)
 
 
-def _is_docs_or_frontend(node_id: str, kind: str, name: str) -> bool:
+def _out_of_scope(node_id: str, kind: str, packages: dict[str, tuple[list[str], bool]]) -> bool:
+    """The same rule the report uses (l0/scope.py): a docs-site file, or a package only the docs site or the dev tools use."""
     if kind == "Package":
-        return node_id.startswith("pkg:npm/") and bool(FRONTEND_NPM.search(str(name or node_id).lower()))
-    parts = node_id.split("::", 1)[0].lower().replace("\\", "/").split("/")
-    return bool(DOC_DIRS.intersection(parts[:-1]))
+        lockfiles, dev = packages.get(node_id, ([], False))
+        return package_scope(lockfiles, dev) is not None
+    return path_scope(node_id.split("::", 1)[0]) is not None
 
 
 def _label(name: str, node_id: str, kind: str) -> str:
@@ -103,10 +98,11 @@ def build_map(db_file: Path, max_nodes: int = MAX_NODES, max_edges: int = MAX_ED
                 degree[node_id] = degree.get(node_id, 0) + n
 
         all_rows = {r[0]: r for r in con.execute("SELECT id, type, name FROM nodes")}
-        rows = {
-            i: r for i, r in all_rows.items()
-            if any(SEVERITY_RANK.get(sev, 9) <= 2 for sev, _ in found.get(i, [])) or not _is_docs_or_frontend(i, r[1], r[2])
-        }  # fmt: skip
+        packages: dict[str, tuple[list[str], bool]] = {}
+        for node_id, lockfiles, dev in con.execute("SELECT id, json_extract(data, '$.attrs.lockfiles'), json_extract(data, '$.attrs.dev') FROM nodes WHERE type = 'Package'"):
+            packages[node_id] = (json.loads(lockfiles) if lockfiles else [], bool(dev))
+        # left out of both views, as of the report's headline (its findings are listed there as hidden: docs and dev)
+        rows = {i: r for i, r in all_rows.items() if not _out_of_scope(i, r[1], packages)}
         left_out = len(all_rows) - len(rows)
         chosen: dict[str, tuple[str, str, str]] = {}
         for node_id, row in rows.items():
