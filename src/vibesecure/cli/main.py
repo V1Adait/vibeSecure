@@ -26,6 +26,7 @@ from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pending import count_by_kind
 from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore, SharedAnswers
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
+from vibesecure.l1.worksheet import build_worksheet
 from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.path_review import report_paths
@@ -343,8 +344,8 @@ def scan(
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
         # The agent's work can start now: the items do not depend on the background scanners.
         write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(secrets))
-        print(f"  [map ready after {perf_counter() - started:.0f}s: {len(l1.pending) + len(l2.pending)} item(s) for your coding agent in {out_dir / 'pending.json'};"
-              " waiting for the scanners]", file=sys.stderr, flush=True)  # fmt: skip
+        print(f"  [map ready after {perf_counter() - started:.0f}s: {len(l1.pending) + len(l2.pending)} item(s) for your coding agent in {out_dir / 'pending.json'}"
+              " (`vibesecure review worksheet` hands them out, one per subagent); waiting for the scanners]", file=sys.stderr, flush=True)  # fmt: skip
         try:
             result = combine(target, secrets, rest.result())
         finally:
@@ -436,6 +437,8 @@ def review(args: argparse.Namespace) -> int:
     try:
         if args.review_command == "next":
             print(json.dumps(next_items(args.out, args.kind, args.limit), indent=1))
+        elif args.review_command == "worksheet":
+            print(json.dumps(build_worksheet(args.out, args.limit), indent=1))
         elif args.review_command == "verdict":
             print(json.dumps(review_verdict(args.out), indent=1))
         elif args.review_command == "chat":
@@ -486,6 +489,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     chat_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     chat_parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait up to this long (at most 50) for a question instead of returning at once; call it again after each reply")
     chat_parser.add_argument("--reply", nargs=2, metavar=("CONVERSATION_ID", "ANSWER"), help="answer the open question in a conversation (plain text, or @file)")
+    sheet_parser = review_sub.add_parser("worksheet", help="the open items as tasks for your coding agent to hand to its own subagents, one each (JSON)")
+    sheet_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    sheet_parser.add_argument("--limit", type=int, default=50)
     verdict_parser = review_sub.add_parser("verdict",help="where the review stands (JSON)")
     verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
     app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")

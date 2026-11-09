@@ -60,6 +60,7 @@ class PendingItem:
     gates: tuple[tuple[str, int, int, str, str], ...] = ()
     # prompt_rules items (and their refutations): labelled blocks of code, (label, file, first line, last line, what it is)
     blocks: tuple[tuple[str, str, int, int, str], ...] = ()
+    claim_from: str = ""  # refute items: the item whose answer made the claim; a different subagent must answer this one
     severity: str = ""  # path items: the path's severity, decided by code
     rejected: str = ""  # why the agent's last answer to this item was rejected: the item is asked again
 

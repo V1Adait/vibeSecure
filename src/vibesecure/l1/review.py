@@ -126,6 +126,7 @@ def write_pending(out_dir: Path, store: GraphStore, root: Path, items: Sequence[
             "kind": item.kind, "id": item.id, "subject": item.subject, "why": item.why, "file": file, "line": first,
             "how_to_answer": HOW_TO_ANSWER[item.kind], "answerable": item.kind not in UNSUPPORTED, **({"files": sorted({f for f, _, _ in item.spans})} if item.spans else {}),
             "code": shown, **({"severity": item.severity} if item.severity else {}), **({"rejected": item.rejected} if item.rejected else {}),
+            **({"claim_from": item.claim_from} if item.claim_from else {}),
         })  # fmt: skip
     path = out_dir / PENDING_FILE
     path.write_text(json.dumps({"target": str(root), "items": entries}, indent=1), encoding="utf-8")
@@ -222,7 +223,7 @@ def _queue_refutation(out_dir: Path, item: dict[str, Any], parsed: PathAnswer) -
         items.append({
             "kind": "refute", "id": refute_id, "subject": item["subject"], "why": f"a {item['severity']} claim waits for an independent refutation",
             "file": item.get("file", ""), "line": item.get("line", 0), "detail": refute_detail(why, list(parsed.step_quotes), summary),
-            "how_to_answer": HOW_TO_ANSWER["refute"], "answerable": True, "code": code, "severity": item["severity"], "files": files,
+            "how_to_answer": HOW_TO_ANSWER["refute"], "answerable": True, "code": code, "severity": item["severity"], "files": files, "claim_from": item["id"],
         })  # fmt: skip
         (out_dir / PENDING_FILE).write_text(json.dumps({"target": target, "items": items}, indent=1), encoding="utf-8")
     return f"recorded for review_path {item['subject']}; the claim passed the checks, so a refute item ({refute_id}) is waiting for a different subagent"

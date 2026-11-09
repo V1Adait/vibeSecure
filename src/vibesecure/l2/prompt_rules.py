@@ -278,7 +278,8 @@ def _refute_item(rec: RuleRecord, blocks: list[_Block], rejected: str = "") -> P
     detail = (f'Claim to test: prompt {rec.prompt} states "{rec.sentence[:200]}", a rule about {rec.about}, and nothing in the code enforces it: '
               f"{can} can do it with no approval step. Severity set by code: {rec.severity}.\n{REFUTE}" + (f"\nYour earlier answer was not used: {rejected}." if rejected else ""))
     return PendingItem("refute", f"refute:{rec.id}", rec.call, rejected or f"a {rec.severity} prompt-only rule waits for an independent refutation",
-                       blocks[0].file, blocks[0].first, detail=detail, blocks=_as_items(blocks), severity=rec.severity, rejected=rejected)  # fmt: skip
+                       blocks[0].file, blocks[0].first, detail=detail, blocks=_as_items(blocks), severity=rec.severity, rejected=rejected,
+                       claim_from=f"rules:{rec.prompt}")  # fmt: skip
 
 
 def check_rules(ans: PromptRulesAnswer, blocks: list[_Block], lines: dict[str, list[tuple[int, str]]]) -> str:

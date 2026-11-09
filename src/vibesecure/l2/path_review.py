@@ -200,7 +200,8 @@ def refute_item(rec: "PathRecord", mechanism: str, quotes: list[str], rejected: 
     """The claim and the path, nothing of the first answer's reasoning (decision 2)."""
     detail = refute_detail(mechanism, quotes, _summary(rec)) + (f"\nYour earlier answer was not used: {rejected}." if rejected else "")
     return PendingItem("refute", f"refute:{rec.id}", rec.operation_node, rejected or f"a {rec.severity} claim waits for an independent refutation",
-                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected, gates=rec.gates)  # fmt: skip
+                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected, gates=rec.gates,
+                       claim_from=f"review:{rec.id}")  # fmt: skip
 
 
 def _requested(rec: "PathRecord", item_id: str, answers: AnswerStore | None, nodes: dict[str, Node]) -> tuple[list[Gate], str]:
