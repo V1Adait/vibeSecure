@@ -291,3 +291,25 @@ def test_dispatch_to_overrides_follows_the_receivers_type_not_the_class_that_def
     assert ("m.py::Chain.via_manager", "m.py::SharedManager.on_text") in pairs  # a subclass of the receiver's type
     assert ("m.py::Chain.via_manager", "m.py::Printer.on_text") not in pairs  # not a Manager: cannot be the receiver
     assert {("m.py::Chain.via_handler", "m.py::SharedManager.on_text"), ("m.py::Chain.via_handler", "m.py::Printer.on_text")} <= pairs  # a Handler receiver can be either
+
+
+def test_a_dense_web_of_functions_passing_one_callback_stays_bounded(tmp_path: Path) -> None:
+    """14 functions that all pass one callback to each other, and call it. The value search used to restart its
+    depth count at every parameter hop and redo every path through the web (guardrails: 186 s, then a stack
+    overflow under a debugger). It must finish quickly and still find the callback everywhere."""
+    import time
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    n = 14
+    lines = ["def handler() -> None:\n    pass\n"]
+    for i in range(n):
+        calls = "".join(f"    f{j}(cb)\n" for j in range(n) if j != i)
+        lines.append(f"def f{i}(cb):\n    cb()\n{calls}")
+    lines.append("def main() -> None:\n    f0(handler)\n")
+    (repo / "web.py").write_text("\n\n".join(lines), encoding="utf-8")
+    start = time.perf_counter()
+    pairs = _pairs(_graph(repo, tmp_path / "work"))
+    assert time.perf_counter() - start < 60
+    assert ("web.py::f0", "web.py::handler") in pairs
+    assert ("web.py::f13", "web.py::handler") in pairs  # reached through other functions' parameters

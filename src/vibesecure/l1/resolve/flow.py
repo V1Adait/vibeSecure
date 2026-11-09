@@ -20,6 +20,7 @@ by two classes is never guessed. Depth and cycle limits keep the search bounded 
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 from tree_sitter import Node
 
@@ -31,6 +32,7 @@ ADDERS = frozenset({"append", "add", "insert", "appendleft", "setdefault", "exte
 GETTERS = frozenset({"get", "pop", "setdefault"})
 
 Value = tuple[str, bool]  # (definition id, reached through a unique-name guess)
+Key = tuple[str, str, int, int, str]  # ("value" or "container", file, start byte, end byte, scope)
 
 
 @dataclass
@@ -74,9 +76,19 @@ def _guessed(values: Iterable[Value]) -> set[Value]:
 class ValueFinder:
     def __init__(self, index: FlowIndex) -> None:
         self.ix = index
-        self._memo: dict[tuple[str, int, int, str], frozenset[Value]] = {}
-        self._active: set[tuple[str, int, int, str]] = set()
+        self._memo: dict[Key, frozenset[Value]] = {}
+        # Answers cut short only by the depth limit, with the depth they were computed at. A later request at that
+        # depth or deeper has the same budget or less: searching again would find the same values or fewer, so the
+        # stored answer loses nothing.
+        self._depth_memo: dict[Key, tuple[int, frozenset[Value]]] = {}
+        self._active: set[Key] = set()
         self._cuts = 0  # branches cut by a cycle or the depth limit: results below one are partial
+        self._cycle_cuts = 0  # the cycle cuts among them: a result below one depends on the search path, never reused
+        self._nodes: dict[tuple[str, int, int, str], Node | None] = {}
+        self._args: dict[tuple[str, str], list[tuple[CallSite, Any]]] = {}
+        self._query: dict[Key, tuple[int, frozenset[Value]]] = {}  # this top-level search only
+        self._adder_index: dict[tuple[str, str, str], list[CallSite]] | None = None
+        self._store_index: tuple[dict[tuple[str, str, str], list[tuple[Store, Node]]], dict[tuple[tuple[str, str, str], str], list[tuple[Store, Node]]]] | None = None
 
     # ------------------------------------------------------------------ entry points
 
@@ -90,30 +102,58 @@ class ValueFinder:
             how = "callback"
         return how, self.values(site.file, site.caller, node, 0)
 
-    def values_of_expr(self, file: str, scope: str, start: int, end: int, type_: str) -> frozenset[Value]:
+    def values_of_expr(self, file: str, scope: str, start: int, end: int, type_: str, depth: int = 0) -> frozenset[Value]:
+        """`depth`: 0 from outside; hops inside the search (a parameter to its callers' arguments, a constructor
+        argument, an adder call's argument) pass their own depth on, or MAX_DEPTH never applies across functions
+        and the search can recurse until the C stack overflows (seen on guardrails)."""
         if type_ == "definition":
             did = self._def_at(file, start, end)
             return frozenset({(did, False)}) if did else frozenset()
         node = self._node(file, start, end, type_)
-        return self.values(file, scope, node, 0) if node is not None else frozenset()
+        return self.values(file, scope, node, depth) if node is not None else frozenset()
 
     # ------------------------------------------------------------------ core
 
     def values(self, file: str, scope: str, node: Node, depth: int) -> frozenset[Value]:
-        key = (file, node.start_byte, node.end_byte, scope)
+        return self._cached(("value", file, node.start_byte, node.end_byte, scope), depth, lambda: self._values(file, scope, node, depth))
+
+    def _cached(self, key: Key, depth: int, compute: Callable[[], Iterable[Value]]) -> frozenset[Value]:
+        """One search step with its memo, cycle guard and depth limit, shared by `values` and `container`."""
         if key in self._memo:
             return self._memo[key]
-        if key in self._active or depth > MAX_DEPTH:
+        if not self._active:
+            self._query = {}  # a new top-level search
+        partial = self._depth_memo.get(key)
+        if partial is not None and depth >= partial[0]:
+            self._cuts += 1  # still partial for whoever asked: callers must not store it as complete
+            return partial[1]
+        seen = self._query.get(key)
+        if seen is not None and depth >= seen[0]:
+            # Already explored in this search at this depth or shallower. Its answer may miss values cut by a cycle,
+            # but those belong to an expression still open above us, which adds them to the final answer itself.
+            # Without this, a dense web of functions passing one callback around is explored once per path
+            # (exponential), not once per expression.
+            self._cuts += 1
+            self._cycle_cuts += 1  # depends on this search's path: never stored beyond it
+            return seen[1]
+        if key in self._active:
+            self._cuts += 1
+            self._cycle_cuts += 1
+            return frozenset()
+        if depth > MAX_DEPTH:
             self._cuts += 1
             return frozenset()
-        cuts = self._cuts
+        cuts, cycle_cuts = self._cuts, self._cycle_cuts
         self._active.add(key)
         try:
-            found = frozenset(self._values(file, scope, node, depth))
+            found = frozenset(compute())
         finally:
             self._active.discard(key)
-        if self._cuts == cuts:  # only a complete answer is reused
+        if self._cuts == cuts:  # a complete answer is reused anywhere
             self._memo[key] = found
+        elif self._cycle_cuts == cycle_cuts:  # cut only by depth: reusable at this depth or deeper
+            self._depth_memo[key] = (depth, found)
+        self._query[key] = (depth, found)
         return found
 
     def _values(self, file: str, scope: str, node: Node, depth: int) -> set[Value]:
@@ -227,6 +267,17 @@ class ValueFinder:
 
     def _param_values(self, func: Definition, name: str, depth: int) -> set[Value]:
         out: set[Value] = set()
+        for site, arg in self._param_args(func, name):
+            out |= self.values_of_expr(site.file, site.caller, arg.value.start_byte, arg.value.end_byte, arg.value.type, depth + 1)
+        return out
+
+    def _param_args(self, func: Definition, name: str) -> list[tuple[CallSite, Any]]:
+        """The argument each resolved call passes for parameter `name`. Fixed for one finder (the incoming calls are
+        set before it is built), so it is worked out once per parameter instead of on every visit."""
+        key = (func.id, name)
+        if key in self._args:
+            return self._args[key]
+        found: list[tuple[CallSite, Any]] = []
         for site, bound in self.ix.incoming.get(func.id, ()):
             positional = [p for p in func.params if p.kind == "pos"]
             if bound and positional and func.is_method and not func.is_static:
@@ -239,8 +290,9 @@ class ValueFinder:
                 if index is not None and index < len(plain) and not unpacked:
                     arg = plain[index]
             if arg is not None:
-                out |= self.values_of_expr(site.file, site.caller, arg.value.start_byte, arg.value.end_byte, arg.value.type)
-        return out
+                found.append((site, arg))
+        self._args[key] = found
+        return found
 
     # ------------------------------------------------------------------ fields
 
@@ -317,15 +369,18 @@ class ValueFinder:
                     i = order.index(attr)
                     arg = plain[i] if i < len(plain) else None
                 if arg is not None:
-                    out |= self.values_of_expr(site.file, site.caller, arg.value.start_byte, arg.value.end_byte, arg.value.type)
+                    out |= self.values_of_expr(site.file, site.caller, arg.value.start_byte, arg.value.end_byte, arg.value.type, depth + 1)
         return out
 
     # ------------------------------------------------------------------ containers
 
     def container(self, file: str, scope: str, node: Node, depth: int) -> set[Value]:
-        """Functions held as elements of the container that `node` refers to."""
-        if depth > MAX_DEPTH:
-            return set()
+        """Functions held as elements of the container that `node` refers to. Memoised and cycle-guarded like
+        `values`: it calls itself through assignments and returns (`TOOLS = build()`), and without that it was
+        recomputed on every visit (agno: value flow never finished)."""
+        return set(self._cached(("container", file, node.start_byte, node.end_byte, scope), depth, lambda: self._container(file, scope, node, depth)))
+
+    def _container(self, file: str, scope: str, node: Node, depth: int) -> set[Value]:
         same = self._same_container(file, scope, node)
         if same is None:
             if node.type == "call":  # a container returned by a function
@@ -343,42 +398,65 @@ class ValueFinder:
                 return set(self.values(file, scope, node, depth + 1))
             return set()
         out = set()
-        name = same[2]
+        whole, items = self._container_stores()
         # Whole-container assignments: TOOLS = {...}, self._handlers = [...], TOOLS = build()
-        for s in self.ix.stores_by_name.get(name, ()):
-            if s.target_kind not in ("name", "attribute"):
-                continue
-            target_node = self._node(s.file, s.target.start_byte, s.target.end_byte, s.target.type)
-            if self._same_container(s.file, s.scope, target_node) != same:
-                continue
-            value = self._node(s.file, s.value.start_byte, s.value.end_byte, s.value.type)
-            if value is None:
-                continue
+        for s, value in whole.get(same, ()):
             if value.type in ("dictionary_comprehension", "list_comprehension", "set_comprehension"):
                 out |= self._comprehension(s.file, s.scope, value, depth + 1)
             elif value.type in ("list", "tuple", "set", "dictionary"):
                 out |= self.values(s.file, s.scope, value, depth + 1)
             else:
                 out |= self.container(s.file, s.scope, value, depth + 1)
-        # Item assignments: TOOLS[name] = fn
-        for s in self.ix.stores_by_name.get("".join(self._text(file, node).split()), ()):
-            if s.target_kind == "subscript" and s.target_base is not None:
-                base = self._node(s.file, s.target_base.start_byte, s.target_base.end_byte, s.target_base.type)
-                value = self._node(s.file, s.value.start_byte, s.value.end_byte, s.value.type)
-                if base is not None and value is not None and self._same_container(s.file, s.scope, base) == same:
-                    out |= self.values(s.file, s.scope, value, depth + 1)
+        # Item assignments: TOOLS[name] = fn (stores written with the same text for the base, as before)
+        for s, value in items.get((same, "".join(self._text(file, node).split())), ()):
+            out |= self.values(s.file, s.scope, value, depth + 1)
         # Adder calls: TOOLS.append(fn), self._handlers.update({...})
-        for verb in ADDERS:
-            for c in self.ix.calls_by_verb.get(verb, ()):
-                if c.callee_base is None:
-                    continue
-                base = self._node(c.file, c.callee_base.start_byte, c.callee_base.end_byte, c.callee_base.type)
-                if base is None or self._same_container(c.file, c.caller, base) != same:
-                    continue
-                for a in c.arguments:
-                    if a.keyword not in ("*", "**"):
-                        out |= self.values_of_expr(c.file, c.caller, a.value.start_byte, a.value.end_byte, a.value.type)
+        for c in self._adders().get(same, ()):
+            for a in c.arguments:
+                if a.keyword not in ("*", "**"):
+                    out |= self.values_of_expr(c.file, c.caller, a.value.start_byte, a.value.end_byte, a.value.type, depth + 1)
         return out
+
+    def _container_stores(self) -> tuple[dict[tuple[str, str, str], list[tuple[Store, Node]]], dict[tuple[tuple[str, str, str], str], list[tuple[Store, Node]]]]:
+        """Stores grouped by the container they write, built once: whole-container assignments by container, and
+        item assignments by (container, the base's text). Before, every lookup worked out the container of every
+        store sharing the name across the repo (59% of agno's time in value flow)."""
+        if self._store_index is None:
+            whole: dict[tuple[str, str, str], list[tuple[Store, Node]]] = {}
+            items: dict[tuple[tuple[str, str, str], str], list[tuple[Store, Node]]] = {}
+            for name, stores in self.ix.stores_by_name.items():
+                for s in stores:
+                    value = self._node(s.file, s.value.start_byte, s.value.end_byte, s.value.type)
+                    if value is None:
+                        continue
+                    if s.target_kind in ("name", "attribute"):
+                        target = self._node(s.file, s.target.start_byte, s.target.end_byte, s.target.type)
+                        same = self._same_container(s.file, s.scope, target)
+                        if same is not None and same[2] == name:
+                            whole.setdefault(same, []).append((s, value))
+                    elif s.target_kind == "subscript" and s.target_base is not None:
+                        base = self._node(s.file, s.target_base.start_byte, s.target_base.end_byte, s.target_base.type)
+                        same = self._same_container(s.file, s.scope, base) if base is not None else None
+                        if same is not None:
+                            items.setdefault((same, name), []).append((s, value))
+            self._store_index = (whole, items)
+        return self._store_index
+
+    def _adders(self) -> dict[tuple[str, str, str], list[CallSite]]:
+        """Adder calls grouped by the container they add to. Built once: before, every container lookup worked out
+        the container of every adder call in the repo (6.9 million times on guardrails)."""
+        if self._adder_index is None:
+            index: dict[tuple[str, str, str], list[CallSite]] = {}
+            for verb in ADDERS:
+                for c in self.ix.calls_by_verb.get(verb, ()):
+                    if c.callee_base is None:
+                        continue
+                    base = self._node(c.file, c.callee_base.start_byte, c.callee_base.end_byte, c.callee_base.type)
+                    same = self._same_container(c.file, c.caller, base) if base is not None else None
+                    if same is not None:
+                        index.setdefault(same, []).append(c)
+            self._adder_index = index
+        return self._adder_index
 
     def _comprehension(self, file: str, scope: str, node: Node, depth: int) -> set[Value]:
         body = node.child_by_field_name("body")
@@ -414,14 +492,19 @@ class ValueFinder:
     # ------------------------------------------------------------------ helpers
 
     def _node(self, file: str, start: int, end: int, type_: str) -> Node | None:
+        # Cached: the same span is looked up millions of times on a mid-size repo (196 s of a 494 s profile on guardrails).
+        key = (file, start, end, type_)
+        if key in self._nodes:
+            return self._nodes[key]
         pf = self.ix.parsed.get(file)
-        if pf is None or type_ == "definition":
-            return None
-        node: Node | None = pf.root.descendant_for_byte_range(start, end)
-        while node is not None and node.parent is not None and node.type != type_ and (node.parent.start_byte, node.parent.end_byte) == (start, end):
-            node = node.parent
-        if node is None or (node.start_byte, node.end_byte) != (start, end):
-            return None
+        node: Node | None = None
+        if pf is not None and type_ != "definition":
+            node = pf.root.descendant_for_byte_range(start, end)
+            while node is not None and node.parent is not None and node.type != type_ and (node.parent.start_byte, node.parent.end_byte) == (start, end):
+                node = node.parent
+            if node is not None and (node.start_byte, node.end_byte) != (start, end):
+                node = None
+        self._nodes[key] = node
         return node
 
     def _text(self, file: str, node: Node) -> str:
