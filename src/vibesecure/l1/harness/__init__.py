@@ -19,6 +19,7 @@ from vibesecure.l1.harness.content import ContentTracer
 from vibesecure.l1.harness.defences import build_defences
 from vibesecure.l1.harness.failures import failure_grid
 from vibesecure.l1.harness.flows import Callback, Sink, build_flows
+from vibesecure.l1.harness.label_needs import calls_a_path_needs
 from vibesecure.l1.harness.flows import config as flow_config
 from vibesecure.l1.harness.prompts import _store_names
 from vibesecure.l1.harness.guards import build_guards
@@ -55,6 +56,8 @@ class HarnessResult:
     attr_updates: dict[str, dict[str, Any]] = field(default_factory=dict)  # attributes to merge into nodes the harness did not create
     roles: RoleResult = field(default_factory=RoleResult)  # D10 labels of the repo's own functions
     pending: list[PendingItem] = field(default_factory=list)  # agent judgements waiting for the coding agent
+    # (file, end byte) of the unlabelled library calls a path could need a label for (label_needs.py); None: not worked out
+    label_needed: frozenset[tuple[str, int]] | None = None
 
     def summary(self) -> str:
         c = self.counts
@@ -87,7 +90,8 @@ def build_harness(
     res.nodes += concurrency.nodes
     res.edges += concurrency.edges
     res.counts.update({"spawns": concurrency.spawns, "shared_state": concurrency.shared_state, "concurrent_writes": concurrency.concurrent_writes})
-    if not operations.nodes:
+    if not operations.nodes:  # nothing labelled yet (often the first round on unknown libraries): no paths, same filter
+        res.label_needed = calls_a_path_needs(cg, labels, [], ContentTracer(cg, {}))
         return res
     op_by_end: dict[tuple[str, int], str] = {}
     op_index: dict[str, tuple[str, str, str, int]] = {}
@@ -159,6 +163,7 @@ def build_harness(
             names = tuple(sorted(_store_names(flow_tracer, cg, access.call, access.operation)))
             if names:
                 res.store_access.append(StoreAccess(access.node_id, access.operation, names, access.call.file))
+    res.label_needed = calls_a_path_needs(cg, labels, flows.edges, flow_tracer)  # step 3: ask only what a path could need
     res.gaps += flows.gaps
     res.nodes += flows.nodes
     res.edges += flows.edges

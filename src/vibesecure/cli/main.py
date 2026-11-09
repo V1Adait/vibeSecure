@@ -129,6 +129,8 @@ def print_l1(l1: L1Result) -> None:
         kinds = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in count_by_kind(l1.pending).items())
         by_source = ", ".join(f"{n} from {s}" for s, n in l1.labels.by_source().items()) or "none"
         print(f"  unreviewed: {len(l1.pending)} item(s) wait for your coding agent ({kinds}; see `vibesecure review next`); library calls labelled: {by_source}")
+    if l1.labels_not_asked:
+        print(f"  library functions not asked about: {sum(l1.labels_not_asked.values())} in {len(l1.labels_not_asked)} package(s) (every call has constant arguments and its result is not used)")
     if l1.harness.roles.candidates:
         print(f"  role labels (repo functions that are checks): {l1.harness.roles.summary()}")
     if l1.test_intent:

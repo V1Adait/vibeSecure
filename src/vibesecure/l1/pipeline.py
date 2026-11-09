@@ -37,7 +37,7 @@ from vibesecure.l1.runtime_inputs import EnvInput, EnvRead, find_env_reads, grou
 from vibesecure.l1.cli_inputs import CliInputs, find_cli_flags
 from vibesecure.l1.intent import FunctionIntent, find_test_intent
 from vibesecure.l1.launch import LaunchPoint, find_launch_points
-from vibesecure.l1.pending import PendingItem, collect_pending
+from vibesecure.l1.pending import PendingItem, collect_pending, labels_not_asked
 from vibesecure.l1.harness.mcp_scanner import McpScanResult, scan_tool_descriptions
 from vibesecure.l1.residue import ResidueResult, resolve_gaps
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -67,6 +67,7 @@ class L1Result:
     env_inputs: list[EnvInput] = field(default_factory=list)  # environment variables and what each read does when one is missing
     mcp_scan: McpScanResult = field(default_factory=McpScanResult)  # tool descriptions checked by mcp-scanner (static, offline)
     pending: list[PendingItem] = field(default_factory=list)  # judgements nobody has given: unreviewed, not clean
+    labels_not_asked: dict[str, int] = field(default_factory=dict)  # package -> library functions no path could need a label for (step 3)
     launch_points: list[LaunchPoint] = field(default_factory=list)  # non-route entry points: console scripts, main guards, library-registered functions
     cli_inputs: CliInputs = field(default_factory=CliInputs)  # command-line flags
     test_intent: dict[str, FunctionIntent] = field(default_factory=dict)  # what the repo's tests expect of the functions they call
@@ -211,12 +212,14 @@ def run_l1(
         link_components(store, components)
     clock.mark("store graph")
     versions = {p.key: (p.versions[-1] if p.versions else "") for p in inventory.packages}
-    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, uses_by_package(inventory), versions)
+    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, uses_by_package(inventory), versions, harness.label_needed)
+    not_asked = labels_not_asked(code_graph, labels, classified, harness.label_needed)
     pending += harness.pending  # loops and model calls handed tools, waiting for the agent's `agent` answer
     return L1Result(
         inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
         labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
+        labels_not_asked=not_asked,
     )  # fmt: skip
 
 

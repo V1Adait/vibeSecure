@@ -55,6 +55,20 @@ class LabelAnswer(Frozen):
     confidence: float = 0.5
 
 
+class LabelEntry(LabelAnswer):
+    """One function of a package worksheet: `symbol` exactly as the worksheet lists it."""
+
+    symbol: str
+
+
+class LabelWorksheet(Frozen):
+    """The labels for one package's functions (item kind `label_package`, one worksheet per package for one subagent;
+    coverage decision 3). `review answer` stores each entry as that function's `label_call` answer, so the scan and
+    the shared cache read it exactly as before. Functions left out stay waiting."""
+
+    labels: list[LabelEntry]
+
+
 class RoleAnswer(Frozen):
     """Whether a repo function is a check (item kind `role`). A role needs a quoted line of code."""
 
@@ -159,7 +173,7 @@ class CodeRequest(Frozen):
 
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
-    "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer,
+    "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer, "label_package": LabelWorksheet,
 }  # fmt: skip
 # What answers.json may hold: every answer kind, and the code requests kept beside path answers (never submitted directly).
 STORED: dict[str, type[Frozen]] = {**SCHEMAS, "code_request": CodeRequest}
@@ -300,6 +314,8 @@ class AnswerStore:
         known package version (`version`, as `pending.json` gives it) is also kept in the shared cache."""
         if kind in UNSUPPORTED:
             raise AnswerRejected(f"items of kind {kind} cannot be answered yet")
+        if kind == "label_package":
+            raise AnswerRejected("a worksheet is answered through `review answer`, which stores each function's label")
         schema = SCHEMAS.get(kind)
         if schema is None:
             raise AnswerRejected(f"unknown item kind {kind!r}")
@@ -339,6 +355,6 @@ def schema_text(kind: str) -> str:
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "LabelEntry", "LabelWorksheet", "ResolveAnswer", "RoleAnswer",
     "SCHEMAS", "STORED", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip

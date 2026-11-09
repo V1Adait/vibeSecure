@@ -76,6 +76,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "pending_review": {
             "total": len(l1.pending) + len(l2.pending), "by_kind": count_by_kind([*l1.pending, *l2.pending]),
             "label_sources": l1.labels.by_source(),
+            # Library functions not asked about: every call has constant arguments and a result nobody uses (step 3).
+            "labels_not_asked": {"total": sum(l1.labels_not_asked.values()), "by_package": l1.labels_not_asked},
             "items": [{"kind": i.kind, "id": i.id, "subject": i.subject, "why": i.why, "file": i.file, "line": i.line} for i in [*l1.pending, *l2.pending][:200]],
         },
         "role_labels": {"summary": l1.harness.roles.summary(), "asked": l1.harness.roles.asked, "rejected": l1.harness.roles.rejected,
