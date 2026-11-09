@@ -28,6 +28,7 @@ from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore, SharedAn
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
 from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
+from vibesecure.l2.path_review import report_paths
 from vibesecure.l2.paths import account_paths
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
@@ -322,8 +323,9 @@ def scan(
                 labelled=bool(l1_.labels.labels) or not any(p.kind == "label_call" for p in l1_.pending), answers=answers, ask_roles=True,
             )  # fmt: skip
             # Coverage decision 1: every way in -> dangerous operation path gets a state; a call that blocks one is asked about.
-            l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts)
+            l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts, answers=answers, redact=redactions(result))
             l2_.pending += [i for i in l2_.paths.pending if all(p.id != i.id for p in l2_.pending)]
+            report_paths(l2_.paths, graph, l2_)  # confirmed paths become findings under the check for their operation
             return l1_, l2_, perf_counter() - began
 
         # D3 option A: calls and functions that blocked a check become items for the coding agent (written below);

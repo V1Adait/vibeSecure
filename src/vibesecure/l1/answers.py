@@ -117,9 +117,37 @@ class AgentAnswer(Frozen):
     confidence: float = 0.5
 
 
+class PathAnswer(Frozen):
+    """The fixed questions about one way in -> dangerous operation path (item kind `review_path`), answered in order.
+    Every quote must be copied from the code shown; code checks each one with comments removed (l2/paths.py)."""
+
+    designed_feature: bool = False  # 1. a designed feature doing what it says (a CLI that runs the command it is given)
+    designed_feature_quote: str = ""
+    reachable_in_production: bool = True  # 2. production code reaches it, not only tests
+    attacker_controls_input: bool = True  # 3. the trust label is code's; challenging it needs trust_challenge_quote
+    trust_challenge_quote: str = ""
+    defence: Literal["none", "partial", "stops_it"] = "none"  # 4. a defence on the way that really stops it, read in the code shown
+    defence_quote: str = ""
+    gain: str = ""  # 5. what the attacker gains that they did not have
+    verdict: Literal["vulnerable", "not_vulnerable", "unclear"]
+    mechanism: str = ""  # how the attack works, in one or two sentences
+    step_quotes: list[str] = []  # the lines of each step, from the way in to the operation
+    confidence: float = 0.5
+
+
+class RefuteAnswer(Frozen):
+    """An attempt to refute a claim about a path (item kind `refute`). A refutation counts only with the quoted code
+    that stops the attack, found in the code shown with comments removed."""
+
+    refuted: bool
+    stopping_quote: str = ""
+    why: str = ""
+    confidence: float = 0.5
+
+
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
-    "agent": AgentAnswer,
+    "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer,
 }  # fmt: skip
 # Kinds that exist as pending items but cannot be answered yet: the scan has no way to use the answer.
 UNSUPPORTED: tuple[str, ...] = ()
@@ -233,6 +261,14 @@ class AnswerStore:
     def agent(self, subject: str) -> AgentAnswer | None:
         answer = self.get(f"agent:{subject}", "agent")
         return answer if isinstance(answer, AgentAnswer) else None
+
+    def path_review(self, path_id: str) -> PathAnswer | None:
+        answer = self.get(f"review:{path_id}", "review_path")
+        return answer if isinstance(answer, PathAnswer) else None
+
+    def refutation(self, path_id: str) -> RefuteAnswer | None:
+        answer = self.get(f"refute:{path_id}", "refute")
+        return answer if isinstance(answer, RefuteAnswer) else None
 
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")

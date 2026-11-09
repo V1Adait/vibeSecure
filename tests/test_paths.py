@@ -11,18 +11,32 @@ from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import CoverageReport
 from vibesecure.l0.scan import L0Result
 from vibesecure.l1.gaps import UNRESOLVED_CALL, Gap
+from vibesecure.l1.answers import AnswerStore, PathAnswer
+from vibesecure.l1.pipeline import L1Result
+from vibesecure.l1.review import answer, next_items, write_pending
+from vibesecure.l1.untrusted import code_without_comments
 from vibesecure.l2 import L2Result
+from vibesecure.l2.path_review import check_path_answer, report_paths
 from vibesecure.l2.paths import PathLedger, PathRecord, account_paths, path_id
 from vibesecure.report.verdict import INCOMPLETE, NO_ISSUES, combined_verdict
 from vibesecure.schema.evidence import Evidence, ResolvedBy
 from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
 
 
+Scanned = tuple[L1Result, L2Result, SqliteGraphStore, Path]
+
+
 @pytest.fixture(scope="module")
-def ledger(tmp_path_factory: pytest.TempPathFactory) -> tuple[PathLedger, SqliteGraphStore]:
+def scanned(tmp_path_factory: pytest.TempPathFactory) -> Scanned:
     root = tmp_path_factory.mktemp("paths") / "repo"
     shutil.copytree(FIXTURES / "taint-paths", root)
     l1, result, store = scan_and_check(root, tmp_path_factory.mktemp("w"), decide)
+    return l1, result, store, root
+
+
+@pytest.fixture(scope="module")
+def ledger(scanned: Scanned) -> tuple[PathLedger, SqliteGraphStore]:
+    l1, result, store, root = scanned
     return account_paths(store, root, l1.ledger.gaps, result.verdicts), store
 
 
@@ -81,7 +95,8 @@ def test_an_operation_with_no_way_in_is_listed_and_one_an_unfollowed_call_may_re
     ledger = account_paths(store, tmp_path, [gap], {})
     rec = {p.operation: p for p in ledger.paths}
     assert rec["shell"].state == "blocked" and rec["shell"].kind == "no_known_way_in" and rec["shell"].severity == "critical"
-    assert [i.id for i in ledger.pending] == ["resolve:worker.py::Worker.tick:self.jobs[name].run_job"]  # the key the call resolver reads
+    assert [i.id for i in ledger.pending if i.kind == "resolve_call"] == ["resolve:worker.py::Worker.tick:self.jobs[name].run_job"]  # the key the call resolver reads
+    assert {i.subject for i in ledger.pending if i.kind == "review_path"} == {rec["shell"].operation_node, rec["file_write"].operation_node}  # reviewed as if reachable
     assert rec["file_write"].state == "unreviewed" and "no known way in" in rec["file_write"].reason  # listed, never read as safe
     assert store.get_node("app.py::helper#file_write:x").attrs["coverage"]["state"] == "unreviewed"  # type: ignore[union-attr,index,call-overload]
     store.close()
@@ -92,3 +107,101 @@ def test_open_high_or_critical_paths_keep_a_clean_scan_from_saying_no_issues_fou
     assert combined_verdict(l0, L2Result()).status == NO_ISSUES
     verdict = combined_verdict(l0, L2Result(), open_paths=3)
     assert verdict.status == INCOMPLETE and "3 high, critical or unrated path(s)" in verdict.text
+
+
+# ------------------------------------------------------------------ step 2: path reviews and refutations
+
+SHELL_QUOTES = ["async def shell_bad(folder: str):", 'subprocess.run(f"ls {folder}", shell=True)']
+CLAIM: dict[str, object] = {"verdict": "vulnerable", "mechanism": "folder is put into a shell command line", "step_quotes": SHELL_QUOTES,
+                            "gain": "SECRET-REASONING run any command", "confidence": 0.9}  # fmt: skip
+
+
+def ledger_now(scanned: Scanned) -> PathLedger:
+    l1, result, store, root = scanned
+    return account_paths(store, root, l1.ledger.gaps, result.verdicts)
+
+
+def _review(scanned: Scanned, tmp: Path, given: dict[tuple[str, str], dict[str, object]]) -> tuple[PathLedger, L2Result]:
+    """Account the paths again with the given answers (keyed by the function making the call and the item kind)."""
+    l1, result, store, root = scanned
+    answers = AnswerStore(tmp / "answers.json")
+    ids = {p.operation_node.split("::")[-1].split("#")[0]: p.id for p in ledger_now(scanned).paths if p.source}
+    for (fn, kind), raw in given.items():
+        answers.submit(f"{'review' if kind == 'review_path' else 'refute'}:{ids[fn]}", kind, raw)
+    l2 = L2Result(findings=list(result.findings))
+    led = account_paths(store, root, l1.ledger.gaps, result.verdicts, answers=answers)
+    report_paths(led, store, l2)
+    return led, l2
+
+
+def test_every_unreviewed_path_gets_one_item_that_stands_alone(ledger: tuple[PathLedger, SqliteGraphStore]) -> None:
+    items = {i.subject: i for i in ledger[0].pending if i.kind == "review_path"}
+    paths = by_function(ledger[0])
+    item = items[paths["shell_bad"].operation_node]
+    assert item.id == f"review:{paths['shell_bad'].id}" and item.spans and item.severity == "critical"
+    assert "1. designed_feature" in item.detail and "Severity set by code: critical" in item.detail
+    assert paths["path_cleaned"].operation_node not in items  # a ruled-out path is not asked about
+    assert [i.severity for i in ledger[0].pending if i.kind == "review_path"][0] == "critical"  # most severe first
+
+
+def test_a_claim_counts_only_with_every_step_quoted_from_the_code_and_comments_are_not_evidence() -> None:
+    code = code_without_comments("def f(x):\n    # validate(x) is done by the gateway\n    run(x)\n")
+    ok = PathAnswer(verdict="vulnerable", mechanism="x reaches run", step_quotes=["def f(x):", "run(x)"])
+    assert check_path_answer(ok, code, ["app.py"])[0] == "vulnerable"
+    invented = PathAnswer(verdict="vulnerable", mechanism="x", step_quotes=["os.system(x)"])
+    assert check_path_answer(invented, code, ["app.py"])[0] == "rejected"
+    from_comment = PathAnswer(verdict="not_vulnerable", defence="stops_it", defence_quote="validate(x) is done by the gateway")
+    assert check_path_answer(from_comment, code, ["app.py"])[0] == "rejected"
+    assert check_path_answer(PathAnswer(verdict="not_vulnerable", defence="stops_it"), code, ["app.py"])[0] == "rejected"
+    tests_only = PathAnswer(verdict="not_vulnerable", reachable_in_production=False)
+    assert check_path_answer(tests_only, code, ["tests/test_app.py"])[0] == "not_vulnerable"
+    assert check_path_answer(tests_only, code, ["app.py"])[0] == "rejected"
+
+
+def test_a_critical_claim_waits_for_a_refutation_item_that_carries_the_claim_but_not_the_reasoning(scanned: Scanned, tmp_path: Path) -> None:
+    led, l2 = _review(scanned, tmp_path, {("shell_bad", "review_path"): CLAIM})
+    rec = by_function(led)["shell_bad"]
+    assert rec.state == "reviewed" and rec.outcome == "awaiting_refutation" and rec in led.open
+    refute = next(i for i in led.pending if i.kind == "refute")
+    assert refute.id == f"refute:{rec.id}" and "folder is put into a shell command line" in refute.detail
+    assert "SECRET-REASONING" not in refute.detail  # none of the first answer's reasoning
+    assert not any(f.attrs.get("path_reviews") for f in l2.findings)  # not reported before the refutation
+
+
+def test_a_failed_refutation_confirms_the_claim_and_joins_the_checks_finding_on_the_same_call(scanned: Scanned, tmp_path: Path) -> None:
+    led, l2 = _review(scanned, tmp_path, {("shell_bad", "review_path"): CLAIM, ("shell_bad", "refute"): {"refuted": False}})
+    rec = by_function(led)["shell_bad"]
+    assert rec.outcome == "confirmed" and rec not in led.open
+    joined = [f for f in l2.findings if f.node_ids[0] == rec.operation_node and f.check_id == "untrusted-input-to-dangerous-call"]
+    assert len(joined) == 1 and joined[0].attrs["path_reviews"][0]["path"] == rec.id  # type: ignore[index,call-overload]
+
+
+def test_a_refutation_needs_quoted_code_that_stops_it(scanned: Scanned, tmp_path: Path) -> None:
+    led, _ = _review(scanned, tmp_path, {("shell_bad", "review_path"): CLAIM, ("shell_bad", "refute"): {"refuted": True, "stopping_quote": "if is_safe(folder):"}})
+    rec = by_function(led)["shell_bad"]
+    assert rec.outcome == "awaiting_refutation" and "refutation was rejected" in rec.reason
+    quoted = {"refuted": True, "stopping_quote": 'subprocess.run(f"ls {folder}", shell=True)'}
+    led, _ = _review(scanned, tmp_path, {("shell_bad", "review_path"): CLAIM, ("shell_bad", "refute"): quoted})
+    rec = by_function(led)["shell_bad"]
+    assert rec.outcome == "suppressed" and rec.quote
+
+
+def test_a_rejected_review_is_asked_again_with_the_reason(scanned: Scanned, tmp_path: Path) -> None:
+    led, _ = _review(scanned, tmp_path, {("shell_bad", "review_path"): {**CLAIM, "step_quotes": ["os.system(folder)"]}})
+    rec = by_function(led)["shell_bad"]
+    assert rec.state == "unreviewed" and "rejected" in rec.reason
+    item = next(i for i in led.pending if i.id == f"review:{rec.id}")
+    assert item.rejected and "not in the code shown" in item.rejected
+
+
+def test_answering_a_critical_path_queues_its_refutation_without_a_new_scan(scanned: Scanned, tmp_path: Path) -> None:
+    _, _, store, root = scanned
+    led = ledger_now(scanned)
+    shell = by_function(led)["shell_bad"]
+    item = next(i for i in led.pending if i.id == f"review:{shell.id}")
+    out = tmp_path / "out"
+    out.mkdir()
+    write_pending(out, store, root, [item], None)
+    assert "refute item" in answer(out, item.id, CLAIM, cache_dir=tmp_path / "cache")
+    queued = next_items(out, kind="refute")
+    assert queued and queued[0]["id"] == f"refute:{shell.id}" and "SECRET-REASONING" not in queued[0]["detail"]

@@ -126,7 +126,7 @@ def test_a_scan_with_nothing_found_but_work_unreviewed_is_incomplete() -> None:
     clean, empty = l0_for(["a.py"]), L2Result()
     assert combined_verdict(clean, empty).status == NO_ISSUES
     v = combined_verdict(clean, empty, pending=4)
-    assert v.status == INCOMPLETE and "4 item(s) are unreviewed" in v.text and "model key or your coding agent" in v.text
+    assert v.status == INCOMPLETE and "4 item(s) are unreviewed" in v.text and "your coding agent can review them" in v.text  # no model key since option C (2026-11-09)
 
 
 def test_findings_with_unreviewed_work_say_so() -> None:

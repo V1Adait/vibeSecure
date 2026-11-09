@@ -1,0 +1,241 @@
+"""Path reviews: one item per path, fixed questions, every answer checked by code (coverage decisions 1 and 2).
+
+Each path nobody has reviewed becomes one `review_path` item that stands alone: the code of every step on the path, what
+code already found on it (its properties), and the fixed questions, in order. The user's coding agent (Gru) can hand it
+to a fresh subagent (a minion) with nothing else.
+
+An answer counts only when code can check it, with comments removed from the code shown:
+- vulnerable: a mechanism and a quote for each step, every quote found in the code shown;
+- not vulnerable: a quoted defence that stops it, a quoted line showing it is a designed feature, or a quoted line
+  challenging the trust label (the label is code's; opinion cannot lower it); or every file on the path is test code;
+- unclear: kept unreviewed.
+An answer that fails is rejected with the reason, and the item is asked again.
+
+A high, critical or unrated claim that passed is not yet a finding: a separate `refute` item is created, carrying the
+claim (its mechanism and quoted steps) and the path, and none of the first answer's reasoning, for a different minion.
+A refutation counts only with the quoted code that stops the attack. A failed refutation makes the claim confirmed; a
+quoted one suppresses it, listed with the quote. Lower severities are confirmed once the claim passes.
+
+A confirmed path is reported under the existing check for its operation (decided 2026-11-09); when that check already
+has a finding on the same operation, the review is attached to it rather than reported twice.
+"""
+
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from pydantic import JsonValue
+
+from vibesecure.graph.store import GraphStore
+from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore, PathAnswer, RefuteAnswer
+from vibesecure.l1.pending import PendingItem
+from vibesecure.l1.slices import RedactMap, build_slice
+from vibesecure.l1.untrusted import code_without_comments, normalise_for_match
+from vibesecure.l2.candidates import Candidate
+from vibesecure.l2.catalogue_loader import load_catalogue
+from vibesecure.l2.emit import to_finding
+from vibesecure.l2.judge import Verdict
+from vibesecure.schema.finding import Severity
+
+if TYPE_CHECKING:
+    from vibesecure.l2.engine import L2Result
+    from vibesecure.l2.paths import PathLedger, PathRecord
+
+MIN_QUOTE = 4
+OPEN = frozenset({"critical", "high", "unrated"})  # claims at these severities get a refutation before they are reported
+RANK = {s: i for i, s in enumerate(("critical", "high", "unrated", "medium", "low", "info"))}
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
+_NUMBERED = re.compile(r"^\s*\d+ \| ?(.*)$")
+# The check a confirmed path is reported under, by its operation (decided 2026-11-09).
+CHECK_FOR = {
+    **{op: "untrusted-input-to-dangerous-call" for op in ("shell", "code_exec", "deserialize", "db_read", "db_write", "file_read", "file_write", "http_request")},
+    **{op: "untrusted-content-steers-privileged-model" for op in ("llm_call", "agent_run", "mcp_client")},
+    **{op: "untrusted-input-to-memory-or-tool" for op in ("vector_write", "queue")},
+}  # fmt: skip
+
+QUESTIONS = """Answer in order, from the code shown only:
+1. designed_feature: is this a designed feature doing what it says (a CLI that runs the command it is given)? If so, quote the line that shows it (designed_feature_quote).
+2. reachable_in_production: can production code reach it, not only tests?
+3. attacker_controls_input: the trust label above was set by code from who controls the data when the program runs. You may challenge it only by quoting code (trust_challenge_quote), never by opinion.
+4. defence: is there a defence on the way that really stops it (none, partial, stops_it)? Read the defence's own code; a library defence known only from memory does not count. Quote the line that stops it (defence_quote).
+5. gain: what does the attacker gain that they did not have?
+Then give verdict (vulnerable, not_vulnerable, unclear), the mechanism in one or two sentences, and step_quotes: one line copied from the code for each step from the way in to the operation. Comments are not evidence."""
+
+REFUTE = """Another reader made the claim above about this path. Try to refute it from the code shown: is there code on this path that stops the attack (a check that rejects the input, a fixed list of allowed values, a sandbox, an approval before the operation)? Refute only by copying that code into stopping_quote; comments and names are not evidence. If nothing in the code shown stops it, answer refuted false."""
+
+
+def code_for(root: Path, spans: tuple[tuple[str, int, int], ...], redact: RedactMap | None) -> tuple[str, str]:
+    """(the labelled, numbered blocks an item shows; the same code as plain text with comments removed, which quotes are
+    matched against)."""
+    shown, plain = [], []
+    for label, (file, first, last) in zip("ABCDEFGH", spans):
+        sl = build_slice(root, file, first, last, redact, context=0)
+        if sl is None:
+            continue
+        shown.append(f"{label} | {file}:{sl.start_line}-{sl.end_line}\n{sl.numbered}")
+        plain.append(code_without_comments(sl.text))
+    return "\n\n".join(shown), "\n".join(plain)
+
+
+def plain_from_shown(shown: str) -> str:
+    """The plain code inside an item's numbered blocks (as `pending.json` holds them), comments removed."""
+    blocks, current = [], []
+    for line in shown.splitlines():
+        m = _NUMBERED.match(line)
+        if m:
+            current.append(m.group(1))
+        elif current:
+            blocks.append("\n".join(current))
+            current = []
+    if current:
+        blocks.append("\n".join(current))
+    return "\n".join(code_without_comments(b) for b in blocks)
+
+
+def _found(quote: str, plain_norm: str) -> bool:
+    return len(quote.strip()) >= MIN_QUOTE and normalise_for_match(quote) in plain_norm
+
+
+def is_test_file(file: str) -> bool:
+    return bool(_TEST_FILE.search(file.replace("\\", "/")))
+
+
+def check_path_answer(ans: PathAnswer, plain: str, files: list[str]) -> tuple[str, str, str]:
+    """(outcome, why, quote). outcome: vulnerable, not_vulnerable, unclear or rejected."""
+    norm = normalise_for_match(plain)
+    if ans.verdict == "unclear":
+        return "unclear", "your coding agent could not tell from the code shown", ""
+    if ans.verdict == "not_vulnerable":
+        if ans.defence == "stops_it" and _found(ans.defence_quote, norm):
+            return "not_vulnerable", "a defence on the path stops it", ans.defence_quote[:200]
+        if ans.designed_feature and _found(ans.designed_feature_quote, norm):
+            return "not_vulnerable", "a designed feature doing what it says", ans.designed_feature_quote[:200]
+        if not ans.attacker_controls_input and _found(ans.trust_challenge_quote, norm):
+            return "not_vulnerable", "the code shows the input is not controlled from outside", ans.trust_challenge_quote[:200]
+        if not ans.reachable_in_production and files and all(is_test_file(f) for f in files):
+            return "not_vulnerable", "only test code is on the path", ""
+        return "rejected", "not vulnerable needs a quoted defence, feature or trust line found in the code shown (comments removed)", ""
+    if ans.defence == "stops_it" or not ans.reachable_in_production:
+        return "rejected", "a vulnerable verdict cannot also say a defence stops it or that production code cannot reach it", ""
+    if not ans.mechanism.strip() or not ans.step_quotes:
+        return "rejected", "a vulnerable verdict needs the mechanism and a quote for each step", ""
+    missing = [q for q in ans.step_quotes if not _found(q, norm)]
+    if missing:
+        return "rejected", f"{len(missing)} step quote(s) are not in the code shown with comments removed (first: {missing[0][:60]!r})", ""
+    return "vulnerable", ans.mechanism.strip()[:400], ""
+
+
+def check_refutation(ans: RefuteAnswer, plain: str) -> tuple[str, str, str]:
+    """(outcome, why, quote). outcome: refuted, stands or rejected."""
+    if not ans.refuted:
+        return "stands", ans.why[:200] or "the refutation found nothing that stops it", ""
+    if _found(ans.stopping_quote, normalise_for_match(plain)):
+        return "refuted", ans.why[:200] or "code on the path stops it", ans.stopping_quote[:200]
+    return "rejected", "a refutation needs the code that stops the attack, quoted from the code shown (comments removed)", ""
+
+
+def _summary(rec: "PathRecord") -> str:
+    way = f"{rec.kind} input ({rec.trust}) from {rec.source}" if rec.source else "no known way in (review it as if reachable)"
+    props = "; ".join(f"{k}: {v.get('status') if isinstance(v, dict) else v}" for k, v in rec.properties.items())
+    return f"Path: {way} reaches the {rec.operation} call {rec.operation_node} ({rec.file}:{rec.line}). Severity set by code: {rec.severity}.\nWhat code found on it: {props}."
+
+
+def review_item(rec: "PathRecord", rejected: str = "") -> PendingItem:
+    detail = _summary(rec) + "\n" + QUESTIONS + (f"\nYour earlier answer was rejected: {rejected}." if rejected else "")
+    return PendingItem("review_path", f"review:{rec.id}", rec.operation_node, rejected or f"nobody has reviewed this {rec.severity} path yet",
+                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected)  # fmt: skip
+
+
+def refute_detail(mechanism: str, quotes: list[str], summary: str) -> str:
+    """What a refute item says: the claim (mechanism and quoted steps), the path's summary, the instruction. Built the
+    same way by the scan and by `review answer`."""
+    steps = "\n".join(f"- {q[:160]}" for q in quotes[:12])
+    return f"Claim to test: {mechanism}\nSteps the claim quotes:\n{steps}\n{summary}\n{REFUTE}"
+
+
+def refute_item(rec: "PathRecord", mechanism: str, quotes: list[str], rejected: str = "") -> PendingItem:
+    """The claim and the path, nothing of the first answer's reasoning (decision 2)."""
+    detail = refute_detail(mechanism, quotes, _summary(rec)) + (f"\nYour earlier answer was rejected: {rejected}." if rejected else "")
+    return PendingItem("refute", f"refute:{rec.id}", rec.operation_node, rejected or f"a {rec.severity} claim waits for an independent refutation",
+                       rec.file, rec.line, detail=detail, spans=rec.spans, severity=rec.severity, rejected=rejected)  # fmt: skip
+
+
+def review_paths(ledger: "PathLedger", root: Path, answers: AnswerStore | None, redact: RedactMap | None) -> None:
+    """Apply the agent's answers to the ledger's records and list the items still needed, most severe first."""
+    for rec in sorted(ledger.paths, key=lambda p: (RANK.get(p.severity, 9), not p.source, p.operation_node, p.source)):
+        if rec.state not in ("unreviewed", "blocked"):
+            continue
+        ans = answers.path_review(rec.id) if answers is not None else None
+        if ans is None:
+            ledger.pending.append(review_item(rec))
+            continue
+        _, plain = code_for(root, rec.spans, redact)
+        outcome, why, quote = check_path_answer(ans, plain, [f for f, _, _ in rec.spans])
+        if outcome == "rejected":
+            rec.reason = f"your coding agent's answer was rejected: {why}"
+            ledger.pending.append(review_item(rec, why))
+            continue
+        if outcome == "unclear":
+            rec.reason, rec.outcome = why, "unclear"
+            continue
+        rec.state = "reviewed"
+        if outcome == "not_vulnerable":
+            rec.reason, rec.outcome, rec.quote = why, "not_vulnerable", quote
+            continue
+        rec.claim = {"mechanism": why, "step_quotes": [q[:200] for q in ans.step_quotes[:12]], "gain": ans.gain[:200], "confidence": min(AGENT_CONFIDENCE_CAP, ans.confidence)}
+        if rec.severity not in OPEN:
+            rec.reason, rec.outcome = "claim checked against the code", "confirmed"
+            continue
+        ref = answers.refutation(rec.id) if answers is not None else None
+        if ref is None:
+            rec.reason, rec.outcome = "claim checked; waiting for an independent refutation", "awaiting_refutation"
+            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes)))
+            continue
+        r_outcome, r_why, r_quote = check_refutation(ref, plain)
+        if r_outcome == "rejected":
+            rec.reason, rec.outcome = f"the refutation was rejected: {r_why}", "awaiting_refutation"
+            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), r_why))
+        elif r_outcome == "refuted":
+            rec.reason, rec.outcome, rec.quote = f"refuted: {r_why}", "suppressed", r_quote
+        else:
+            rec.reason, rec.outcome = f"the refutation failed: {r_why}", "confirmed"
+
+
+def report_paths(ledger: "PathLedger", store: GraphStore, l2: "L2Result", checks_dir: Path | None = None) -> None:
+    """Confirmed paths become findings under the check for their operation, or join that check's finding on the same
+    operation; suppressed ones are listed with the quote that refuted them."""
+    specs = {s.id: s for s in load_catalogue(checks_dir)}
+    with store.batch():
+        for rec in ledger.paths:
+            if rec.outcome not in ("confirmed", "suppressed"):
+                continue
+            spec = specs.get(CHECK_FOR.get(rec.operation, ""))
+            if spec is None:
+                continue
+            review: dict[str, JsonValue] = {"path": rec.id, "outcome": rec.outcome, "claim": rec.claim, "quote": rec.quote, "source": rec.source}
+            existing = next((i for i, f in enumerate(l2.findings) if f.check_id == spec.id and f.node_ids and f.node_ids[0] == rec.operation_node), None)
+            if existing is not None:
+                if rec.outcome == "confirmed":
+                    f = l2.findings[existing]
+                    reviews = [*(f.attrs.get("path_reviews") or []), review]  # type: ignore[misc]
+                    l2.findings[existing] = f.model_copy(update={"attrs": {**f.attrs, "path_reviews": reviews}})
+                    store.upsert_finding(l2.findings[existing])
+                continue  # a refuted path does not remove a finding the check made from the code
+            severity = Severity(rec.severity) if rec.severity in {s.value for s in Severity} else spec.severity
+            mechanism = str(rec.claim.get("mechanism", "")) if isinstance(rec.claim, dict) else ""
+            detail = f"{rec.kind} input ({rec.trust}) reaches the {rec.operation} call: {mechanism}" if rec.source else f"{rec.operation} call with no known way in: {mechanism}"
+            conf = rec.claim.get("confidence", 0.5) if isinstance(rec.claim, dict) else 0.5
+            cand = Candidate(spec, rec.operation_node, (rec.source,) if rec.source else (), detail, severity, float(conf) if isinstance(conf, (int, float)) else 0.5,
+                             judge=False, extra={"engine": "path_review", "path_reviews": [review]})  # fmt: skip
+            finding = to_finding(store, Verdict(cand, "not_needed"))
+            if finding is None:
+                continue
+            if rec.outcome == "suppressed":
+                l2.suppressed.append((finding, rec.quote))
+                continue
+            store.upsert_finding(finding)
+            store.attach_finding(rec.operation_node, finding.id)
+            l2.findings.append(finding)
+
+
+__all__ = ["CHECK_FOR", "OPEN", "QUESTIONS", "check_path_answer", "check_refutation", "code_for", "plain_from_shown", "refute_detail", "refute_item", "report_paths", "review_item", "review_paths"]

@@ -31,6 +31,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
 
@@ -38,10 +39,12 @@ from vibesecure.graph.store import GraphStore
 from vibesecure.l1.pending import PendingItem
 from vibesecure.l1.gaps import TRACE_CUT, UNKNOWN_ENTRY, UNRESOLVED_CALL, Gap, is_dynamic
 from vibesecure.l2.catalogue_loader import load_catalogue
+from vibesecure.l1.slices import RedactMap
 from vibesecure.l2.pass_through import _Graph
+from vibesecure.l2.path_review import review_paths
 from vibesecure.l2.taint import _down, _strs, cleaner_index, cleaners_on, neutralised_by
 from vibesecure.schema.finding import Severity
-from vibesecure.schema.graph import EdgeType, Node, NodeType
+from vibesecure.schema.graph import Edge, EdgeType, Node, NodeType
 
 # The dangerous operations of the coverage design: code execution, shell, files, outbound requests, SQL and database
 # writes, deserialisation, model calls, tool and MCP calls, memory writes, queues.
@@ -55,6 +58,9 @@ OPEN_SEVERITIES = frozenset({"critical", "high", "unrated"})  # left open, these
 REVIEWED = frozenset({"confirmed", "mitigated"})  # an agent's answer that passed the checks
 IDENTITY_CHECKS = {"route-without-auth": "none_found", "auth-after-risky-work": "not_on_every_path"}
 TAINT_CHECK = "untrusted-input-to-dangerous-call"
+MAX_BLOCKS = 8  # blocks of code a path item shows
+MAX_BLOCK_LINES = 40
+CONTEXT = 2
 MAX_UP = 6  # how far up the callers a no-way-in operation is followed to find who could call it
 _CALLEE = re.compile(r"call through (.+?) not resolved \(")  # the unresolved-call gap's own fixed wording (l1/gaps.py)
 
@@ -74,12 +80,18 @@ class PathRecord:
     line: int
     properties: dict[str, JsonValue] = field(default_factory=dict)
     blocked_by: str = ""  # the call that could not be followed, for a resolve_call item
+    spans: tuple[tuple[str, int, int], ...] = ()  # the code a review item shows: (file, first line, last line) per block
+    # After a review (l2/path_review.py): vulnerable / awaiting_refutation / confirmed / suppressed / not_vulnerable / unclear,
+    # with the claim (mechanism and step quotes) and the quote that settled it.
+    outcome: str = ""
+    claim: dict[str, JsonValue] = field(default_factory=dict)
+    quote: str = ""
 
     def as_json(self) -> dict[str, JsonValue]:
         return {
             "id": self.id, "operation_node": self.operation_node, "operation": self.operation, "source": self.source, "kind": self.kind,
             "trust": self.trust, "severity": self.severity, "state": self.state, "reason": self.reason, "file": self.file, "line": self.line,
-            "properties": self.properties, "blocked_by": self.blocked_by,
+            "properties": self.properties, "blocked_by": self.blocked_by, "outcome": self.outcome, "claim": self.claim, "quote": self.quote,
         }  # fmt: skip
 
 
@@ -95,8 +107,12 @@ class PathLedger:
 
     @property
     def open(self) -> list[PathRecord]:
-        """High, critical and unrated paths nobody has reviewed or ruled out."""
-        return [p for p in self.paths if p.severity in OPEN_SEVERITIES and p.state in ("unreviewed", "blocked")]
+        """High, critical and unrated paths nobody has reviewed or ruled out, or whose claim still waits for its refutation."""
+        return [p for p in self.paths if p.severity in OPEN_SEVERITIES and (p.state in ("unreviewed", "blocked") or p.outcome == "awaiting_refutation")]
+
+    @property
+    def confirmed(self) -> list[PathRecord]:
+        return [p for p in self.paths if p.outcome == "confirmed"]
 
     def summary(self) -> str:
         flows = sum(1 for p in self.paths if p.source)
@@ -126,9 +142,12 @@ def _short(name: str) -> str:
     return tail.rsplit(".", 1)[-1].strip()
 
 
-def account_paths(store: GraphStore, root: Path, gaps: list[Gap], verdicts: dict[str, list[tuple[str, str]]], checks_dir: Path | None = None) -> PathLedger:
-    """Build the path ledger and store each record on the graph: as `coverage` on the flow edge, or on the operation's
-    node when no flow reaches it."""
+def account_paths(
+    store: GraphStore, root: Path, gaps: list[Gap], verdicts: dict[str, list[tuple[str, str]]], checks_dir: Path | None = None,
+    answers: "AnswerStore | None" = None, redact: RedactMap | None = None,
+) -> PathLedger:
+    """Build the path ledger, apply the coding agent's path reviews and refutations (l2/path_review.py), and store each
+    record on the graph: as `coverage` on the flow edge, or on the operation's node when no flow reaches it."""
     g = _Graph(store, root)
     sinks = _taint_sinks(checks_dir)
     cleaners = cleaner_index(g)
@@ -225,63 +244,100 @@ def account_paths(store: GraphStore, root: Path, gaps: list[Gap], verdicts: dict
             frontier = nxt
         return None
 
+    def flow_spans(steps: object) -> tuple[tuple[str, int, int], ...]:
+        """One block per run of steps in the same function, a few lines around them."""
+        blocks: list[tuple[str, str, int, int]] = []  # (file, scope, first line, last line)
+        for st in steps if isinstance(steps, list) else []:
+            if not isinstance(st, dict) or not isinstance(st.get("line"), int):
+                continue
+            file, scope, line = str(st.get("file")), str(st.get("scope")), int(st["line"])
+            if blocks and blocks[-1][:2] == (file, scope):
+                f, sc, a, b = blocks[-1]
+                blocks[-1] = (f, sc, min(a, line), max(b, line))
+            else:
+                blocks.append((file, scope, line, line))
+        out = [(f, max(1, a - CONTEXT), min(b + CONTEXT, a + MAX_BLOCK_LINES)) for f, _, a, b in blocks]
+        return tuple(dict.fromkeys(out))[:MAX_BLOCKS]
+
+    def op_spans(op: Node) -> tuple[tuple[str, int, int], ...]:
+        fn = g.nodes.get(owner.get(op.id, ""))
+        line = op.evidence.start_line
+        if fn is None:
+            return ((op.evidence.file, max(1, line - CONTEXT), line + CONTEXT),)
+        first, last = fn.evidence.start_line, min(fn.evidence.end_line, fn.evidence.start_line + MAX_BLOCK_LINES)
+        out = [(fn.evidence.file, first, last)]
+        if not first <= line <= last:
+            out.append((op.evidence.file, max(1, line - CONTEXT), line + CONTEXT))
+        return tuple(out)
+
     ledger = PathLedger()
     reached: set[str] = set()
+    places: list[tuple[PathRecord, object]] = []  # each record and the edge or node it is stored on
+    for e in flows:
+        op_name = e.attrs.get("sink_operation")
+        op = g.nodes.get(e.target)
+        if not isinstance(op_name, str) or op_name not in DANGEROUS or op is None:
+            continue
+        reached.add(op.id)
+        source = g.nodes.get(e.source)
+        trust = str(e.attrs.get("trust", ""))
+        filt, cleaned = filtering(e.attrs.get("path"), op_name)
+        props: dict[str, JsonValue] = {
+            "input_filtering": filt, "identity": identity(source), "approval": approval(source), "isolation": isolation(op),
+            "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"},
+        }  # fmt: skip
+        why = reviewed(op.id)
+        if why:
+            state = "reviewed"
+        elif cleaned:
+            state, why = "ruled_out", f"sanitised for {', '.join(filt['neutralises'])} on the way by {', '.join(filt['cleaners'])}"  # type: ignore[call-overload,index,arg-type]
+        elif op.id in cut:
+            state, why = "blocked", "the trace into this operation was cut by a limit or a cycle"
+        else:
+            state, why = "unreviewed", "not yet looked at"
+        rec = PathRecord(path_id(e.source, op.id), op.id, op_name, e.source, str(e.attrs.get("kind", "")), trust, severity(op_name, trust),
+                         state, why, op.evidence.file, op.evidence.start_line, props, spans=flow_spans(e.attrs.get("path")))  # fmt: skip
+        ledger.paths.append(rec)
+        places.append((rec, e))
+    for op in sorted((n for n in g.nodes.values() if n.attrs.get("operation") in DANGEROUS and n.id not in reached and "#source" not in n.id), key=lambda n: n.id):
+        if op.type == NodeType.SOURCE:
+            continue
+        op_name = str(op.attrs["operation"])
+        props = {"input_filtering": {"status": "not_applicable"}, "identity": {"status": "not_applicable"}, "approval": {"status": "not_applicable"},
+                 "isolation": isolation(op), "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"}}  # fmt: skip
+        why, blocked_by = reviewed(op.id), ""
+        hit = None if why else blocker(op.id)
+        if why:
+            state = "reviewed"
+        elif op.id in cut:
+            state, why = "blocked", "the trace into this operation was cut by a limit or a cycle"
+        elif hit is not None:
+            gp, callee = hit
+            state, why, blocked_by = "blocked", f"its function may be called through a call nobody could follow ({gp.file}:{gp.line})", f"resolve:{gp.subject}:{callee}"
+            if all(i.id != blocked_by for i in ledger.pending):  # the same key the call resolver reads the answer by
+                ledger.pending.append(PendingItem("resolve_call", blocked_by, gp.subject, f"the call {callee} could not be followed, and it may be how {op.id} is reached",
+                                                  file=gp.file, line=gp.line))  # fmt: skip
+        else:
+            state = "unreviewed"
+            why = f"no known way in: the parameters of {uncalled[op.id]} reach it but nothing calls that function" if op.id in uncalled else "no known way in; reviewed as if reachable, after the paths with one"
+        rec = PathRecord(path_id("", op.id), op.id, op_name, "", "no_known_way_in", "", severity(op_name, "attacker"), state, why,
+                         op.evidence.file, op.evidence.start_line, props, blocked_by, spans=op_spans(op))  # fmt: skip
+        ledger.paths.append(rec)
+        places.append((rec, op))
+    review_paths(ledger, root, answers, redact)
     with store.batch():
-        for e in flows:
-            op_name = e.attrs.get("sink_operation")
-            op = g.nodes.get(e.target)
-            if not isinstance(op_name, str) or op_name not in DANGEROUS or op is None:
-                continue
-            reached.add(op.id)
-            source = g.nodes.get(e.source)
-            trust = str(e.attrs.get("trust", ""))
-            filt, cleaned = filtering(e.attrs.get("path"), op_name)
-            props: dict[str, JsonValue] = {
-                "input_filtering": filt, "identity": identity(source), "approval": approval(source), "isolation": isolation(op),
-                "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"},
-            }  # fmt: skip
-            why = reviewed(op.id)
-            if why:
-                state = "reviewed"
-            elif cleaned:
-                state, why = "ruled_out", f"sanitised for {', '.join(filt['neutralises'])} on the way by {', '.join(filt['cleaners'])}"  # type: ignore[call-overload,index,arg-type]
-            elif op.id in cut:
-                state, why = "blocked", "the trace into this operation was cut by a limit or a cycle"
-            else:
-                state, why = "unreviewed", "not yet looked at"
-            rec = PathRecord(path_id(e.source, op.id), op.id, op_name, e.source, str(e.attrs.get("kind", "")), trust, severity(op_name, trust),
-                             state, why, op.evidence.file, op.evidence.start_line, props)  # fmt: skip
-            ledger.paths.append(rec)
-            store.upsert_edge(e.model_copy(update={"attrs": {**e.attrs, "coverage": rec.as_json()}}))
-        for op in sorted((n for n in g.nodes.values() if n.attrs.get("operation") in DANGEROUS and n.id not in reached and "#source" not in n.id), key=lambda n: n.id):
-            if op.type == NodeType.SOURCE:
-                continue
-            op_name = str(op.attrs["operation"])
-            props = {"input_filtering": {"status": "not_applicable"}, "identity": {"status": "not_applicable"}, "approval": {"status": "not_applicable"},
-                     "isolation": isolation(op), "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"}}  # fmt: skip
-            why, blocked_by = reviewed(op.id), ""
-            hit = None if why else blocker(op.id)
-            if why:
-                state = "reviewed"
-            elif op.id in cut:
-                state, why = "blocked", "the trace into this operation was cut by a limit or a cycle"
-            elif hit is not None:
-                gp, callee = hit
-                state, why, blocked_by = "blocked", f"its function may be called through a call nobody could follow ({gp.file}:{gp.line})", f"resolve:{gp.subject}:{callee}"
-                if all(i.id != blocked_by for i in ledger.pending):  # the same key the call resolver reads the answer by
-                    ledger.pending.append(PendingItem("resolve_call", blocked_by, gp.subject, f"the call {callee} could not be followed, and it may be how {op.id} is reached",
-                                                      file=gp.file, line=gp.line))  # fmt: skip
-            else:
-                state = "unreviewed"
-                why = f"no known way in: the parameters of {uncalled[op.id]} reach it but nothing calls that function" if op.id in uncalled else "no known way in; reviewed as if reachable, after the paths with one"
-            rec = PathRecord(path_id("", op.id), op.id, op_name, "", "no_known_way_in", "", severity(op_name, "attacker"), state, why,
-                             op.evidence.file, op.evidence.start_line, props, blocked_by)  # fmt: skip
-            ledger.paths.append(rec)
-            store.upsert_node(op.model_copy(update={"attrs": {**op.attrs, "coverage": rec.as_json()}}))
+        for rec, place in places:
+            if isinstance(place, Edge):
+                store.upsert_edge(place.model_copy(update={"attrs": {**place.attrs, "coverage": rec.as_json()}}))
+            elif isinstance(place, Node):
+                store.upsert_node(place.model_copy(update={"attrs": {**place.attrs, "coverage": rec.as_json()}}))
     rank = {s: i for i, s in enumerate(SEVERITIES)}
     ledger.paths.sort(key=lambda p: (rank[p.severity], not p.source, p.operation_node, p.source))
     return ledger
 
+
+
+if TYPE_CHECKING:
+    from vibesecure.l1.answers import AnswerStore
 
 __all__ = ["DANGEROUS", "OPEN_SEVERITIES", "STATES", "PathLedger", "PathRecord", "account_paths", "path_id"]

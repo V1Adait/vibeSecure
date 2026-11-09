@@ -16,6 +16,10 @@ Kinds:
   call run?), found by the check itself (D3, option A): only calls that block a path are asked about.
 - `agent`: a loop around a model call, or a model call handed tools, that nobody has said is or is not an
   agent (does the model choose tools to run; what limits the steps; does a person approve).
+- `review_path`: one way in -> dangerous operation path nobody has reviewed (coverage decision 1), with the code of
+  every step on it and the fixed questions (l2/paths.py). Each item stands alone: one subagent can answer it.
+- `refute`: a high, critical or unrated claim from a `review_path` answer that passed the checks, for a different
+  subagent to try to refute (coverage decision 2). It carries the claim and the path, not the first answer's reasoning.
 
 A scan with nothing pending has had every judgement it asked for answered, by a knowledge pack or
 the agent. It still says nothing about what it did not ask.
@@ -30,9 +34,9 @@ from vibesecure.l1.usage import UseSite
 from vibesecure.l1.labels import STDLIB, LabelResult, _wanted, label_package
 from vibesecure.l1.resolve.callgraph import CodeGraph
 
-Kind = Literal["label_call", "classify_package", "role", "judge", "resolve_call", "agent"]
+Kind = Literal["label_call", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute"]
 MAX_ITEMS = 500
-KINDS: tuple[Kind, ...] = ("label_call", "classify_package", "role", "judge", "resolve_call", "agent")
+KINDS: tuple[Kind, ...] = ("label_call", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute")
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,9 @@ class PendingItem:
     end_line: int = 0  # 0: the item's code is read around `line` as before
     detail: str = ""  # extra context shown with the code (an agent loop's call sites, D1, D2...)
     version: str | None = None  # label and classify items: the package version an answer is shared under (None: not shared)
+    spans: tuple[tuple[str, int, int], ...] = ()  # path items: (file, first line, last line) of every block of code shown
+    severity: str = ""  # path items: the path's severity, decided by code
+    rejected: str = ""  # why the agent's last answer to this item was rejected: the item is asked again
 
 
 def collect_pending(

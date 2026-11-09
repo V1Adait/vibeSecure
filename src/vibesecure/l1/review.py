@@ -18,9 +18,10 @@ from typing import Any
 
 from vibesecure.graph.store import GraphStore
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerStore, SharedAnswers, schema_text
+from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerStore, PathAnswer, SharedAnswers, schema_text
 from vibesecure.l1.pending import KINDS, PendingItem
 from vibesecure.l1.slices import RedactMap, build_slice
+from vibesecure.l2.path_review import OPEN, QUESTIONS, check_path_answer, code_for, plain_from_shown, refute_detail
 from vibesecure.schema.graph import NodeType
 
 MAX_LINES = 40
@@ -33,6 +34,8 @@ HOW_TO_ANSWER: dict[str, str] = {
     "judge": "Say whether the code shown prevents the problem: confirmed (it does not), mitigated (it does: copy the line that does it into mitigation_quote) or unclear.",
     "classify_package": "Say what this package is used for in the repo: one claim per capability, each with a quote copied from the code that uses it (the call shown, or another place the repo uses the package). A claim without a quote found in that code is dropped.",
     "resolve_call": "Say which repo function(s) this call runs, by id from `candidates` (a function not listed cannot be chosen), and copy a line from the call's code or a candidate's first line that supports it into evidence_quote. Leave targets empty if the code does not say.",
+    "review_path": "Answer the fixed questions in `detail` in order, from the code shown only, then give the verdict, the mechanism and one quote per step. Every quote must be copied exactly from the code shown; comments are not evidence. not_vulnerable needs a quoted defence, feature or trust line.",
+    "refute": "Try to refute the claim in `detail` from the code shown. Set refuted true only with the code that stops the attack copied into stopping_quote; otherwise refuted false.",
     "agent": "Say whether this is an agent: is_agent_loop true only if the model's reply chooses functions (tools) that the code then runs, and the loop or library continues on their results. A function the application always calls with the model's text as input (an app under test, a scorer, a callback) is not a tool. Copy the code that limits the number of steps into step_limit_quote (empty if nothing does) and any code that holds a tool until a person approves it into deferral_quote. For a loop, give each call site listed in `detail` (D1, D2...) a role: runs_tool, gate (decides whether a tool may run) or other. Quotes must be copied exactly from the code shown.",
 }
 
@@ -72,13 +75,17 @@ def write_pending(out_dir: Path, store: GraphStore, root: Path, items: Sequence[
     entries: list[dict[str, Any]] = []
     for item in items:
         file, first, last = _span(store, item)
-        sl = build_slice(root, file, first, last, redact, context=3) if file and first else None
+        if item.spans:  # a path item: one block per step of the path, labelled A, B, C...
+            shown, _ = code_for(root, item.spans, redact)
+        else:
+            sl = build_slice(root, file, first, last, redact, context=3) if file and first else None
+            shown = sl.numbered if sl is not None else ""
         extra = {"candidates": _candidates(store, root, item, redact)} if item.kind == "resolve_call" else {}
         entries.append({
             **extra, **({"detail": item.detail} if item.detail else {}), **({"version": item.version} if item.version is not None else {}),
             "kind": item.kind, "id": item.id, "subject": item.subject, "why": item.why, "file": file, "line": first,
-            "how_to_answer": HOW_TO_ANSWER[item.kind], "answerable": item.kind not in UNSUPPORTED,
-            "code": sl.numbered if sl is not None else "",
+            "how_to_answer": HOW_TO_ANSWER[item.kind], "answerable": item.kind not in UNSUPPORTED, **({"files": sorted({f for f, _, _ in item.spans})} if item.spans else {}),
+            "code": shown, **({"severity": item.severity} if item.severity else {}), **({"rejected": item.rejected} if item.rejected else {}),
         })  # fmt: skip
     path = out_dir / PENDING_FILE
     path.write_text(json.dumps({"target": str(root), "items": entries}, indent=1), encoding="utf-8")
@@ -94,7 +101,8 @@ def next_items(out_dir: Path, kind: str | None = None, limit: int = 5) -> list[d
     """The first items nobody has answered yet, answerable ones first, with the schema for the answer."""
     _, items = load_pending(out_dir)
     answers = AnswerStore.in_dir(out_dir)
-    todo = [i for i in items if i["answerable"] and answers.get(i["id"], i["kind"]) is None and (kind is None or i["kind"] == kind)]
+    # An item whose last answer was rejected is asked again: the agent's next answer replaces the old one.
+    todo = [i for i in items if i["answerable"] and (answers.get(i["id"], i["kind"]) is None or i.get("rejected")) and (kind is None or i["kind"] == kind)]
     shown = []
     for item in todo[:limit]:
         shown.append({**item, "warning": CODE_WARNING, "answer_schema": json.loads(schema_text(item["kind"]))})
@@ -128,8 +136,31 @@ def answer(out_dir: Path, item_id: str, raw: dict[str, object], cache_dir: Path 
     if item is None:
         raise ValueError(f"no pending item with id {item_id!r} (see `vibesecure review next`)")
     version = item.get("version")
-    AnswerStore.in_dir(out_dir, SharedAnswers.in_dir(cache_dir or default_cache_dir())).submit(item_id, item["kind"], raw, version if isinstance(version, str) else None)
+    parsed = AnswerStore.in_dir(out_dir, SharedAnswers.in_dir(cache_dir or default_cache_dir())).submit(item_id, item["kind"], raw, version if isinstance(version, str) else None)
+    if isinstance(parsed, PathAnswer) and item.get("severity") in OPEN:
+        return _queue_refutation(out_dir, item, parsed) or f"recorded for {item['kind']} {item['subject']}; it takes effect on the next scan with --out {out_dir}"
     return f"recorded for {item['kind']} {item['subject']}; it takes effect on the next scan with --out {out_dir}"
+
+
+def _queue_refutation(out_dir: Path, item: dict[str, Any], parsed: PathAnswer) -> str:
+    """A high, critical or unrated claim that passes the checks gets its `refute` item now, so the review can go on
+    without a scan in between (coverage decision 2). The scan checks both answers again against the code itself."""
+    code = str(item.get("code", ""))
+    files = [str(f) for f in item.get("files", [])] if isinstance(item.get("files"), list) else []
+    outcome, why, _ = check_path_answer(parsed, plain_from_shown(code), files)
+    if outcome != "vulnerable":
+        return f"recorded for review_path {item['subject']}" + (f", but it will be rejected: {why}" if outcome == "rejected" else "")
+    target, items = load_pending(out_dir)
+    refute_id = "refute:" + str(item["id"]).removeprefix("review:")
+    if all(i["id"] != refute_id for i in items):
+        summary = str(item.get("detail", "")).split(QUESTIONS, 1)[0].rstrip()
+        items.append({
+            "kind": "refute", "id": refute_id, "subject": item["subject"], "why": f"a {item['severity']} claim waits for an independent refutation",
+            "file": item.get("file", ""), "line": item.get("line", 0), "detail": refute_detail(why, list(parsed.step_quotes), summary),
+            "how_to_answer": HOW_TO_ANSWER["refute"], "answerable": True, "code": code, "severity": item["severity"], "files": files,
+        })  # fmt: skip
+        (out_dir / PENDING_FILE).write_text(json.dumps({"target": target, "items": items}, indent=1), encoding="utf-8")
+    return f"recorded for review_path {item['subject']}; the claim passed the checks, so a refute item ({refute_id}) is waiting for a different subagent"
 
 
 __all__ = ["ANSWERS_FILE", "SCHEMAS", "answer", "load_pending", "next_items", "verdict", "write_pending"]
