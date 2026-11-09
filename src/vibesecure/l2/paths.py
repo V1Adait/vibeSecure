@@ -19,7 +19,9 @@ from the graph; what it cannot prove is `not_checked` (a later item asks the age
   identity         for a request: what the route checks found (none, not on every path, or no problem found)
   approval         for a tool's input: an approval gate on the tool, or none found
   isolation        for code execution and shell: a sandbox call in the same function, or none found
-  authorisation, limits, prompt_rules  not_checked here (filled by items in later steps)
+  prompt_rules     the rules prompts given to the model state about this operation, and whether code enforces them
+                   (l2/prompt_rules.py), or not_checked until those prompts are read
+  authorisation, limits  not_checked here (filled by items in later steps)
 
 Severity comes from the taint playbook's sinks (`untrusted-input-to-dangerous-call`), one step lower for fetched
 content, as the taint check does. An operation that playbook does not rate is `unrated`, and counted as open like high
@@ -158,7 +160,7 @@ def _short(name: str) -> str:
 
 def account_paths(
     store: GraphStore, root: Path, gaps: list[Gap], verdicts: dict[str, list[tuple[str, str]]], checks_dir: Path | None = None,
-    answers: "AnswerStore | None" = None, redact: RedactMap | None = None,
+    answers: "AnswerStore | None" = None, redact: RedactMap | None = None, rules: "RuleLedger | None" = None,
 ) -> PathLedger:
     """Build the path ledger, apply the coding agent's path reviews and refutations (l2/path_review.py), and store each
     record on the graph: as `coverage` on the flow edge, or on the operation's node when no flow reaches it."""
@@ -391,7 +393,8 @@ def account_paths(
         filt, cleaned = filtering(e.attrs.get("path"), op_name)
         props: dict[str, JsonValue] = {
             "input_filtering": filt, "identity": identity(source), "approval": approval(source), "isolation": isolation(op),
-            "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"},
+            "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"},
+            "prompt_rules": rules.property_for(op.id) if rules is not None else {"status": "not_checked"},
         }  # fmt: skip
         why = reviewed(op.id)
         if why:
@@ -415,7 +418,8 @@ def account_paths(
             continue
         op_name = str(op.attrs["operation"])
         props = {"input_filtering": {"status": "not_applicable"}, "identity": {"status": "not_applicable"}, "approval": {"status": "not_applicable"},
-                 "isolation": isolation(op), "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"}, "prompt_rules": {"status": "not_checked"}}  # fmt: skip
+                 "isolation": isolation(op), "authorisation": {"status": "not_checked"}, "limits": {"status": "not_checked"},
+                 "prompt_rules": rules.property_for(op.id) if rules is not None else {"status": "not_checked"}}  # fmt: skip
         why, blocked_by = reviewed(op.id), ""
         hit = None if why else blocker(op.id)
         if why:
@@ -454,5 +458,6 @@ def account_paths(
 
 if TYPE_CHECKING:
     from vibesecure.l1.answers import AnswerStore
+    from vibesecure.l2.prompt_rules import RuleLedger
 
 __all__ = ["DANGEROUS", "OPEN_SEVERITIES", "STATES", "PathLedger", "PathRecord", "account_paths", "path_id"]

@@ -31,6 +31,7 @@ from vibesecure.schema.finding import Finding
 
 if TYPE_CHECKING:
     from vibesecure.l2.paths import PathLedger
+    from vibesecure.l2.prompt_rules import RuleLedger
 
 
 # The engines other than `sql`, each: (store, repo root, playbook) -> candidates.
@@ -65,6 +66,7 @@ class L2Result:
     # a path whose operation an agent's checked answer covers is reviewed.
     verdicts: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     paths: "PathLedger | None" = None  # every way in -> dangerous operation path and its state (l2/paths.py)
+    rules: "RuleLedger | None" = None  # every rule a prompt states and what enforces it (l2/prompt_rules.py)
 
     @property
     def not_run(self) -> list[CheckRun]:

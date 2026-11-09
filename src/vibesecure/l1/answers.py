@@ -163,6 +163,28 @@ class RefuteAnswer(Frozen):
     need_code: list[str] = []  # as for PathAnswer: function ids whose code is needed to decide
 
 
+RuleAbout = Literal[
+    "db_read", "db_write", "file_read", "file_write", "shell", "code_exec", "deserialize", "http_request", "mcp_client",
+    "queue", "vector_query", "vector_write", "secret_read", "other",
+]  # fmt: skip
+
+
+class PromptRule(Frozen):
+    """One rule a prompt states (coverage decision 5): the sentence copied from the prompt, the operation it is meant
+    to stop or hold back, and the line of code that enforces it, copied from a T or O block ("" when nothing does)."""
+
+    rule_quote: str
+    about: RuleAbout
+    enforced_by_quote: str = ""
+    confidence: float = 0.5
+
+
+class PromptRulesAnswer(Frozen):
+    """Every rule one prompt states (item kind `prompt_rules`); an empty list says the prompt states none."""
+
+    rules: list[PromptRule]
+
+
 class CodeRequest(Frozen):
     """The code an agent asked to see for one path item, kept across its answers (an answer replaces the last one, the
     request does not): `ids` every function asked for so far, `fresh` the ones the latest answer added."""
@@ -174,6 +196,7 @@ class CodeRequest(Frozen):
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
     "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer, "label_package": LabelWorksheet,
+    "prompt_rules": PromptRulesAnswer,
 }  # fmt: skip
 # What answers.json may hold: every answer kind, and the code requests kept beside path answers (never submitted directly).
 STORED: dict[str, type[Frozen]] = {**SCHEMAS, "code_request": CodeRequest}
@@ -304,6 +327,10 @@ class AnswerStore:
         answer = self.get(f"code:{item_id}", "code_request")
         return answer if isinstance(answer, CodeRequest) else None
 
+    def prompt_rules(self, prompt_id: str) -> PromptRulesAnswer | None:
+        answer = self.get(f"rules:{prompt_id}", "prompt_rules")
+        return answer if isinstance(answer, PromptRulesAnswer) else None
+
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")
         return answer if isinstance(answer, JudgeAnswer) else None
@@ -355,6 +382,6 @@ def schema_text(kind: str) -> str:
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "LabelEntry", "LabelWorksheet", "ResolveAnswer", "RoleAnswer",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "PromptRule", "PromptRulesAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "LabelEntry", "LabelWorksheet", "ResolveAnswer", "RoleAnswer",
     "SCHEMAS", "STORED", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip

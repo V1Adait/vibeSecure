@@ -30,6 +30,7 @@ from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, ru
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.path_review import report_paths
 from vibesecure.l2.paths import account_paths
+from vibesecure.l2.prompt_rules import account_prompt_rules, report_rules
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
 from vibesecure.report.html import HTML_FILE, write_html
@@ -269,6 +270,8 @@ def print_l2(l2: L2Result) -> None:
             print(f"  looked at ({r.check_id}): {r.coverage}")
     if l2.paths is not None:
         print(f"  paths: {l2.paths.summary()}")
+    if l2.rules is not None and l2.rules.prompts:
+        print(f"  prompt rules: {l2.rules.summary()}")
     if l2.pending:
         print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (your coding agent can judge them: `vibesecure review next`)")
     for finding, quote in l2.suppressed[:5]:
@@ -325,7 +328,11 @@ def scan(
                 labelled=bool(l1_.labels.labels) or not any(p.kind == "label_call" for p in l1_.pending), answers=answers, ask_roles=True,
             )  # fmt: skip
             # Coverage decision 1: every way in -> dangerous operation path gets a state; a call that blocks one is asked about.
-            l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts, answers=answers, redact=redactions(result))
+            # Coverage decision 5: the rules prompts state, and the line that enforces each (or none).
+            l2_.rules = account_prompt_rules(graph, target, answers, redactions(result))
+            l2_.pending += [i for i in l2_.rules.pending if all(p.id != i.id for p in l2_.pending)]
+            report_rules(l2_.rules, graph, l2_)
+            l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts, answers=answers, redact=redactions(result), rules=l2_.rules)
             l2_.pending += [i for i in l2_.paths.pending if all(p.id != i.id for p in l2_.pending)]
             report_paths(l2_.paths, graph, l2_)  # confirmed paths become findings under the check for their operation
             return l1_, l2_, perf_counter() - began

@@ -20,6 +20,8 @@ Kinds:
   agent (does the model choose tools to run; what limits the steps; does a person approve).
 - `review_path`: one way in -> dangerous operation path nobody has reviewed (coverage decision 1), with the code of
   every step on it and the fixed questions (l2/paths.py). Each item stands alone: one subagent can answer it.
+- `prompt_rules`: a prompt given to a model call whose tools or output can do something dangerous (coverage decision 5):
+  list every rule it states and the line of code that enforces each, or none (l2/prompt_rules.py).
 - `refute`: a high, critical or unrated claim from a `review_path` answer that passed the checks, for a different
   subagent to try to refute (coverage decision 2). It carries the claim and the path, not the first answer's reasoning.
 
@@ -36,9 +38,9 @@ from vibesecure.l1.usage import UseSite
 from vibesecure.l1.labels import STDLIB, LabelResult, _wanted, label_package
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 
-Kind = Literal["label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute"]
+Kind = Literal["label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules"]
 MAX_ITEMS = 500
-KINDS: tuple[Kind, ...] = ("label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute")
+KINDS: tuple[Kind, ...] = ("label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules")
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,8 @@ class PendingItem:
     # path items: code outside the path's own steps, (file, first line, last line, "gate" or "context", why shown). A gate
     # is code that code confirmed runs before the operation on this path; context is shown only to help, never evidence.
     gates: tuple[tuple[str, int, int, str, str], ...] = ()
+    # prompt_rules items (and their refutations): labelled blocks of code, (label, file, first line, last line, what it is)
+    blocks: tuple[tuple[str, str, int, int, str], ...] = ()
     severity: str = ""  # path items: the path's severity, decided by code
     rejected: str = ""  # why the agent's last answer to this item was rejected: the item is asked again
 

@@ -47,6 +47,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "suppressed": [{"finding": f.model_dump(mode="json"), "prevented_by": quote} for f, quote in l2.suppressed],
         # Coverage decision 1: every way in -> dangerous operation path and its state; the full list is in paths.json.
         "paths": {"counts": l2.paths.counts(), "open": len(l2.paths.open), "summary": l2.paths.summary()} if l2.paths is not None else None,
+        # Coverage decision 5: every rule a prompt states and whether code enforces it.
+        "prompt_rules": {"summary": l2.rules.summary(), "prompts": l2.rules.prompts, "rules": [r.as_json() for r in l2.rules.rules]} if l2.rules is not None else None,
         "vendored_findings": len(l0.vendored_findings),
         # Findings about the docs site and dev-only packages: not in the verdict counts, kept here in full (l0/scope.py).
         "hidden_findings": {"note": hidden_note(hidden or []), "count": len(hidden or []), "findings": [f.model_dump(mode="json") for f in ordered(hidden or [])]},
