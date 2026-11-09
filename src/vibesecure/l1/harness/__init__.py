@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from vibesecure.l1.endpoints import EndpointDef
-from vibesecure.l1.gaps import AGENT_UNJUDGED, PROMPT_UNTRACED, ROLE_UNREVIEWED, UNKNOWN_ENTRY, Gap
-from vibesecure.l1.resolvers.entries import EntryResult, resolve_entries
+from vibesecure.l1.gaps import AGENT_UNJUDGED, PROMPT_UNTRACED, ROLE_UNREVIEWED, Gap
 from vibesecure.l1.harness.agents import AgentContext, build_agents
+from vibesecure.l1.pending import PendingItem
 from vibesecure.l1.harness.concurrency import build_concurrency
 from vibesecure.l1.harness.content import ContentTracer
 from vibesecure.l1.harness.defences import build_defences
@@ -48,13 +48,13 @@ class StoreAccess:
 @dataclass
 class HarnessResult:
     store_access: list[StoreAccess] = field(default_factory=list)
-    entries: EntryResult = field(default_factory=EntryResult)
     nodes: list[Node] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     counts: Counter[str] = field(default_factory=Counter)
     gaps: list[Gap] = field(default_factory=list)
     attr_updates: dict[str, dict[str, Any]] = field(default_factory=dict)  # attributes to merge into nodes the harness did not create
     roles: RoleResult = field(default_factory=RoleResult)  # D10 labels of the repo's own functions
+    pending: list[PendingItem] = field(default_factory=list)  # agent judgements waiting for the coding agent
 
     def summary(self) -> str:
         c = self.counts
@@ -73,7 +73,6 @@ def build_harness(
     endpoints: list[EndpointDef],
     ctx: AgentContext,
     browser_files: frozenset[str] = frozenset(),
-    config_files: list[str] | None = None,
     env_reads: list[EnvRead] | None = None,
 ) -> HarnessResult:
     res = HarnessResult()
@@ -109,6 +108,7 @@ def build_harness(
     res.edges += agents.edges
     res.counts.update({"agents": agents.agents, "tools": agents.tools, "gates": agents.gates, "approval_routes": agents.approval_routes})
     res.gaps += [Gap(f"agent loop not judged: {u}", AGENT_UNJUDGED, u.split(":")[0]) for u in agents.unresolved]
+    res.pending += agents.pending
     tools = {str(n.attrs["function"]): "tool_result" for n in [*agents.nodes, *operations.nodes] if n.type.value == "Tool" and "function" in n.attrs}
     tracing: dict[tuple[str, int], tuple[ExternalCall, str]] = {(x.file, x.end_byte): (x, lab.operation) for x in cg.externals if x.via != "decorator" and (lab := labels.get(x)) is not None}
     tracer = ContentTracer(cg, tracing, stops=tools)
@@ -153,14 +153,7 @@ def build_harness(
     # No tool stops here: tracing a sink's data into a tool's code must reach the tool's own parameters.
     flow_tracer = ContentTracer(cg, tracing)
     flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, callbacks, browser_files, flow_tracer)
-    # Uncalled functions that reach a risky call: a model may prove that outside data arrives through one.
-    unknown = [g for g in flows.gaps if g.kind == UNKNOWN_ENTRY]
-    if unknown:
-        proven = resolve_entries(cg, unknown, ctx, config_files or [])
-        res.entries = proven
-        if proven.found:
-            extra = {f: Callback(f, e.source_kind, e.trust, model=True, confidence=e.confidence) for f, e in proven.found.items()}
-            flows = build_flows(cg, sinks, reads, op_by_end, endpoints, tool_fns, {**callbacks, **extra}, browser_files, flow_tracer)
+    # Uncalled functions that reach a risky call stay `unknown_entry` gaps: nothing here guesses who calls them.
     for access in [*sinks, *reads]:
         if access.operation in ("db_read", "db_write", "vector_query", "vector_write"):
             names = tuple(sorted(_store_names(flow_tracer, cg, access.call, access.operation)))

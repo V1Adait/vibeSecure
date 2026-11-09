@@ -9,9 +9,8 @@ from vibesecure.l0.coverage import list_files
 from vibesecure.l1.cli_inputs import find_cli_flags
 from vibesecure.l1.inventory import build_inventory
 from vibesecure.l1.launch import LaunchPoint, find_launch_points
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l1.resolve import CodeGraph, build_code_graph
-from vibesecure.l1.resolvers.onpath import find_on_path
 from vibesecure.schema.graph import EdgeType, NodeType
 
 CLI = """\
@@ -160,12 +159,6 @@ def test_the_same_point_is_listed_once_in_a_stable_order(repo: tuple[Path, CodeG
     assert again == points and len({(p.function, p.kind, p.via) for p in points}) == len(points)
 
 
-def test_a_launch_point_is_an_entry_for_on_path_resolution(repo: tuple[Path, CodeGraph, list[LaunchPoint]]) -> None:
-    _, cg, points = repo
-    path = find_on_path(cg, [], points)
-    assert path.relevant is not None and path.includes("pkg/cli.py::helper")  # main calls helper
-
-
 def test_the_ids_do_not_move_when_lines_are_added_above(tmp_path: Path) -> None:
     root = write(tmp_path / "repo", {**FILES, "pkg/cli.py": "# one\n# two\n\n" + CLI})
     points = find_launch_points(root, list_files(root), graph(root, tmp_path), [])
@@ -200,7 +193,7 @@ def scanned(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteG
     tmp = tmp_path_factory.mktemp("scan")
     root = write(tmp / "repo", FILES)
     store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None, work_dir=tmp / "work")
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp / "work")
     return l1, store
 
 

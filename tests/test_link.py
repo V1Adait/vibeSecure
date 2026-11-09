@@ -1,15 +1,15 @@
 from pathlib import Path
 from typing import Any
 
-from tests.test_classify import APP, BASE, Scripted, both_views_agree
+from tests.test_classify import APP, BASE
 from tests.test_inventory import make_repo
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.graph.traversal import reachable_from, to_networkx
 from vibesecure.l0.coverage import build_coverage, list_files
 from vibesecure.l0.types import ToolRun, ToolStatus
 from vibesecure.l1.link import module_id, package_id
-from vibesecure.l1.pipeline import ModelSetup, run_l1
-from vibesecure.model.budget import Budget
+from vibesecure.l1.answers import AnswerStore
+from vibesecure.l1.pipeline import run_l1
 from vibesecure.schema.evidence import Evidence, SyntaxSpan
 from vibesecure.schema.finding import FixType, Layer, Severity, stable_finding_id, Finding
 from vibesecure.schema.graph import EdgeType, NodeType
@@ -24,16 +24,23 @@ def finding(file: str, check: str, **attrs: Any) -> Finding:
     )  # fmt: skip
 
 
+def classified_by_agent() -> AnswerStore:
+    """The coding agent's answer: anthropic is an LLM client, quoting the code that uses it."""
+    answers = AnswerStore()
+    answers.submit("classify:pypi:anthropic", "classify_package",
+                   {"summary": "x", "capabilities": [{"tag": "llm_client", "proposed_tag": "", "why": "x", "quote": "anthropic.Anthropic()"}], "confidence": 0.9})  # fmt: skip
+    return answers
+
+
 def build(tmp_path: Path, files: dict[str, str], findings: list[Finding] | None = None) -> SqliteGraphStore:
     root = make_repo(tmp_path / "repo", files)
     store = SqliteGraphStore()
-    models = ModelSetup(Scripted(both_views_agree), None, "test/model", "none", "test")
     file_list = list_files(root)
     from vibesecure.l0.scan import L0Result
 
     coverage = build_coverage(file_list, [ToolRun(tool="opengrep", status=ToolStatus.OK, scanned_files=["app.py"])])
     l0 = L0Result(findings=findings or [], runs=[], coverage=coverage)
-    run_l1(root, file_list, store, None, l0=l0, models=models, budget=Budget(), fetch=None, work_dir=tmp_path / "work")
+    run_l1(root, file_list, store, None, l0=l0, fetch=None, work_dir=tmp_path / "work", answers=classified_by_agent())
     return store
 
 
@@ -82,14 +89,14 @@ def test_the_graph_survives_a_rerun_without_duplicates(tmp_path: Path) -> None:
     store = build(tmp_path, BASE)
     first = (len(list(store.nodes())), len(list(store.edges())))
     root = tmp_path / "repo"
-    run_l1(root, list_files(root), store, None, models=ModelSetup(Scripted(both_views_agree), None, "m", "n", "t"), fetch=None, work_dir=tmp_path / "work")
+    run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "work", answers=classified_by_agent())
     assert (len(list(store.nodes())), len(list(store.edges()))) == first
 
 
-def test_without_a_model_the_map_is_built_and_says_what_it_could_not_classify(tmp_path: Path) -> None:
+def test_without_answers_the_map_is_built_and_says_what_it_could_not_classify(tmp_path: Path) -> None:
     root = make_repo(tmp_path / "repo", BASE)
     store = SqliteGraphStore()
-    result = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None, work_dir=tmp_path / "work")
+    result = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "work")
     pkg = store.get_node(package_id("pypi", "anthropic"))
     assert pkg is not None and pkg.attrs["classification"] == "unclassified" and pkg.attrs["state"] == "used"
     assert result.mapped == (0, 1) and result.ai_components() == []

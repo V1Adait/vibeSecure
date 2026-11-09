@@ -8,7 +8,6 @@ import pytest
 
 from vibesecure.l1.knowledge import KnowledgeError, default_knowledge_dir, load_knowledge
 from vibesecure.l1.labels import DEFINITIONS, Operation, SymbolLabelOut, label_symbols, LabelContext, summary
-from vibesecure.model.budget import Budget
 
 OPERATIONS = frozenset(get_args(Operation))
 NEW_OPERATIONS = {"validate", "sanitise", "authorize", "rate_limit", "sandbox", "crypto", "spawn_task", "lock", "atomic_op"}
@@ -138,7 +137,7 @@ def test_the_pack_folder_ships_in_the_wheel_layout() -> None:
 # ------------------------------------------------------------------------------------ labelling with no model
 
 
-def test_a_scan_with_no_model_still_labels_what_the_packs_cover(tmp_path: Path) -> None:
+def test_a_scan_with_no_answers_still_labels_what_the_packs_cover(tmp_path: Path) -> None:
     from vibesecure.l0.coverage import list_files
     from vibesecure.l1.inventory import build_inventory
     from vibesecure.l1.resolve import build_code_graph
@@ -153,28 +152,28 @@ def test_a_scan_with_no_model_still_labels_what_the_packs_cover(tmp_path: Path) 
     files = list_files(root)
     inventory = build_inventory(root, files)
     graph = build_code_graph(root, files, inventory, tmp_path / "w")
-    result = label_symbols(graph, inventory, [], LabelContext(root=root, adapter=None, budget=Budget(), model="none"))
+    result = label_symbols(graph, inventory, [], LabelContext(root=root))
     by_symbol = {k[1]: v for k, v in result.labels.items()}
     assert by_symbol["subprocess.run"].operation == "shell" and by_symbol["subprocess.run"].source == "knowledge"
     assert by_symbol["subprocess.run"].unsafe_args[0].arg == "shell" and by_symbol["subprocess.run"].confidence == 0.85  # drafted, not yet reviewed
     assert by_symbol["_pickle.loads"].failure == "raises" and by_symbol["requests.get"].returns_external_data
     assert "leftpadx.pad" not in by_symbol  # nothing in the pack: not guessed
-    assert result.from_knowledge == len(result.labels) == 4 and result.asked == 0
+    assert result.from_knowledge == len(result.labels) == 4 and result.from_agent == 0
     text = summary(result)
-    assert "4 from knowledge packs" in text and "no model" in text
+    assert "4 from knowledge packs, 0 by your coding agent" in text
 
 
 def test_pack_labels_become_static_graph_nodes_that_carry_the_facts(tmp_path: Path) -> None:
     from vibesecure.graph.sqlite_store import SqliteGraphStore
     from vibesecure.l0.coverage import list_files
-    from vibesecure.l1.pipeline import ModelSetup, run_l1
+    from vibesecure.l1.pipeline import run_l1
     from vibesecure.schema.evidence import ResolvedBy
 
     root = tmp_path / "repo"
     root.mkdir()
     (root / "app.py").write_text("import html, subprocess\n\n\ndef f(raw, cmd):\n    subprocess.run(cmd, shell=True)\n    return html.escape(raw)\n", encoding="utf-8")
     store = SqliteGraphStore(tmp_path / "graph.db")
-    run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "d", "no model"), fetch=None, work_dir=tmp_path / "w")
+    run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "w")
     nodes = {n.attrs["operation"]: n for n in store.nodes() if "operation" in n.attrs}
     shell, clean = nodes["shell"], nodes["sanitise"]
     assert shell.resolved_by == ResolvedBy.STATIC and shell.attrs["labelled_by"] == "knowledge pack (drafted)"

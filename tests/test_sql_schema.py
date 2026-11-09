@@ -15,17 +15,16 @@ from typing import Any
 import pytest
 
 import vibesecure.l1.sql.read as read_module
+from tests.agent import scan_with_agent
 from tests.test_harness_js import decide
-from tests.test_classify import Scripted
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import BinaryError, ChecksumMismatch, UnsupportedPlatform
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l1.sql.pgbinary import PglastPin, WheelPin, _unpack, ensure_pglast, load_pin
 from vibesecure.l1.sql.pgparse import parse_sql_files
 from vibesecure.l1.sql.read import SchemaResult, read_schema
 from vibesecure.l1.sql.schema import Schema, build_schema
-from vibesecure.model.budget import Budget
 from vibesecure.schema.graph import EdgeType, NodeType
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -227,9 +226,7 @@ def mapped(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGr
     mp = pytest.MonkeyPatch()
     mp.setattr(read_module, "parse_sql_files", replay)
     try:
-        store = SqliteGraphStore()
-        l1 = run_l1(FIXTURE, list_files(FIXTURE), store, None, models=ModelSetup(Scripted(decide()), None, "test/model", "none", "t"),
-                    budget=Budget(), fetch=None, work_dir=tmp_path_factory.mktemp("w"), pglast=lambda: Path("."))  # fmt: skip
+        l1, store, _, _ = scan_with_agent(FIXTURE, tmp_path_factory.mktemp("w"), decide(FIXTURE), pglast=lambda: Path("."))
     finally:
         mp.undo()
     return l1, store

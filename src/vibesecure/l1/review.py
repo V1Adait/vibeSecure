@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from vibesecure.graph.store import GraphStore
-from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerStore, schema_text
+from vibesecure.cache.content_hash_cache import default_cache_dir
+from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerStore, SharedAnswers, schema_text
 from vibesecure.l1.pending import KINDS, PendingItem
 from vibesecure.l1.slices import RedactMap, build_slice
 from vibesecure.schema.graph import NodeType
@@ -32,6 +33,7 @@ HOW_TO_ANSWER: dict[str, str] = {
     "judge": "Say whether the code shown prevents the problem: confirmed (it does not), mitigated (it does: copy the line that does it into mitigation_quote) or unclear.",
     "classify_package": "Say what this package is used for in the repo: one claim per capability, each with a quote copied from the code that uses it (the call shown, or another place the repo uses the package). A claim without a quote found in that code is dropped.",
     "resolve_call": "Say which repo function(s) this call runs, by id from `candidates` (a function not listed cannot be chosen), and copy a line from the call's code or a candidate's first line that supports it into evidence_quote. Leave targets empty if the code does not say.",
+    "agent": "Say whether this is an agent: is_agent_loop true only if the model's reply chooses functions (tools) that the code then runs, and the loop or library continues on their results. A function the application always calls with the model's text as input (an app under test, a scorer, a callback) is not a tool. Copy the code that limits the number of steps into step_limit_quote (empty if nothing does) and any code that holds a tool until a person approves it into deferral_quote. For a loop, give each call site listed in `detail` (D1, D2...) a role: runs_tool, gate (decides whether a tool may run) or other. Quotes must be copied exactly from the code shown.",
 }
 
 
@@ -42,6 +44,8 @@ def _span(store: GraphStore, item: PendingItem) -> tuple[str, int, int]:
         if node is not None:
             ev = node.evidence
             return ev.file, ev.start_line, min(ev.end_line, ev.start_line + MAX_LINES)
+    if item.end_line > item.line:  # the item names its own range (an agent loop, a model call handed tools)
+        return item.file, item.line, min(item.end_line, item.line + MAX_LINES)
     return item.file, item.line, item.line
 
 
@@ -71,7 +75,8 @@ def write_pending(out_dir: Path, store: GraphStore, root: Path, items: Sequence[
         sl = build_slice(root, file, first, last, redact, context=3) if file and first else None
         extra = {"candidates": _candidates(store, root, item, redact)} if item.kind == "resolve_call" else {}
         entries.append({
-            **extra, "kind": item.kind, "id": item.id, "subject": item.subject, "why": item.why, "file": file, "line": first,
+            **extra, **({"detail": item.detail} if item.detail else {}), **({"version": item.version} if item.version is not None else {}),
+            "kind": item.kind, "id": item.id, "subject": item.subject, "why": item.why, "file": file, "line": first,
             "how_to_answer": HOW_TO_ANSWER[item.kind], "answerable": item.kind not in UNSUPPORTED,
             "code": sl.numbered if sl is not None else "",
         })  # fmt: skip
@@ -115,13 +120,15 @@ def verdict(out_dir: Path) -> dict[str, Any]:
     return {"state": state, "waiting": len(waiting), "waiting_by_kind": by_kind, "answered_not_applied": len(answered), "not_answerable": len(cannot), "target": target}
 
 
-def answer(out_dir: Path, item_id: str, raw: dict[str, object]) -> str:
-    """Record an answer for an item in the queue. Returns what was recorded."""
+def answer(out_dir: Path, item_id: str, raw: dict[str, object], cache_dir: Path | None = None) -> str:
+    """Record an answer for an item in the queue. Returns what was recorded. A package-level answer with a known
+    package version is also kept in the shared cache (`cache_dir`, default the user's cache directory)."""
     _, items = load_pending(out_dir)
     item = next((i for i in items if i["id"] == item_id), None)
     if item is None:
         raise ValueError(f"no pending item with id {item_id!r} (see `vibesecure review next`)")
-    AnswerStore.in_dir(out_dir).submit(item_id, item["kind"], raw)
+    version = item.get("version")
+    AnswerStore.in_dir(out_dir, SharedAnswers.in_dir(cache_dir or default_cache_dir())).submit(item_id, item["kind"], raw, version if isinstance(version, str) else None)
     return f"recorded for {item['kind']} {item['subject']}; it takes effect on the next scan with --out {out_dir}"
 
 

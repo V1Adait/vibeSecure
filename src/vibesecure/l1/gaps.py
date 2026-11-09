@@ -30,7 +30,7 @@ NO_ROUTES = "no_routes"
 PACKAGE_UNCLASSIFIED = "package_unclassified"
 FILE_EXCLUDED = "file_excluded"  # minified, too large, unreadable or failed to parse
 DYNAMIC_IMPORT = "dynamic_import"
-ROLE_UNREVIEWED = "role_unreviewed"  # a function on a request path that nobody (no model, no budget) has said is or is not a check
+ROLE_UNREVIEWED = "role_unreviewed"  # a function on a request path that your coding agent has not yet said is or is not a check
 ANALYSIS_FAILED = "analysis_failed"  # our own analysis crashed on this function or stage; the scan went on without it, and the verdict says so
 
 # Calls through these are unresolved because the callee is chosen at run time, so a model can pick

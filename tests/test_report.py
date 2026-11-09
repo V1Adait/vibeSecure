@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_classify import Scripted
+from tests.agent import l2_with_agent, scan_with_agent
 from tests.test_l2_engine import FIXTURES, scripted
 from vibesecure.cli.main import EXIT_CLEAN, EXIT_USAGE, main, show_graph
 from vibesecure.graph.sqlite_store import SqliteGraphStore
@@ -13,10 +13,9 @@ from vibesecure.graph.view import build_security_view
 from vibesecure.l0.coverage import build_coverage, list_files
 from vibesecure.l0.scan import L0Result
 from vibesecure.l0.types import ToolRun, ToolStatus
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.engine import CheckRun
-from vibesecure.model.budget import Budget
 from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE, STATS_FILE, VIEW_FILE, build_report, build_run_stats, write_outputs
 from sarif_pydantic import Level, load
 from vibesecure.report.html import HTML_FILE
@@ -35,13 +34,15 @@ def l0_for(files: list[str], runs: list[ToolRun] | None = None) -> L0Result:
 
 
 def scan_to(out: Path, repo: Path = ROUTES) -> tuple[L0Result, L1Result, L2Result]:
-    """L1 and L2 on `repo` with recorded model answers, the graph kept in out/graph.db."""
+    """L1 and L2 on `repo` with the scripted coding agent's answers, the final graph kept in out/graph.db."""
     out.mkdir(parents=True, exist_ok=True)
     files = list_files(repo)
-    store, adapter = SqliteGraphStore(out / GRAPH_FILE), Scripted(scripted(RULES, PACKAGES))
+    decide = scripted(RULES, PACKAGES).for_repo(repo)
     l0 = l0_for(files)
-    l1 = run_l1(repo, files, store, None, l0=l0, models=ModelSetup(adapter, None, "test/model", "none", "t"), budget=Budget(), fetch=None, work_dir=out / "w")
-    l2 = run_l2(store, repo, adapter=adapter, budget=l1.budget, model="test/model", labelled=bool(l1.labels.labels))
+    _, _, answers, _ = scan_with_agent(repo, out / "w", decide, l0=l0)  # the agent answers the map's items
+    store = SqliteGraphStore(out / GRAPH_FILE)
+    l1 = run_l1(repo, files, store, None, l0=l0, fetch=None, work_dir=out / "w", answers=answers)  # the scan the report is made from
+    l2 = l2_with_agent(store, repo, decide, answers, labelled=bool(l1.labels.labels))
     store.close()
     return l0, l1, l2
 
@@ -85,7 +86,7 @@ def test_findings_with_something_not_run_say_the_result_is_partial(scanned: tupl
 # ---------------------------------------------------------------------------------- report.json
 
 
-def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
+def test_report_json_has_the_verdict_findings_checks_and_coverage(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
     out, l0, l1, l2 = scanned
     view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
     paths = write_outputs(out, ROUTES, combined_verdict(l0, l2), l0, l1, l2, view)
@@ -96,7 +97,7 @@ def test_report_json_has_the_verdict_findings_checks_coverage_and_model_use(scan
     first = report["findings"][0]
     assert first["layer"] == "l2" and first["fix_type"] == "generated" and first["needs_verification"] is True and first["evidence"]["span"]["start_byte"] is not None
     assert {c["id"]: c["ran"] for c in report["checks"]} == {"route-without-auth": True, "table-without-rls": True, "untrusted-input-to-memory-or-tool": True, "auth-after-risky-work": True, "untrusted-content-steers-privileged-model": True, "untrusted-input-to-dangerous-call": True, "prompt-only-constraint": True, "lethal-trifecta": True, "unbounded-agent-loop": True, "memory-shared-across-users": True, "secret-env-fails-open": True, "unlocked-shared-state": True, "check-fails-open": True, "tool-acts-with-app-privilege": True, "model-call-without-output-limit": True, "model-call-without-timeout": True, "route-model-call-without-rate-limit": True, "telemetry-sends-data-out": True, "agent-started-without-visible-limits": True, "credentials-saved-in-plain-file": True}
-    assert report["model_use"]["calls"] > 0 and report["model_use"]["cost_usd"] >= 0 and "label-symbols" in report["model_use"]["by_step"]
+    assert "model_use" not in report  # vibesecure calls no model
     assert report["coverage"]["call_sites"] > 0 and report["outputs"] == {"graph": GRAPH_FILE, "graph_page": HTML_FILE, "security_view": VIEW_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE}
 
 
@@ -108,7 +109,6 @@ def test_the_reports_are_the_same_for_the_same_scan(tmp_path: Path) -> None:
         view = build_security_view(SqliteGraphStore(out / GRAPH_FILE))
         write_outputs(out, ROUTES, combined_verdict(l0, l2), l0, l1, l2, view)
         report = json.loads((out / REPORT_FILE).read_text(encoding="utf-8"))
-        report["model_use"].pop("cost_usd")  # a recorded model reports a fixed cost; the rest must match exactly
         texts.append((json.dumps(report, sort_keys=True), (out / VIEW_FILE).read_text(encoding="utf-8")))
     assert texts[0] == texts[1]
 
@@ -226,12 +226,11 @@ def test_sarif_is_the_same_for_the_same_scan_and_empty_when_nothing_was_found(tm
     assert build_sarif(l0_for(["a.ts"]), L2Result()).runs[0].results == []
 
 
-def test_run_stats_has_time_and_cost_per_phase_and_step_and_report_json_does_not(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
+def test_run_stats_has_time_per_phase_and_report_json_does_not(scanned: tuple[Path, L0Result, L1Result, L2Result]) -> None:
     _, l0, l1, _ = scanned
     stats = build_run_stats(l0, l1, l0_seconds=1.25, l2_seconds=0.5)
     assert stats["format"] == "vibesecure.run-stats/1" and stats["seconds"]["l0_scanners"] == 1.25 and stats["seconds"]["l2_checks"] == 0.5
-    assert any(k.startswith("l1: ") for k in stats["seconds"]) and stats["cap_usd"] == 2.0
-    assert "label-symbols" in stats["model_steps"] and set(stats["model_steps"]["label-symbols"]) == {"calls", "cost_usd", "call_seconds"}
+    assert any(k.startswith("l1: ") for k in stats["seconds"]) and set(stats) == {"format", "seconds", "scanners"}
     report = build_report(ROUTES, combined_verdict(l0, L2Result()), l0, l1, L2Result())
     assert "seconds" not in json.dumps(report) and "timings" not in report  # report.json stays the same between runs
 

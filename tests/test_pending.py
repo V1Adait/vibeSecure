@@ -6,31 +6,29 @@ from pathlib import Path
 import pytest
 
 from tests.helpers import finding
-from tests.test_classify import Scripted
-from tests.test_l2_engine import FIXTURES, judge_says
+from tests.test_l2_engine import FIXTURES
 from tests.test_l2_checks import G, route, spec as check_spec
 from tests.test_report import l0_for
+from tests.agent import judge_says, l2_with_agent
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
 from vibesecure.l1.pending import KINDS, PendingItem, collect_pending, count_by_kind
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.candidates import Candidate
 from vibesecure.l2.engine import CheckRun
-from vibesecure.model.budget import Budget
 from vibesecure.report.json_report import build_report
 from vibesecure.report.verdict import INCOMPLETE, ISSUES_FOUND, NO_ISSUES, combined_verdict
 from vibesecure.schema.finding import Severity
 from vibesecure.schema.graph import EdgeType, NodeType
 
-NO_KEY = ModelSetup(None, None, "m", "n", "no key")
 
 
 def scan(root: Path, tmp: Path) -> tuple[L1Result, L2Result, SqliteGraphStore]:
     store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=NO_KEY, budget=Budget(), fetch=None, work_dir=tmp / "w")
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp / "w")
     labelled = bool(l1.labels.labels) or not any(p.kind == "label_call" for p in l1.pending)
-    return l1, run_l2(store, root, adapter=None, budget=l1.budget, model="m", labelled=labelled), store
+    return l1, run_l2(store, root, labelled=labelled), store
 
 
 @pytest.fixture(scope="module")
@@ -47,8 +45,8 @@ def test_with_no_key_a_library_a_pack_covers_is_labelled_and_the_checks_run(tain
     l1, l2, _ = taint
     assert l1.labels.by_source() == {"knowledge": 2} and l2.not_run == [] and len(l2.runs) == 20
     shell = [f for f in l2.findings if f.check_id == "untrusted-input-to-dangerous-call"]
-    assert len(shell) == 2 and {f.severity for f in shell} == {Severity.CRITICAL, Severity.HIGH}  # subprocess.run from the pack's label; the one without shell=True a step lower, found with no key and no budget spent
-    assert l1.budget.calls == 0 and l1.budget.cost_usd == 0
+    assert len(shell) == 2 and {f.severity for f in shell} == {Severity.CRITICAL, Severity.HIGH}  # subprocess.run from the pack's label; the one without shell=True a step lower, found with no answers at all
+
 
 
 def test_what_nothing_covered_is_listed_as_pending_not_guessed(taint: tuple[L1Result, L2Result, SqliteGraphStore]) -> None:
@@ -97,7 +95,7 @@ def test_stdlib_calls_nobody_would_care_about_are_not_listed(tmp_path: Path) -> 
 def test_the_collector_with_no_graph_finds_only_packages_and_roles() -> None:
     from vibesecure.l1.labels import LabelResult
 
-    items = collect_pending(None, LabelResult(), [], ["a.py::check"], has_model=False)
+    items = collect_pending(None, LabelResult(), [], ["a.py::check"])
     assert items == [PendingItem("role", "role:a.py::check", "a.py::check", items[0].why, "a.py")]
 
 
@@ -114,10 +112,10 @@ def test_an_ambiguous_row_with_no_judge_is_listed_as_pending_and_still_reported(
     route(g, "a", "/api/a")
     g.node("guard", NodeType.MIDDLEWARE, "logRequest")
     g.edge("h:a", "guard", EdgeType.GUARDED_BY)
-    result = run_l2(g.store, tmp_path, adapter=None, budget=Budget(), model="m", labelled=True)
-    assert [p.kind for p in result.pending] == ["judge"] and result.pending[0].id == "judge:route-without-auth:ep:a" and "no model" in result.pending[0].why
+    result = run_l2(g.store, tmp_path, labelled=True)
+    assert [p.kind for p in result.pending] == ["judge"] and result.pending[0].id == "judge:route-without-auth:ep:a" and "coding agent" in result.pending[0].why
     assert len(result.findings) == 1  # kept as a finding, lower confidence, and listed as unread
-    with_judge = run_l2(g.store, tmp_path, adapter=Scripted(judge_says("confirmed")), budget=Budget(), model="m", labelled=True)
+    with_judge = l2_with_agent(g.store, tmp_path, judge_says("confirmed"), labelled=True)
     assert with_judge.pending == [] and len(with_judge.findings) == 1
 
 
@@ -144,3 +142,11 @@ def test_report_json_lists_the_pending_items_and_where_labels_came_from(taint: t
     assert pending["total"] == len(l1.pending) + len(l2.pending) and len(l2.pending) == 1 and pending["label_sources"] == {"knowledge": 2} and pending["by_kind"]["classify_package"] == 2
     item = pending["items"][0]
     assert set(item) == {"kind", "id", "subject", "why", "file", "line"} and item["id"].startswith(("label:", "classify:", "role:"))
+
+
+def test_the_agent_is_asked_about_built_in_calls_like_open_and_eval() -> None:
+    """Built-ins come as `builtins.open`: they must pass the filter that keeps uninteresting standard-library calls out."""
+    from vibesecure.l1.pending import _interesting_stdlib
+
+    assert _interesting_stdlib("builtins.open") and _interesting_stdlib("builtins.eval") and _interesting_stdlib("builtins.exec")
+    assert _interesting_stdlib("subprocess.run") and not _interesting_stdlib("builtins.len") and not _interesting_stdlib("string.capwords")

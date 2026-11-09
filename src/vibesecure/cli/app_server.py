@@ -23,7 +23,6 @@ from urllib.parse import parse_qs, urlparse
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
-from vibesecure.model.budget import MAX_CAP_USD, Budget
 from vibesecure.report.html import HTML_FILE
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
@@ -62,12 +61,11 @@ class AppServer(ThreadingHTTPServer):
         self.cache_dir = cache_dir
         self._lock = threading.Lock()
         self._streaming: set[str] = set()
-        self._chat_budget: Budget | None = None
         self.map_lock = threading.Lock()
         self.map_cache: dict[tuple[str, int], bytes] = {}
 
     def begin_stream(self, cid: str) -> bool:
-        """One answer at a time per conversation, or a second tab would pay twice for the same question."""
+        """One answer at a time per conversation, or a second tab would start the agent twice for the same question."""
         with self._lock:
             if cid in self._streaming:
                 return False
@@ -77,16 +75,6 @@ class AppServer(ThreadingHTTPServer):
     def end_stream(self, cid: str) -> None:
         with self._lock:
             self._streaming.discard(cid)
-
-    def chat_budget(self, cap: float) -> Budget:
-        """The chat's own spend, for as long as the app is open. Changing the cap keeps what was already spent."""
-        with self._lock:
-            if self._chat_budget is None or self._chat_budget.hard_cap_usd != min(cap, MAX_CAP_USD):
-                fresh = Budget(max_cost_usd=cap, hard_cap_usd=cap)
-                if self._chat_budget is not None:
-                    fresh.cost_usd = self._chat_budget.cost_usd
-                self._chat_budget = fresh
-            return self._chat_budget
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -159,8 +147,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def _settings(self) -> dict[str, Any]:
-        # whether a key exists is shown so the page can grey out the key route; its value never leaves the process
-        return {**load_settings(self._cache_dir()), "key_available": bool(os.environ.get("OPENROUTER_API_KEY")), "launch_available": agent_runner.available("claude-code"), "max_cap_usd": MAX_CAP_USD}
+        return {**load_settings(self._cache_dir()), "launch_available": agent_runner.available("claude-code")}
 
     def _cache_dir(self) -> Path:
         return self.server.cache_dir or default_cache_dir()
@@ -216,12 +203,9 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                # the page may pick the route for one question ("use my key instead"); Settings holds the default
+                # the page may pick the route for one question; Settings holds the default
                 asked = body.get("route")
                 route = asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
-                if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
-                    self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
-                    return
                 if route == "launch" and not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
                     return
@@ -283,47 +267,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _stream(self, out_dir: Path, cid: str) -> None:
         chat = chats.get(out_dir, cid, self.server.cache_dir)
         waiting, route = chats.next_waiting(chat), chat.get("route")
-        if waiting is None or route not in ("key", "launch") or not self.server.begin_stream(cid):
+        if waiting is None or route != "launch" or not self.server.begin_stream(cid):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
             return
         try:
-            if route == "launch":
-                self._stream_launch(out_dir, cid, chat, waiting)
-                return
-            from vibesecure.cli import chat_memory, chat_model  # imported here: the provider SDK loads only when a key route answers
-            from vibesecure.l1.pipeline import DEFAULT_EXTRACTION_MODEL
-            from vibesecure.model.adapter import ModelUnavailable, OpenRouterAdapter
-
-            self._sse_headers()
-            try:
-                adapter = OpenRouterAdapter()
-            except ModelUnavailable:
-                self._event({"error": "no_key"})
-                return
-            model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
-            budget = self.server.chat_budget(float(load_settings(self._cache_dir())["chat_cap_usd"]))
-            trace: dict[str, Any] = {}
-            summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)  # what the model gets instead of the older messages
-            covered = summary["upto_message_id"] if summary else 0
-            earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
-            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), earlier, trace, summary["text"] if summary else "", memory.notes_text(self.server.cache_dir))
-            try:
-                for event in events:
-                    if "done" in event:
-                        done = chats.reply(out_dir, cid, event["done"] or "(no answer)", "model", self.server.cache_dir)
-                        trace["message_id"] = done["messages"][-1]["id"]
-                    self._event(event)
-            except (BrokenPipeError, ConnectionError):
-                pass  # the page went away; the question stays open and can be asked again or cancelled
-            finally:
-                events.close()  # settles the budget hold and finishes the trace now, even when the page went away
-                answered = trace.get("outcome") == "answered"
-                if trace:  # every call is traced, whatever happened to it
-                    trace.setdefault("message_id", waiting["id"])
-                    chats.record_call(out_dir, cid, "answer", "key", str(trace.pop("started")), str(trace.pop("outcome")), self.server.cache_dir, **trace)
-            if answered:  # after the answer is out, so nobody waits; a failure only means a missed suggestion or trimming covers the next question
-                chat_memory.propose_if_cued(out_dir, cid, adapter, budget, model, self.server.cache_dir)
-                chat_model.summarise_if_due(out_dir, cid, adapter, budget, model, self.server.cache_dir)
+            self._stream_launch(out_dir, cid, chat, waiting)
         finally:
             self.server.end_stream(cid)
 
@@ -335,7 +283,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _stream_launch(self, out_dir: Path, cid: str, chat: dict[str, Any], waiting: dict[str, Any]) -> None:
         """The launch route: the person's own coding agent is started, read-only, inside the scan folder, and its answer is streamed.
-        It spends nothing from the chat cap (the agent's own plan pays), so the call is traced with the cost the agent reports."""
+        The agent's own plan pays, so the call is traced with the cost the agent reports."""
         from vibesecure.cli import agent_runner, chat_model
 
         self._sse_headers()

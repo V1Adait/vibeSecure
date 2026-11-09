@@ -103,15 +103,13 @@ def build_operations(code_graph: CodeGraph | None, labels: LabelResult, package_
             "derived": ext.derived, "via": ext.via, "returns_external_data": label.returns_external_data,
             "data_arguments": list(label.data_arguments), "label_confidence": label.confidence,
             "owasp_asi": OWASP_ASI.get(label.operation, []),
-            "labelled_by": f"knowledge pack ({label.knowledge_status})" if label.source == "knowledge" else label.model,
+            "labelled_by": f"knowledge pack ({label.knowledge_status})" if label.source == "knowledge" else "agent",
             "failure": label.failure,
         }  # fmt: skip
         if label.neutralises:
             attrs["neutralises"] = list(label.neutralises)
         if label.unsafe_args:
             attrs["unsafe_args"] = [a.model_dump() for a in label.unsafe_args]
-        if label.second_opinion is not None:
-            attrs["second_opinion"] = label.second_opinion
         if label.notes:
             attrs["label_notes"] = list(label.notes)
         if ext.function_args:

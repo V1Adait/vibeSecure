@@ -1,26 +1,22 @@
-"""Untrusted data: Source nodes and the paths they take to risky calls (recorded model answers only)."""
+"""Untrusted data: Source nodes and the paths they take to risky calls (the coding agent's answers from tests/agent.py)."""
 
 import shutil
 from pathlib import Path
 
 import pytest
 
-import re
 from typing import Any
 
-from tests.test_classify import Scripted
-from tests.test_harness import judge
+from tests.agent import Decide, scan_with_agent
 from tests.test_harness import scan as scan_py
 from tests.test_harness_js import FIXTURE, decide, scan
-from tests.test_labels import _SYMBOL, labeller
 from pydantic import JsonValue
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
 from vibesecure.l1.harness.flows import config
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
-from vibesecure.model.adapter import ModelRequest
-from vibesecure.model.budget import Budget
+from vibesecure.l1.pending import PendingItem
+from vibesecure.l1.pipeline import L1Result
 from vibesecure.schema.graph import EdgeType, NodeType
 
 INSERT = "lib/notes.ts::saveNote#db_write:from.insert"
@@ -35,7 +31,7 @@ def ts(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGraphS
 
 @pytest.fixture(scope="module")
 def py(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGraphStore]:
-    l1, store, _ = scan_py(tmp_path_factory.mktemp("w"), judge())
+    l1, store, _ = scan_py(tmp_path_factory.mktemp("w"))
     return l1, store
 
 
@@ -148,14 +144,20 @@ export async function copy() {
 """
 
 
-def queue_answers(request: ModelRequest) -> dict[str, Any]:
-    answer = decide()(request)
-    if request.kind == "label-symbols":
-        for label, (_, symbol) in zip(answer["labels"], _SYMBOL.findall(request.code_slice), strict=False):
-            if symbol.endswith("Worker"):
-                label["operation"] = "queue"
-    elif re.search(r"package: bullmq", request.code_slice):
-        answer["capabilities"] = [{**c, "tag": "message_queue"} for c in labeller(request)["capabilities"]]
+def queue_answers(root: Path) -> Decide:
+    """The fixture agent, plus: a bullmq `Worker` consumes a queue, and bullmq is a message queue."""
+    base = decide(root)
+
+    def answer(item: PendingItem) -> dict[str, Any] | None:
+        if item.kind == "label_call" and item.subject.startswith("npm:bullmq ") and item.subject.endswith("Worker"):
+            return {"operation": "queue", "returns_external_data": False, "data_arguments": [], "confidence": 0.9}
+        if item.kind == "classify_package" and item.subject == "npm:bullmq":
+            from tests.agent import site_line
+
+            quote = site_line(root, item)[:20]
+            return {"summary": "x", "capabilities": [{"tag": "message_queue", "proposed_tag": "", "why": "x", "quote": quote}] if len(quote) >= 4 else [], "confidence": 0.9}
+        return base(item)
+
     return answer
 
 
@@ -178,9 +180,7 @@ def worker(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGr
     (root / "db.ts").write_text(DB, encoding="utf-8")
     (root / "worker.ts").write_text(WORKER, encoding="utf-8")
     (root / "ui.tsx").write_text(UI, encoding="utf-8")
-    store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(Scripted(queue_answers), None, "test/model", "none", "t"),
-                budget=Budget(), fetch=None, work_dir=tmp_path_factory.mktemp("w"))  # fmt: skip
+    l1, store, _, _ = scan_with_agent(root, tmp_path_factory.mktemp("w"), queue_answers(root))
     return l1, store
 
 

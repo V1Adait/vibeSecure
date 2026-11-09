@@ -27,6 +27,8 @@ from vibesecure.l1.capabilities import Capability
 from vibesecure.schema.evidence import Frozen
 
 ANSWERS_FILE = "agent-answers.json"
+SHARED_FILE = "shared-answers.json"  # in the user's cache directory, not a scan's output
+SHARED_KINDS = ("label_call", "classify_package")  # answers about a package, the same in every repo
 PENDING_FILE = "pending.json"
 AGENT_CONFIDENCE_CAP = 0.7  # as for a model's role label: an agent has read the code, not run it
 
@@ -98,8 +100,26 @@ class ResolveAnswer(Frozen):
     by: Literal["agent", "model"] = "agent"
 
 
+class DispatchRole(Frozen):
+    id: str  # a site marker from the item's detail: D1, D2...
+    role: Literal["runs_tool", "gate", "other"]
+
+
+class AgentAnswer(Frozen):
+    """Whether a loop, or a model call handed tools, is an agent (item kind `agent`). Quotes count only when found
+    in the code shown; an unfound step-limit quote means the loop is treated as unbounded."""
+
+    is_agent_loop: bool
+    step_limit_quote: str = ""
+    bounded: bool = False
+    deferral_quote: str = ""
+    dispatch: list[DispatchRole] = []  # loops only: the role of each call site listed in the item's detail
+    confidence: float = 0.5
+
+
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
+    "agent": AgentAnswer,
 }  # fmt: skip
 # Kinds that exist as pending items but cannot be answered yet: the scan has no way to use the answer.
 UNSUPPORTED: tuple[str, ...] = ()
@@ -109,30 +129,76 @@ class AnswerRejected(ValueError):
     """The answer does not fit the item's schema, or is for an item that cannot be answered."""
 
 
-class AnswerStore:
-    """The agent's answers, validated against the item's schema when they come in."""
+def _load(path: Path | None) -> dict[str, tuple[str, Frozen]]:
+    """Answers from a JSON file of {key: {"kind", "answer"}}; an entry that no longer fits its schema is skipped."""
+    out: dict[str, tuple[str, Frozen]] = {}
+    if path is None or not path.is_file():
+        return out
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    for key, entry in (raw.items() if isinstance(raw, dict) else ()):
+        kind = entry.get("kind") if isinstance(entry, dict) else None
+        schema = SCHEMAS.get(kind) if isinstance(kind, str) else None
+        if schema is None:
+            continue
+        try:
+            out[key] = (str(kind), schema.model_validate(entry.get("answer")))
+        except ValidationError:
+            continue  # a hand-edited or stale entry is ignored, never half-used
+    return out
 
-    def __init__(self, path: Path | None = None) -> None:
+
+def _save(path: Path, answers: dict[str, tuple[str, Frozen]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = {i: {"kind": k, "answer": a.model_dump()} for i, (k, a) in sorted(answers.items())}
+    path.write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def shared_version(package: str, version: str | None) -> str | None:
+    """The version a package answer is shared under: the standard library's behaviour does not depend on a
+    package version; any other package needs a known one, or the answer is not shared (one version's
+    answer must never silently stand for another's)."""
+    if package.startswith("stdlib:"):
+        return "stdlib"
+    return version or None
+
+
+class SharedAnswers:
+    """Package-level answers (`label_call`, `classify_package`) kept in the user's cache directory and reused by
+    every later scan, keyed by item id and package version. They are the same in every repo; each use is still
+    checked against that repo's code, exactly like an answer given for this scan."""
+
+    def __init__(self, path: Path) -> None:
         self.path = path
-        self._answers: dict[str, tuple[str, Frozen]] = {}
-        if path is not None and path.is_file():
-            try:
-                raw = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                raw = {}
-            for item_id, entry in (raw.items() if isinstance(raw, dict) else ()):
-                kind = entry.get("kind") if isinstance(entry, dict) else None
-                schema = SCHEMAS.get(kind) if isinstance(kind, str) else None
-                if schema is None:
-                    continue
-                try:
-                    self._answers[item_id] = (str(kind), schema.model_validate(entry.get("answer")))
-                except ValidationError:
-                    continue  # a hand-edited or stale entry is ignored, never half-used
+        self._answers = _load(path)
 
     @classmethod
-    def in_dir(cls, out_dir: Path) -> "AnswerStore":
-        return cls(out_dir / ANSWERS_FILE)
+    def in_dir(cls, cache_dir: Path) -> "SharedAnswers":
+        return cls(cache_dir / SHARED_FILE)
+
+    def get(self, item_id: str, version: str, kind: str) -> Frozen | None:
+        entry = self._answers.get(f"{item_id}@{version}")
+        return entry[1] if entry is not None and entry[0] == kind else None
+
+    def put(self, item_id: str, version: str, kind: str, answer: Frozen) -> None:
+        self._answers[f"{item_id}@{version}"] = (kind, answer)
+        _save(self.path, self._answers)
+
+
+class AnswerStore:
+    """The agent's answers, validated against the item's schema when they come in. `shared`: the cache of
+    package-level answers from earlier scans of any repo, read when this scan has no answer of its own."""
+
+    def __init__(self, path: Path | None = None, shared: SharedAnswers | None = None) -> None:
+        self.path = path
+        self.shared = shared
+        self._answers = _load(path)
+
+    @classmethod
+    def in_dir(cls, out_dir: Path, shared: SharedAnswers | None = None) -> "AnswerStore":
+        return cls(out_dir / ANSWERS_FILE, shared)
 
     def __len__(self) -> int:
         return len(self._answers)
@@ -141,29 +207,41 @@ class AnswerStore:
         entry = self._answers.get(item_id)
         return entry[1] if entry is not None and entry[0] == kind else None
 
-    def label(self, package: str, symbol: str) -> LabelAnswer | None:
-        answer = self.get(f"label:{package}:{symbol}", "label_call")
+    def _package_answer(self, item_id: str, kind: str, version: str | None) -> Frozen | None:
+        """This scan's answer, else the shared cache's for this package version (None: the version is unknown, never shared)."""
+        own = self.get(item_id, kind)
+        if own is not None or self.shared is None or version is None:
+            return own
+        return self.shared.get(item_id, version, kind)
+
+    def label(self, package: str, symbol: str, version: str | None = None) -> LabelAnswer | None:
+        answer = self._package_answer(f"label:{package}:{symbol}", "label_call", shared_version(package, version))
         return answer if isinstance(answer, LabelAnswer) else None
 
     def role(self, function: str) -> RoleAnswer | None:
         answer = self.get(f"role:{function}", "role")
         return answer if isinstance(answer, RoleAnswer) else None
 
-    def classification(self, package_key: str) -> ClassifyAnswer | None:
-        answer = self.get(f"classify:{package_key}", "classify_package")
+    def classification(self, package_key: str, version: str | None = None) -> ClassifyAnswer | None:
+        answer = self._package_answer(f"classify:{package_key}", "classify_package", shared_version(package_key, version))
         return answer if isinstance(answer, ClassifyAnswer) else None
 
     def resolution(self, function: str, callee: str) -> ResolveAnswer | None:
         answer = self.get(f"resolve:{function}:{callee}", "resolve_call")
         return answer if isinstance(answer, ResolveAnswer) else None
 
+    def agent(self, subject: str) -> AgentAnswer | None:
+        answer = self.get(f"agent:{subject}", "agent")
+        return answer if isinstance(answer, AgentAnswer) else None
+
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")
         return answer if isinstance(answer, JudgeAnswer) else None
 
-    def submit(self, item_id: str, kind: str, answer: Mapping[str, object]) -> Frozen:
+    def submit(self, item_id: str, kind: str, answer: Mapping[str, object], version: str | None = None) -> Frozen:
         """Check an answer's shape and keep it. Whether its quotes are in the code is checked when
-        the next scan uses it: the code is what decides, not this file."""
+        the next scan uses it: the code is what decides, not this file. A package-level answer with a
+        known package version (`version`, as `pending.json` gives it) is also kept in the shared cache."""
         if kind in UNSUPPORTED:
             raise AnswerRejected(f"items of kind {kind} cannot be answered yet")
         schema = SCHEMAS.get(kind)
@@ -175,14 +253,13 @@ class AnswerStore:
             raise AnswerRejected(f"the answer does not fit {kind}: {exc.errors()[0]['msg']} at {'.'.join(str(p) for p in exc.errors()[0]['loc'])}") from exc
         self._answers[item_id] = (kind, parsed)
         self.save()
+        if self.shared is not None and kind in SHARED_KINDS and version is not None:
+            self.shared.put(item_id, version, kind, parsed)
         return parsed
 
     def save(self) -> None:
-        if self.path is None:
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        body = {i: {"kind": k, "answer": a.model_dump()} for i, (k, a) in sorted(self._answers.items())}
-        self.path.write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
+        if self.path is not None:
+            _save(self.path, self._answers)
 
 
 def answerable_kinds() -> tuple[str, ...]:
@@ -196,6 +273,6 @@ def schema_text(kind: str) -> str:
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "ResolveAnswer", "RoleAnswer",
     "SCHEMAS", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip

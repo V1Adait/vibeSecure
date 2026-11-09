@@ -1,8 +1,8 @@
 """Work that is waiting for a judgement nobody has given yet: the "pending review" list.
 
 A scan answers what it can from the code and the reviewed knowledge packs. Whatever needs a
-judgement it could not get (no model key, the money cap, a model answer that failed the checks) is
-listed here instead of being guessed at or silently left out. The list is what a model-less scan
+judgement it could not make from the code and the knowledge packs (or an answer that failed the checks) is
+listed here instead of being guessed at or silently left out. The list is what the scan
 hands to the user's coding agent (the front door, phase 5), and what the report shows as
 "unreviewed". Every item has a stable id so an answer can be matched to it later.
 
@@ -14,22 +14,25 @@ Kinds:
 - `judge`: a possible finding the checks marked ambiguous and nobody has read.
 - `resolve_call`: a call a check could not follow while examining a path (which function does this
   call run?), found by the check itself (D3, option A): only calls that block a path are asked about.
+- `agent`: a loop around a model call, or a model call handed tools, that nobody has said is or is not an
+  agent (does the model choose tools to run; what limits the steps; does a person approve).
 
-A scan with nothing pending has had every judgement it asked for answered, by a pack, a model or
+A scan with nothing pending has had every judgement it asked for answered, by a knowledge pack or
 the agent. It still says nothing about what it did not ask.
 """
 
 from dataclasses import dataclass
 from typing import Literal
 
+from vibesecure.l1.answers import shared_version
 from vibesecure.l1.classify import ClassifiedPackage, pick_use_sites
 from vibesecure.l1.usage import UseSite
 from vibesecure.l1.labels import STDLIB, LabelResult, _wanted, label_package
 from vibesecure.l1.resolve.callgraph import CodeGraph
 
-Kind = Literal["label_call", "classify_package", "role", "judge", "resolve_call"]
+Kind = Literal["label_call", "classify_package", "role", "judge", "resolve_call", "agent"]
 MAX_ITEMS = 500
-KINDS: tuple[Kind, ...] = ("label_call", "classify_package", "role", "judge", "resolve_call")
+KINDS: tuple[Kind, ...] = ("label_call", "classify_package", "role", "judge", "resolve_call", "agent")
 
 
 @dataclass(frozen=True)
@@ -40,14 +43,18 @@ class PendingItem:
     why: str
     file: str = ""
     line: int = 0
+    end_line: int = 0  # 0: the item's code is read around `line` as before
+    detail: str = ""  # extra context shown with the code (an agent loop's call sites, D1, D2...)
+    version: str | None = None  # label and classify items: the package version an answer is shared under (None: not shared)
 
 
 def collect_pending(
     code_graph: CodeGraph | None, labels: LabelResult, classified: list[ClassifiedPackage], unreviewed_roles: list[str],
-    has_model: bool, uses: dict[str, list[UseSite]] | None = None,
+    uses: dict[str, list[UseSite]] | None = None, versions: dict[str, str] | None = None,
 ) -> list[PendingItem]:  # fmt: skip
     items: list[PendingItem] = []
-    why_unlabelled = "no knowledge pack covers it, and no model or coding agent has labelled it" if not has_model else "the model could not label it"
+    why_unlabelled = "no knowledge pack covers it, and your coding agent has not labelled it yet"
+    versions = versions or {}
     if code_graph is not None:
         by_key = {c.key: c for c in classified}
         seen: set[tuple[str, str]] = set()
@@ -59,12 +66,13 @@ def collect_pending(
             if not _wanted(pkg, by_key) or (ext.package == STDLIB and not _interesting_stdlib(ext.symbol)):
                 continue
             seen.add(key)
-            items.append(PendingItem("label_call", f"label:{pkg}:{ext.symbol}", f"{pkg} {ext.symbol}", why_unlabelled, ext.file, ext.start_line))
+            items.append(PendingItem("label_call", f"label:{pkg}:{ext.symbol}", f"{pkg} {ext.symbol}", why_unlabelled, ext.file, ext.start_line,
+                                     version=shared_version(pkg, versions.get(pkg))))  # fmt: skip
     for c in sorted(classified, key=lambda c: c.key):
         if c.state.value in ("used", "imported_for_effect") and c.status in ("unclassified", "unresolved"):
             sites = pick_use_sites((uses or {}).get(c.key, []))  # the first site a classifier would be shown
             items.append(PendingItem("classify_package", f"classify:{c.key}", c.key, c.reason or "nothing has classified this package",
-                                     sites[0].file if sites else "", sites[0].start_line if sites else 0))  # fmt: skip
+                                     sites[0].file if sites else "", sites[0].start_line if sites else 0, version=shared_version(c.key, versions.get(c.key))))  # fmt: skip
     for function in sorted(unreviewed_roles):
         file = function.split("::", 1)[0]
         items.append(PendingItem("role", f"role:{function}", function, "nobody has said whether this function checks identity, permission or input", file))
@@ -79,7 +87,9 @@ _INTERESTING = ("subprocess", "os.system", "os.popen", "os.remove", "os.unlink",
 
 
 def _interesting_stdlib(symbol: str) -> bool:
-    return symbol.startswith(_INTERESTING)
+    # Built-ins come as `builtins.open`, `builtins.eval`: without the prefix removed they never matched, and the agent was
+    # never asked about the calls that matter most.
+    return symbol.removeprefix("builtins.").startswith(_INTERESTING)
 
 
 def count_by_kind(items: list[PendingItem]) -> dict[str, int]:

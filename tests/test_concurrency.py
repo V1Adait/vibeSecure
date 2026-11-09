@@ -7,7 +7,7 @@ from pydantic import JsonValue
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.schema.graph import EdgeType, Node, NodeType
 
 APP = """\
@@ -78,7 +78,7 @@ def scan(tmp_path: Path, files: dict[str, str]) -> tuple[L1Result, SqliteGraphSt
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_bytes(text.encode())
     store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None, work_dir=tmp_path / "work")
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "work")
     return l1, store
 
 

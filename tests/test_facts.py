@@ -16,7 +16,6 @@ from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2 import run_l2
 from vibesecure.l2.candidates import Candidate
 from vibesecure.l2.facts import holds, run_facts, validate_params, values
-from vibesecure.model.budget import Budget
 from vibesecure.schema.finding import Severity
 from vibesecure.schema.graph import NodeType
 
@@ -76,7 +75,7 @@ def test_a_broken_playbook_means_the_check_did_not_run_not_that_it_found_nothing
     body = {"id": "bad-facts", "title": "t", "lane": "app", "severity": "high", "fix_type": "guidance", "engine": "facts",
             "params": {"node_types": ["Memory"], "when": [{"path": "attrs.x", "op": "matches"}]}}  # fmt: skip
     (checks / "bad-facts.yaml").write_text(yaml.safe_dump(body), encoding="utf-8")
-    result = run_l2(G().store, tmp_path, adapter=None, budget=Budget(), model="m", labelled=True, checks_dir=checks)
+    result = run_l2(G().store, tmp_path, labelled=True, checks_dir=checks)
     assert [r.check_id for r in result.not_run] == ["bad-facts"] and "bad condition" in result.not_run[0].not_run and result.findings == []
 
 
@@ -148,7 +147,7 @@ def test_shared_state_written_concurrently_without_a_lock_is_a_reliability_candi
 def test_the_finding_category_comes_from_the_playbook_and_defaults_to_the_lane() -> None:
     g = shared()
     g.node("mem", NodeType.MEMORY, "notes", tenancy={"keyed_by_identity": "none"}, written_by=["w"], read_into=["c"])
-    result = run_l2(g.store, Path("."), adapter=None, budget=Budget(), model="m", labelled=True)
+    result = run_l2(g.store, Path("."), labelled=True)
     got = {f.check_id: f.category for f in result.findings}
     assert got == {"unlocked-shared-state": "reliability", "memory-shared-across-users": "ai"}
 

@@ -1,7 +1,7 @@
 """Run the whole L0 layer: every tool on every repo, whatever its language or framework."""
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,6 +27,8 @@ from vibesecure.l0.osv_scanner import run_osv_scanner
 from vibesecure.l0.trivy import run_trivy
 from vibesecure.l0.zizmor import run_zizmor
 from vibesecure.l0.types import RAN, ToolRun, ToolStatus
+from pydantic import Field
+
 from vibesecure.schema.evidence import Frozen
 from vibesecure.schema.finding import Finding
 
@@ -41,6 +43,7 @@ class L0Result(Frozen):
     coverage: CoverageReport
     dependencies: list[DependencyFact] = []  # the locked dependency tree (Trivy), for L1
     dependency_note: str = ""  # why there is no dependency tree, when there is none
+    raw: list[Finding] = Field(default_factory=list, exclude=True)  # before normalising: lets `combine` normalise two parts together
 
     @property
     def complete(self) -> bool:
@@ -103,7 +106,10 @@ def run_l0(
     rules_dir: Path | None = None,
     fetch: Fetcher = download,
     timeout: float = 900.0,
+    only: Collection[str] | None = None,
 ) -> L0Result:
+    """Run the scanners side by side. `only`: run just these tools (the scan runs Gitleaks first, alone, because the
+    map needs its findings to redact secrets, and the rest in the background; `combine` joins the two results)."""
     target = target.resolve()
     rules_dir = rules_dir or default_rules_dir()
     pins = load_pins()
@@ -140,8 +146,9 @@ def run_l0(
 
     # The tools are independent and write distinct files in work_dir, so they run side by side.
     # Results are collected in TOOLS order so output stays deterministic.
-    with ThreadPoolExecutor(max_workers=len(TOOLS)) as pool:
-        outcomes = list(pool.map(one, TOOLS))
+    tools = [t for t in TOOLS if only is None or t in only]
+    with ThreadPoolExecutor(max_workers=max(1, len(tools))) as pool:
+        outcomes = list(pool.map(one, tools))
     runs = [run for run, _ in outcomes]
     raw = [f for _, found in outcomes for f in found]
     # The dependency tree comes from one more Trivy run, after the others so the binary is in place.
@@ -153,10 +160,31 @@ def run_l0(
         except (BinaryError, OSError) as exc:
             note = f"the dependency tree was not read: {exc}"
 
+    if "trivy" not in tools:
+        note = ""  # not asked for in this part of the run: `combine` takes the note from the part that ran Trivy
     return L0Result(
         findings=[_mark_vendored(f, kept) for f in normalise(raw)],
         runs=runs,
         coverage=build_coverage(files, runs, kept),
         dependencies=deps,
         dependency_note=note,
+        raw=raw,
+    )
+
+
+def combine(target: Path, first: L0Result, second: L0Result) -> L0Result:
+    """One result from two parts of a run over the same target (Gitleaks first, the rest in the background). Findings
+    are normalised again together, so duplicates across the parts merge exactly as in a single run."""
+    target = target.resolve()
+    files = list_files(target)
+    kept = package_bin_files(target, files)
+    by_tool = {r.tool: r for r in [*first.runs, *second.runs]}
+    runs = [by_tool[t] for t in TOOLS if t in by_tool]
+    return L0Result(
+        findings=[_mark_vendored(f, kept) for f in normalise([*first.raw, *second.raw])],
+        runs=runs,
+        coverage=build_coverage(files, runs, kept),
+        dependencies=[*first.dependencies, *second.dependencies],
+        dependency_note=second.dependency_note or first.dependency_note,
+        raw=[*first.raw, *second.raw],
     )

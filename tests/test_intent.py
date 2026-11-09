@@ -8,7 +8,7 @@ from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
 from vibesecure.l1.inventory import build_inventory
 from vibesecure.l1.intent import FunctionIntent, find_test_intent
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l1.resolve import CodeGraph, build_code_graph
 from vibesecure.schema.graph import NodeType
 
@@ -223,7 +223,7 @@ def scanned(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteG
     tmp = tmp_path_factory.mktemp("scan")
     root = write(tmp / "repo", FILES)
     store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None, work_dir=tmp / "work")
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp / "work")
     return l1, store
 
 

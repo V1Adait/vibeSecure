@@ -8,7 +8,7 @@ from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.graph.traversal import reachable_from, to_networkx
 from vibesecure.l0.coverage import list_files
 from vibesecure.l1.link import package_id
-from vibesecure.l1.pipeline import ModelSetup, run_l1
+from vibesecure.l1.pipeline import run_l1
 from vibesecure.schema.evidence import Evidence, SyntaxSpan
 from vibesecure.schema.finding import Finding, FixType, Layer, Severity, stable_finding_id
 from vibesecure.schema.graph import EdgeType, NodeType
@@ -35,7 +35,7 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> SqliteGraphStore:
     line = 1 + next(i for i, l in enumerate(tools) if "return await spec.run(args)" in l)
     l0 = L0Result(findings=[_finding("app/agent/tools.py", line)], runs=[], coverage=build_coverage(files, []))
     s = SqliteGraphStore()
-    run_l1(FIXTURE, files, s, None, l0=l0, models=ModelSetup(None, None, "m", "n", "no key"), fetch=None,
+    run_l1(FIXTURE, files, s, None, l0=l0, fetch=None,
            work_dir=tmp_path_factory.mktemp("work"))  # fmt: skip
     return s
 

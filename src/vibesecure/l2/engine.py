@@ -21,12 +21,10 @@ from vibesecure.l2.cooccurrence import run_co_occurrence
 from vibesecure.l2.facts import run_facts
 from vibesecure.l2.privilege import run_privilege
 from vibesecure.l2.emit import to_finding
-from vibesecure.l2.judge import JudgeContext, judge_candidates
+from vibesecure.l2.judge import MAX_NODES_SHOWN, JudgeContext, Verdict, judge_candidates
 from vibesecure.l2.pass_through import run_pass_through
 from vibesecure.l2.prune import prune
 from vibesecure.l2.taint import run_taint
-from vibesecure.model.adapter import ModelAdapter
-from vibesecure.model.budget import Budget
 from vibesecure.schema.catalogue import CheckSpec
 from vibesecure.schema.finding import Finding
 
@@ -79,16 +77,30 @@ class L2Result:
 
 
 MAX_ROLE_ITEMS = 40
-NOT_LABELLED = "needs labelled library calls (none was labelled: no knowledge pack covers the calls, and no model key or coding-agent answers were given)"
+NOT_LABELLED = "needs labelled library calls (none was labelled: no knowledge pack covers the calls, and your coding agent has not answered the label_call items yet)"
+
+
+def _judge_item(store: GraphStore, check_id: str, v: Verdict) -> PendingItem:
+    """A `judge` item for the coding agent: the subject's code, plus what a judge needs to read it, which the item's code
+    alone does not carry: the check's question, the fact that raised the row, and where the related code is (a guard,
+    the nodes on the path)."""
+    c = v.candidate
+    node = store.get_node(c.subject)
+    places = []
+    for related_id in c.related[:MAX_NODES_SHOWN]:
+        related = store.get_node(related_id)
+        if related is not None:
+            places.append(f"- {related.type.value} {related.name[:80]} at {related.evidence.file}:{related.evidence.start_line}")
+    question = c.check.judge_question or "Does the code shown prevent the problem described?"
+    detail = f"Question: {question}\nFact: {c.detail}" + ("\nAlso read:\n" + "\n".join(places) if places else "")
+    return PendingItem("judge", f"judge:{check_id}:{c.subject}", c.subject, v.why or "nobody has read the code",
+                       file=node.evidence.file if node else "", detail=detail)  # fmt: skip
 
 
 def run_l2(
     store: GraphStore,
     root: Path,
     *,
-    adapter: ModelAdapter | None,
-    budget: Budget,
-    model: str,
     cache: ContentHashCache | None = None,
     redact: RedactMap | None = None,
     labelled: bool,
@@ -96,12 +108,12 @@ def run_l2(
     answers: AnswerStore | None = None,
     ask_roles: bool = False,
 ) -> L2Result:
-    """`labelled`: the graph's library calls were labelled by someone: a reviewed knowledge pack, a
-    model, or the user's coding agent (or there were no unlabelled calls to wait for). The checks
+    """`labelled`: the graph's library calls were labelled by someone: a reviewed knowledge pack or the
+    user's coding agent (or there were no unlabelled calls to wait for). The checks
     read labelled calls (sinks, sources, identity checks); with none labelled they cannot say
     anything and report that they did not run, never "no findings"."""
     result = L2Result()
-    ctx = JudgeContext(root=root, adapter=adapter, budget=budget, model=model, cache=cache, redact=redact, answers=answers)
+    ctx = JudgeContext(root=root, cache=cache, redact=redact, answers=answers)
     for spec in load_catalogue(checks_dir):
         run = CheckRun(spec.id, spec.title)
         result.runs.append(run)
@@ -137,8 +149,7 @@ def run_l2(
         verdicts = judge_candidates(store, kept.kept, ctx)
         for v in verdicts:
             if v.verdict == "unjudged" and v.candidate.judge:
-                node = store.get_node(v.candidate.subject)
-                result.pending.append(PendingItem("judge", f"judge:{spec.id}:{v.candidate.subject}", v.candidate.subject, v.why or "nobody has read the code", file=node.evidence.file if node else ""))
+                result.pending.append(_judge_item(store, spec.id, v))
         run.judged = sum(1 for v in verdicts if v.verdict in ("confirmed", "mitigated", "unclear"))
         with store.batch():
             for v in verdicts:

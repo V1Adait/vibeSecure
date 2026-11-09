@@ -1,20 +1,17 @@
-"""Agent anatomy for TypeScript: prompts, context, memory, tools and library-managed loops (recorded model answers only)."""
+"""Agent anatomy for TypeScript: prompts, context, memory, tools and library-managed loops (the coding agent's answers
+from tests/agent.py)."""
 
-import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.test_classify import Scripted
-from tests.test_labels import _SYMBOL, labeller
+from tests.agent import Decide, fixture_agent, scan_with_agent
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.harness.agents import PREFIX_MANAGED
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
-from vibesecure.model.adapter import ModelRequest
-from vibesecure.model.budget import Budget
+from vibesecure.l1.pending import PendingItem
+from vibesecure.l1.pipeline import L1Result
 from vibesecure.schema.graph import EdgeType, NodeType
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "nextjs-supabase-ai"
@@ -22,36 +19,21 @@ RULES = [("streamText", "llm_call", True, ["system", "messages"]), ("ai.tool", "
          ("openai", "model_config", False, []), (".insert", "db_write", False, ["0"]), (".select", "db_read", True, [])]  # fmt: skip
 PACKAGES = {"ai": "llm_client", "@ai-sdk/openai": "llm_client", "@supabase/supabase-js": "db_client"}
 STREAM = "app/api/chat/route.ts::POST#llm_call:ai.streamText"
+Mapped = tuple[L1Result, SqliteGraphStore, list[PendingItem]]
 
 
-def decide(is_agent: bool = True, limit: str = "maxSteps: 5") -> Any:
-    def answer(request: ModelRequest) -> dict[str, Any]:
-        if request.kind == "label-symbols":
-            out = []
-            for sid, symbol in _SYMBOL.findall(request.code_slice):
-                op, ext, args = next(((o, e, a) for k, o, e, a in RULES if symbol.endswith(k)), ("none", False, []))
-                out.append({"id": sid, "operation": op, "returns_external_data": ext, "data_arguments": args, "confidence": 0.9})
-            return {"labels": out}
-        if request.kind == "judge-managed-agent":
-            return {"is_agent_loop": is_agent, "step_limit_quote": limit, "bounded": True, "deferral_quote": "", "confidence": 0.9}
-        base = labeller(request)
-        match = re.search(r"package: (\S+)", request.code_slice)
-        tag = PACKAGES.get(match.group(1) if match else "", "")
-        base["capabilities"] = [{**c, "tag": tag} for c in base["capabilities"]] if tag else []
-        return base
-
-    return answer
+def decide(root: Path = FIXTURE, is_agent: bool = True, limit: str = "maxSteps: 5") -> Decide:
+    """The fixture's agent: labels and classifies, and judges the library-managed loop."""
+    return fixture_agent(root, RULES, PACKAGES, {"is_agent_loop": is_agent, "step_limit_quote": limit, "bounded": True, "deferral_quote": "", "confidence": 0.9})
 
 
-def scan(root: Path, tmp: Path, **kwargs: Any) -> tuple[L1Result, SqliteGraphStore, Scripted]:
-    store, adapter = SqliteGraphStore(), Scripted(decide(**kwargs))
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(adapter, None, "test/model", "none", "t"),
-                budget=Budget(), fetch=None, work_dir=tmp)  # fmt: skip
-    return l1, store, adapter
+def scan(root: Path, tmp: Path, **kwargs: Any) -> Mapped:
+    l1, store, _, asked = scan_with_agent(root, tmp, decide(root, **kwargs))
+    return l1, store, asked
 
 
 @pytest.fixture(scope="module")
-def mapped(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGraphStore, Scripted]:
+def mapped(tmp_path_factory: pytest.TempPathFactory) -> Mapped:
     return scan(FIXTURE, tmp_path_factory.mktemp("w"))
 
 
@@ -59,8 +41,8 @@ def edges(store: SqliteGraphStore, kind: EdgeType) -> set[tuple[str, str]]:
     return {(e.source, e.target) for e in store.edges(kind)}
 
 
-def test_a_library_managed_loop_with_its_step_limit_and_tools(mapped: tuple[L1Result, SqliteGraphStore, Scripted]) -> None:
-    _, store, adapter = mapped
+def test_a_library_managed_loop_with_its_step_limit_and_tools(mapped: Mapped) -> None:
+    _, store, asked = mapped
     loop = store.get_node(f"{STREAM}#loop")
     assert loop is not None and loop.type == NodeType.CONTROL_LOOP
     assert loop.attrs["bounded"] is True and loop.attrs["step_limit"] == "maxSteps: 5" and loop.attrs["managed_by_library"] is True
@@ -70,8 +52,8 @@ def test_a_library_managed_loop_with_its_step_limit_and_tools(mapped: tuple[L1Re
     assert (f"{STREAM}#loop", tool) in edges(store, EdgeType.DELEGATES_TO)
     assert (f"{STREAM}#loop", STREAM) in edges(store, EdgeType.INVOKES)
     assert ("app/api/chat/route.ts::POST", f"{STREAM}#agent") in edges(store, EdgeType.INVOKES)
-    judged = [r for r in adapter.requests if r.kind == "judge-managed-agent"]
-    assert len(judged) == 1 and judged[0].prefix == PREFIX_MANAGED and "[[DATA code " in judged[0].code_slice  # one call, fenced
+    judged = [i for i in asked if i.kind == "agent" and i.subject == STREAM]
+    assert len(judged) == 1 and "saveNote" in judged[0].detail  # one question, naming the functions the call is handed
 
 
 def test_a_limit_the_code_does_not_contain_is_not_believed(tmp_path: Path) -> None:
@@ -86,7 +68,7 @@ def test_a_single_model_call_is_not_an_agent(tmp_path: Path) -> None:
     assert l1.harness.counts["agents"] == 0
 
 
-def test_prompt_text_context_and_the_users_input(mapped: tuple[L1Result, SqliteGraphStore, Scripted]) -> None:
+def test_prompt_text_context_and_the_users_input(mapped: Mapped) -> None:
     _, store, _ = mapped
     prompt = store.get_node("app/api/chat/route.ts::<module>#prompt:1")
     assert prompt is not None and "note-taking assistant" in str(prompt.attrs["excerpt"])
@@ -97,7 +79,7 @@ def test_prompt_text_context_and_the_users_input(mapped: tuple[L1Result, SqliteG
     assert llm is not None and llm.attrs["entry_inputs"] == ["app/api/chat/route.ts::POST:req"]  # messages come from req.json()
 
 
-def test_a_supabase_table_read_into_a_prompt_and_written_is_memory(mapped: tuple[L1Result, SqliteGraphStore, Scripted]) -> None:
+def test_a_supabase_table_read_into_a_prompt_and_written_is_memory(mapped: Mapped) -> None:
     _, store, _ = mapped
     memory = store.get_node("memory:npm:@supabase/supabase-js/notes")
     assert memory is not None and memory.type == NodeType.MEMORY and memory.attrs["owasp_asi"] == ["ASI06"]

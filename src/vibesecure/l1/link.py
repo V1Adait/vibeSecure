@@ -110,7 +110,6 @@ def _package_attrs(pkg: PackageRecord, cls: ClassifiedPackage | None) -> dict[st
                     for c in cls.capabilities
                 ],
                 "metadata_only_claims": list(cls.metadata_only),
-                "classifier_notes": list(cls.second_opinion_notes),
                 "metadata_source": cls.metadata_source,
                 "classified_by": cls.model,
             }

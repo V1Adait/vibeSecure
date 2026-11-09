@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-from tests.test_answers import NO_KEY
 from tests.test_l2_checks import G, spec
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
@@ -14,7 +13,6 @@ from vibesecure.l1.harness.agent_runtime import RESTRICTION, agent_packages
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.pipeline import run_l1
 from vibesecure.l2.facts import run_facts
-from vibesecure.model.budget import Budget
 from vibesecure.schema.graph import NodeType
 
 CONFIG = '''from pathlib import Path
@@ -94,7 +92,7 @@ def test_a_prompt_constant_imported_from_a_typescript_file_is_followed_into_the_
     answers = AnswerStore.in_dir(tmp_path / "out")
     answers.submit("label:npm:ai:ai.generateText", "label_call", {"operation": "llm_call", "data_arguments": ["prompt", "system"], "confidence": 0.9})
     graph = SqliteGraphStore()
-    run_l1(root, list_files(root), graph, None, models=NO_KEY, budget=Budget(), fetch=None, work_dir=tmp_path / "w", answers=answers)
+    run_l1(root, list_files(root), graph, None, fetch=None, work_dir=tmp_path / "w", answers=answers)
     call = next(n for n in graph.nodes() if n.type == NodeType.LLM_CALL)
     system = next(s for s in call.attrs["harness"]["segments"] if s["segment"] == "system")
     assert system["sources"][0]["from"] == "lib/prompt.ts::<module>#prompt:1" and system["sources"][0]["trust"] == "repo"

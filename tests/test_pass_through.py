@@ -1,4 +1,4 @@
-"""The must_pass_through engine and the checks built on it (recorded answers only)."""
+"""The must_pass_through engine and the checks built on it (the coding agent's answers, scripted)."""
 
 import re
 import shutil
@@ -7,36 +7,25 @@ from typing import Any, cast
 
 import pytest
 
-from tests.test_classify import Scripted
-from tests.test_l2_engine import FIXTURES, judge_says, scan_and_check, scripted
+from tests.test_l2_engine import FIXTURES, scan_and_check, scripted
+from tests.agent import judge_says, l2_with_agent
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.catalogue_loader import CatalogueError, load_catalogue
 from vibesecure.l2.pass_through import run_pass_through
-from vibesecure.model.adapter import ModelRequest
-from vibesecure.model.budget import Budget
 from vibesecure.schema.catalogue import CheckSpec
 from vibesecure.schema.finding import Finding, FixType, Severity
 
 ROLES = {
-    "authenticate": ("identity_check", 'raise PermissionError("unauthorised")'),
-    "is_authed": ("identity_check", 'bool(request.headers.get("Authorization"))'),
+    "authenticate": {"role": "identity_check", "evidence_quote": 'raise PermissionError("unauthorised")', "confidence": 0.9},
+    "is_authed": {"role": "identity_check", "evidence_quote": 'bool(request.headers.get("Authorization"))', "confidence": 0.9},
 }
-BASE = scripted(
+decide = scripted(
     [("APIRouter.post", "route", False, []), ("APIRouter.get", "route", False, []), ("Connection.execute", "db_write", False, ["0"])],
     {"fastapi": "http_server", "asyncpg": "db_client"},
+    ROLES,
 )
-
-
-def decide(request: ModelRequest) -> dict[str, Any]:
-    if request.kind != "label-roles":
-        return BASE(request)  # type: ignore[no-any-return]
-    out = []
-    for marker, name in re.findall(r"^(F\d+) \| (\w+) \|", request.code_slice, re.M):
-        role, quote = ROLES.get(name, ("none", ""))
-        out.append({"id": marker, "role": role, "evidence_quote": quote, "failure": "unknown", "neutralises": [], "confidence": 0.9})
-    return {"functions": out}
 
 
 @pytest.fixture(scope="module")
@@ -126,9 +115,9 @@ def test_the_finding_id_does_not_move_when_lines_are_added_above(scanned: tuple[
 def test_the_judge_can_suppress_an_ambiguous_finding_only_with_a_quote_from_the_code(scanned: tuple[L1Result, L2Result, SqliteGraphStore, Path]) -> None:
     _, _, store, root = scanned
     quote = "is_authed(request)"
-    result = run_l2(store, root, adapter=Scripted(judge_says("mitigated", quote)), budget=Budget(), model="m", labelled=True)
+    result = l2_with_agent(store, root, judge_says("mitigated", quote), labelled=True)
     assert "/ignored" not in by_route(result, "auth-after-risky-work") and any(f.check_id == "auth-after-risky-work" and "/ignored" in f.message for f, _ in result.suppressed)
-    wrong = run_l2(store, root, adapter=Scripted(judge_says("mitigated", "no such text anywhere")), budget=Budget(), model="m", labelled=True)
+    wrong = l2_with_agent(store, root, judge_says("mitigated", "no such text anywhere"), labelled=True)
     assert "/ignored" in by_route(wrong, "auth-after-risky-work")  # a quote that is not in the code does not suppress
 
 
@@ -166,7 +155,7 @@ def test_code_that_cannot_be_read_is_counted_not_called_clean(scanned: tuple[L1R
     _, _, store, _ = scanned
     run = run_pass_through(store, tmp_path, spec())  # a root with none of the files
     assert run.candidates == [] and run.unverified >= 5
-    result = run_l2(store, tmp_path, adapter=None, budget=Budget(), model="m", labelled=True)
+    result = run_l2(store, tmp_path, labelled=True)
     assert "could not be verified" in result.summary() and not by_route(result, "auth-after-risky-work")
 
 

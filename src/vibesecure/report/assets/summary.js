@@ -37,7 +37,7 @@
   Object.keys(F.counts).forEach(function (k) { var p = pill(k); p.textContent = F.counts[k] + ' ' + k; counts.appendChild(p); });
   page.appendChild(counts);
   page.appendChild(el('p', 'source', S.source === 'fixed wording'
-    ? 'The wording on this page is fixed text built from the scan (no model was used). Add a model key for an explanation written for your project.'
+    ? 'The wording on this page is built from the scan facts.'
     : 'The wording on this page was written for this project by a model and checked against the scan (' + S.source + ').'));
 
   // ---- how the AI is built

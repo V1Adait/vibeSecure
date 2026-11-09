@@ -7,7 +7,7 @@ import pytest
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.pipeline import L1Result, ModelSetup, run_l1
+from vibesecure.l1.pipeline import L1Result, run_l1
 from vibesecure.l1.sides import _local
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 def scan(root: Path, tmp: Path) -> tuple[L1Result, SqliteGraphStore]:
     store = SqliteGraphStore()
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "none"), fetch=None, work_dir=tmp)
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp)
     return l1, store
 
 

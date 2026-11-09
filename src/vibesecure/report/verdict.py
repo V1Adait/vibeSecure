@@ -31,8 +31,8 @@ class ScanVerdict:
 def combined_verdict(l0: L0Result, l2: L2Result, l1_findings: Sequence[Finding] = (), l1_not_run: Sequence[str] = (), pending: int = 0,
                      hidden: Sequence[Finding] = ()) -> ScanVerdict:
     """`l1_findings` and `l1_not_run`: findings and checks of the repo-map stage itself (the
-    registry existence check). `pending`: judgements nobody has given (no model key, no agent
-    answers, the cap): work was left unreviewed, so a scan without findings is incomplete. `hidden`: findings about the
+    registry existence check). `pending`: judgements nobody has given (your coding agent
+    has not answered them yet): work was left unreviewed, so a scan without findings is incomplete. `hidden`: findings about the
     docs site and dev-only packages (l0/scope.py): not in the counts, named in the text."""
     findings = [*l0.project_findings, *l1_findings, *l2.findings]
     counts = Counter(f.severity for f in findings)

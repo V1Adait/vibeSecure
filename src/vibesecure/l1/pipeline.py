@@ -1,9 +1,7 @@
 """Run all of L1 on a repo: inventory, classification, link and store."""
 
-import os
 from collections.abc import Callable
 from typing import TypeVar
-from pathlib import PurePosixPath
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,55 +33,23 @@ from vibesecure.l1.components import Component, find_components
 from vibesecure.l1.credential_files import find_credential_files
 from vibesecure.l1.dependencies import PackageDeps, dependency_facts
 from vibesecure.l1.manifests import read_declared
-from vibesecure.l1.runtime_inputs import EnvInput, find_env_reads, group_env_inputs
+from vibesecure.l1.runtime_inputs import EnvInput, EnvRead, find_env_reads, group_env_inputs
 from vibesecure.l1.cli_inputs import CliInputs, find_cli_flags
 from vibesecure.l1.intent import FunctionIntent, find_test_intent
 from vibesecure.l1.launch import LaunchPoint, find_launch_points
 from vibesecure.l1.pending import PendingItem, collect_pending
 from vibesecure.l1.harness.mcp_scanner import McpScanResult, scan_tool_descriptions
-from vibesecure.l1.residue import ResidueResult, label_gaps, resolve_gaps
-from vibesecure.l1.resolvers.entries import CONFIG_SUFFIXES
+from vibesecure.l1.residue import ResidueResult, resolve_gaps
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
 from vibesecure.l1.sides import SideResult, build_sides
 from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.slices import RedactMap, redaction_map
-from vibesecure.model.adapter import KEY_ENV_VAR, ModelAdapter, ModelUnavailable, OpenRouterAdapter
-from vibesecure.model.budget import Budget
-from vibesecure.model.decisions import DEFAULT_DECISIONS_MODEL, DecisionsAdapter, OpenRouterDecisions
-
-DEFAULT_EXTRACTION_MODEL = "deepseek/deepseek-v4-flash"
-
-
-@dataclass
-class ModelSetup:
-    adapter: ModelAdapter | None
-    decisions: DecisionsAdapter | None
-    model: str
-    decisions_model: str
-    note: str  # why there is no model, or which models are in use
-
-
-def model_setup(use_model: bool = True) -> ModelSetup:
-    """Models from the environment. No key (or --no-model) means deterministic-only mapping."""
-    model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
-    decisions_model = os.environ.get("VIBESECURE_CLASSIFIER_MODEL", DEFAULT_DECISIONS_MODEL)
-    if not use_model:
-        return ModelSetup(None, None, model, decisions_model, "model use switched off (--no-model)")
-    if not os.environ.get(KEY_ENV_VAR):
-        return ModelSetup(None, None, model, decisions_model, f"no model key ({KEY_ENV_VAR} is not set)")
-    try:
-        return ModelSetup(OpenRouterAdapter(), OpenRouterDecisions(), model, decisions_model, f"{model} + {decisions_model}")
-    except ModelUnavailable as exc:
-        return ModelSetup(None, None, model, decisions_model, str(exc))
-
 
 @dataclass
 class L1Result:
     inventory: Inventory
     classified: list[ClassifiedPackage]
     link: LinkStats
-    budget: Budget
-    models: ModelSetup
     config: ConfigIngest
     config_counts: dict[str, int]
     labels: LabelResult = field(default_factory=LabelResult)
@@ -158,8 +124,6 @@ def run_l1(
     store: GraphStore,
     cache: ContentHashCache | None,
     l0: L0Result | None = None,
-    models: ModelSetup | None = None,
-    budget: Budget | None = None,
     fetch: Fetch | None = http_fetch,
     work_dir: Path | None = None,
     ts_server: Callable[[], Path | None] | None = None,
@@ -167,18 +131,13 @@ def run_l1(
     mcp_scanner: Callable[[], Path] | None = None,
     progress: Callable[[str, float], None] | None = None,
     answers: AnswerStore | None = None,
-    on_demand_resolution: bool = False,  # True (the scan command): the model resolves a call only when a check is blocked by it
+    on_demand_resolution: bool = False,  # True (the scan command): role and call items are listed only when a check meets them (D3, D10)
 ) -> L1Result:
     clock = PhaseClock(on_done=progress)
-    models = models or model_setup()
-    budget = budget or Budget()
     inventory = build_inventory(root, files, cache)
     installed = read_installed(root, files)
     clock.mark("inventory")
-    ctx = ClassifyContext(
-        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, fetch=fetch,
-        redact=redactions(l0), decisions=models.decisions, decisions_model=models.decisions_model, answers=answers,
-    )  # fmt: skip
+    ctx = ClassifyContext(root=root, cache=cache, fetch=fetch, redact=redactions(l0), answers=answers)
     # The call graph first: calls it attributes to packages through types are real uses that the
     # syntax pass cannot see, and classification needs them as evidence.
     code_graph = build_code_graph(root, files, inventory, work_dir or default_cache_dir() / "work", ts_server=ts_server)
@@ -195,30 +154,24 @@ def run_l1(
     endpoints = entry.endpoints
     clock.mark("routes")
     failed: list[Gap] = []  # stages that crashed on this repo (see _soft)
-    launch_points = _soft("launch points", lambda: find_launch_points(root, files, code_graph, endpoints), [], failed) if code_graph is not None else []
+    launch_points: list[LaunchPoint] = _soft("launch points", lambda: find_launch_points(root, files, code_graph, endpoints), [], failed) if code_graph is not None else []
     cli_inputs = _soft("command-line flags", lambda: find_cli_flags(code_graph), CliInputs(), failed) if code_graph is not None else CliInputs()
-    test_intent = _soft("test intent", lambda: find_test_intent(root, files, code_graph), {}, failed) if code_graph is not None else {}
-    # D3 option A: the model resolves a dynamic call only when a check is blocked by it (scan pass 2); this pass uses stored answers only.
-    residue = resolve_gaps(code_graph, AgentContext(root=root, adapter=None if on_demand_resolution else models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
-    clock.mark("dynamic calls (model)")
+    test_intent: dict[str, FunctionIntent] = _soft("test intent", lambda: find_test_intent(root, files, code_graph), {}, failed) if code_graph is not None else {}
+    # Dynamic calls the coding agent has answered for (resolve_call items, listed when a check is blocked by one).
+    residue = resolve_gaps(code_graph, AgentContext(root=root, cache=cache, redact=ctx.redact, answers=answers), endpoints, launch_points)
+    clock.mark("dynamic calls")
     kept = package_bin_files(root, files)
     unvendored = [f for f in files if classify(f, kept)[0] != "vendored"]
     sides = build_sides(root, unvendored, code_graph, inventory, endpoints)
     clock.mark("browser vs server")
-    label_ctx = LabelContext(
-        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact,
-        decisions=models.decisions, decisions_model=models.decisions_model, answers=answers,
-    )  # fmt: skip
-    labels = label_symbols(code_graph, inventory, classified, label_ctx)
-    clock.mark("label library calls (model)")
-    label_gaps(residue, code_graph, labels, label_ctx, endpoints)
-    clock.mark("label unexplained calls (model)")
+    labels = label_symbols(code_graph, inventory, classified, LabelContext(root=root, cache=cache, redact=ctx.redact, answers=answers))
+    clock.mark("label library calls")
     operations = build_operations(code_graph, labels, package_ids)
-    env_reads = _soft("environment reads", lambda: find_env_reads(root, unvendored), [], failed)
+    env_reads: list[EnvRead] = _soft("environment reads", lambda: find_env_reads(root, unvendored), [], failed)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
-        root=root, adapter=models.adapter, budget=budget, model=models.model, cache=cache, redact=ctx.redact, answers=answers, on_demand=on_demand_resolution,
+        root=root, cache=cache, redact=ctx.redact, answers=answers, on_demand=on_demand_resolution,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
-        config_files=[f for f in unvendored if f.lower().endswith(CONFIG_SUFFIXES) or PurePosixPath(f).name.lower() == "procfile"], env_reads=env_reads)  # fmt: skip
+        env_reads=env_reads)  # fmt: skip
     prompt_files = build_prompt_files(root, unvendored, operations)
     harness.nodes += prompt_files.nodes
     harness.edges += prompt_files.edges
@@ -226,7 +179,8 @@ def run_l1(
     harness.counts["prompt_files"] += prompt_files.prompt_files
     harness.nodes += _soft("credential files", lambda: find_credential_files(root, unvendored), [], failed)  # credentials the project saves to a file in the user's home folder
     if code_graph is not None:  # model calls that go through a library running an agent with tools of its own, and the limiting settings seen
-        for call_id, facts in _soft("agent runtime settings", lambda: agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified), {}, failed).items():
+        runtime: dict[str, dict[str, object]] = _soft("agent runtime settings", lambda: agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified), {}, failed)
+        for call_id, facts in runtime.items():
             harness.attr_updates.setdefault(call_id, {})["agent_runtime"] = facts
     mcp_scan = scan_tool_descriptions(harness.nodes, work_dir or default_cache_dir() / "work", mcp_scanner, root)
     clock.mark("agents, prompts, flows")
@@ -256,9 +210,22 @@ def run_l1(
         link_test_intent(store, test_intent)
         link_components(store, components)
     clock.mark("store graph")
-    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, models.adapter is not None, uses_by_package(inventory))
+    versions = {p.key: (p.versions[-1] if p.versions else "") for p in inventory.packages}
+    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, uses_by_package(inventory), versions)
+    pending += harness.pending  # loops and model calls handed tools, waiting for the agent's `agent` answer
     return L1Result(
-        inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats, budget=budget, models=models,
+        inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
         labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
     )  # fmt: skip
+
+
+def add_scanner_results(store: GraphStore, l1: L1Result, root: Path, files: list[str], l0: L0Result) -> None:
+    """The scanners that ran in the background have finished: put their findings and the dependency tree into the map
+    the scan already built (the checks never read either, so they did not wait). Linking upserts by id, so the graph
+    ends the same as a scan that waited for every scanner."""
+    l1.dependencies = dependency_facts(l0.dependencies, read_declared(root, files)[0], {c.name for c in l1.components if c.name})
+    with store.batch():
+        stats = link(store, l1.inventory, l1.classified, l0.findings, l0.coverage, l1.code_graph, l1.dependencies)
+        attach_file_findings(store, stats.unattached)
+    l1.link = stats

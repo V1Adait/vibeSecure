@@ -1,6 +1,7 @@
 """CLI entry point. Every front door wraps this engine; no logic lives only in a front door."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sys
 import webbrowser
@@ -12,11 +13,10 @@ from pathlib import Path
 from vibesecure.cache.content_hash_cache import ContentHashCache, default_cache_dir
 from vibesecure.cli import chat_context, chats, memory
 from vibesecure.cli.runs import record_run
-from vibesecure.cli.settings import clean, load_settings
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
-from vibesecure.l0.scan import L0Result, run_l0
+from vibesecure.l0.scan import TOOLS as L0_TOOLS, L0Result, combine, run_l0
 from vibesecure.l0.scope import split_scope
 from vibesecure.l0.types import RAN
 from vibesecure.l1.capabilities import AI_CAPABILITIES, Capability
@@ -24,12 +24,9 @@ from vibesecure.l1.gaps import ANALYSIS_FAILED
 from vibesecure.l1.inventory import PackageState
 from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pending import count_by_kind
-from vibesecure.l1.harness.agents import AgentContext
-from vibesecure.l1.harness.roles import ask_for_roles
-from vibesecure.l1.resolvers.dispatch import ask_for_blocked
-from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore
+from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore, SharedAnswers
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
-from vibesecure.l1.pipeline import L1Result, ModelSetup, model_setup, redactions, run_l1
+from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
@@ -44,7 +41,6 @@ from vibesecure.l1.timing import PhaseClock
 from vibesecure.l1.resolve.tsbinary import ensure_tsserver
 from vibesecure.l1.sql.pgbinary import ensure_pglast
 from vibesecure.l1.harness.mcp_scanner import NOTHING_TO_CHECK, ensure_mcp_scanner
-from vibesecure.model.budget import Budget
 from vibesecure.schema.finding import SEVERITY_RANK
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
@@ -102,8 +98,6 @@ def _component_lines(l1: L1Result, wanted: frozenset[Capability]) -> list[str]:
         pkg = l1.inventory.package(c.key)
         uses = f", {pkg.use_count} use(s) in {len(pkg.import_files)} file(s)" if pkg else ""
         lines.append(f"  {c.key:<34} {tags}  (confidence {c.confidence}{uses})")
-        for note in c.second_opinion_notes[:2]:
-            lines.append(f"      note: {note}")
     return lines
 
 
@@ -111,7 +105,6 @@ def print_l1(l1: L1Result) -> None:
     done, needed = l1.mapped
     inv = l1.inventory
     print("\nRepo map")
-    print(f"  models: {l1.models.note}")
     print(f"  {inv.files_analysed} source files analysed; {l1.link.summary()}")
     comps = ", ".join(f"{c.root} ({c.kind}{': ' + '/'.join(c.languages) if c.languages else ''}, {c.files} files)" for c in l1.components if c.files)
     print(f"  components: {comps or 'none'}")
@@ -133,10 +126,9 @@ def print_l1(l1: L1Result) -> None:
     if l1.pending:
         kinds = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in count_by_kind(l1.pending).items())
         by_source = ", ".join(f"{n} from {s}" for s, n in l1.labels.by_source().items()) or "none"
-        print(f"  unreviewed: {len(l1.pending)} item(s) wait for a model key or your coding agent ({kinds}); library calls labelled: {by_source}")
+        print(f"  unreviewed: {len(l1.pending)} item(s) wait for your coding agent ({kinds}; see `vibesecure review next`); library calls labelled: {by_source}")
     if l1.harness.roles.candidates:
-        print(f"  role labels (repo functions that are checks): {l1.harness.roles.summary()}"
-              + ("  (set OPENROUTER_API_KEY to review them)" if l1.models.adapter is None and l1.harness.roles.unreviewed else ""))  # fmt: skip
+        print(f"  role labels (repo functions that are checks): {l1.harness.roles.summary()}")
     if l1.test_intent:
         cases = len({t for i in l1.test_intent.values() for t in i.tests})
         raising = sum(any(k == "raises" for k, _ in i.expects) for i in l1.test_intent.values())
@@ -155,8 +147,7 @@ def print_l1(l1: L1Result) -> None:
         print(f"    [{f.severity.value}] {f.title} ({f.evidence.file}:{f.evidence.start_line})")
     for note in [*l1.registry.notes[:5], *l1.registry.not_checked[:5]]:
         print(f"    note: {note}")
-    hint = "  (set OPENROUTER_API_KEY for the rest)" if l1.models.adapter is None and needed else ""
-    print(f"  packages classified: {done}/{needed} that the code uses{hint}")
+    print(f"  packages classified: {done}/{needed} that the code uses" + ("  (the rest wait for your coding agent)" if done < needed else ""))
     cg = l1.code_graph
     if cg is not None and (cg.stats.python_files or cg.stats.js_files):
         st = cg.stats
@@ -211,13 +202,8 @@ def print_l1(l1: L1Result) -> None:
               + (f"; {weak} run as root, privileged, on the host network or with a secret baked in" if weak else "")
               + (f"; {len(cfg.iac_files)} infrastructure-as-code file(s) listed only (scanned by Trivy, not read)" if cfg.iac_files else ""))  # fmt: skip
     if l1.ledger.gaps:
-        e = l1.harness.entries
-        entries = f"; uncalled functions: {len(e.found)} proven entry point(s), {e.rejected} claim(s) rejected" if e.asked else ""
         print(f"  {l1.residue.placement()}")
-        print(f"  not placed: {l1.ledger.summary()}; model step: {l1.residue.summary()}{entries}")
-        if l1.budget.by_kind:
-            secs = l1.budget.seconds_by_kind
-            print("  model use by step: " + ", ".join(f"{k} {n} call(s) ${c:.4f} ({secs.get(k, 0.0):.0f}s of calls)" for k, (n, c) in sorted(l1.budget.by_kind.items())))
+        print(f"  not placed: {l1.ledger.summary()}; {l1.residue.summary()}")
     if l1.schema.files:
         print(f"  database schema: {l1.schema.summary()}")
     sides = l1.sides
@@ -254,7 +240,6 @@ def print_l1(l1: L1Result) -> None:
     proposals = sorted({f"{x.proposed_tag} ({c.key})" for c in l1.classified for x in c.capabilities if x.proposed_tag})
     if proposals:
         print(f"Proposed new capability tags (not yet in the vocabulary): {', '.join(proposals[:12])}")
-    print(f"Model use: {l1.budget.summary()}")
     for warning in inv.warnings[:5]:
         print(f"  warning: {warning}")
 
@@ -279,7 +264,7 @@ def print_l2(l2: L2Result) -> None:
         if r.coverage and not r.not_run:
             print(f"  looked at ({r.check_id}): {r.coverage}")
     if l2.pending:
-        print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (a model key or your coding agent can judge them)")
+        print(f"  {len(l2.pending)} possible finding(s) nobody has read yet (your coding agent can judge them: `vibesecure review next`)")
     for finding, quote in l2.suppressed[:5]:
         print(f"  suppressed: {finding.message[:100]} (the code shown prevents it: {quote[:80]})")
 
@@ -290,13 +275,10 @@ def scan(
     cache_dir: Path | None = None,
     fetch: Fetcher = download,
     rules_dir: Path | None = None,
-    models: ModelSetup | None = None,
-    use_model: bool = True,
     metadata_fetch: Fetch | None = http_fetch,
     typescript_server: bool = False,
     sql_parser: bool = False,
     mcp_descriptions: bool = False,
-    max_cost_usd: float | None = None,
 ) -> int:
     target = target.resolve()
     out_dir = out_dir.resolve()
@@ -310,21 +292,22 @@ def scan(
     cache_dir = cache_dir or default_cache_dir()
     store = SqliteGraphStore(out_dir / "graph.db")
     cache = ContentHashCache(out_dir / "cache")
-    answers = AnswerStore.in_dir(out_dir)  # what the user's coding agent answered on an earlier pass
+    # What the user's coding agent answered between scans, and its package-level answers from scans of any repo.
+    answers = AnswerStore.in_dir(out_dir, SharedAnswers.in_dir(cache_dir))
     try:
-        print(f"Scanning {len(list_files(target))} files: running the L0 scanners first...", file=sys.stderr, flush=True)
+        # Gitleaks first, alone (seconds): the map needs its findings to redact secrets before any code is shown to the
+        # coding agent. The other scanners run in the background; the map and the checks never read their results, so
+        # they do not wait (decided 2026-10-31: scanners never block).
+        print(f"Scanning {len(list_files(target))} files: Gitleaks first, the other scanners in the background...", file=sys.stderr, flush=True)
         started = perf_counter()
-        result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
-        l0_seconds = perf_counter() - started
-        # The flag wins over the saved Settings value; clean() keeps either one inside 0..ceiling.
-        cap = float(clean({"scan_cap_usd": max_cost_usd})["scan_cap_usd"] if max_cost_usd is not None else load_settings(cache_dir)["scan_cap_usd"])
-        budget = Budget(max_cost_usd=cap, hard_cap_usd=cap)  # one cap for both passes
-        setup = models or model_setup(use_model)
-
+        secrets = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=("gitleaks",))
+        background = ThreadPoolExecutor(max_workers=1)
+        rest = background.submit(run_l0, target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=tuple(t for t in L0_TOOLS if t != "gitleaks"))
+        result = secrets
         def one_pass(graph: SqliteGraphStore) -> tuple[L1Result, L2Result, float]:
             l1_ = run_l1(
                 target, list_files(target), graph, cache, l0=result,
-                models=setup, fetch=metadata_fetch, work_dir=cache_dir / "work", budget=budget,
+                fetch=metadata_fetch, work_dir=cache_dir / "work",
                 ts_server=(lambda: ensure_tsserver(cache_dir, fetch)) if typescript_server else None,
                 pglast=(lambda: ensure_pglast(cache_dir, fetch)) if sql_parser else None,
                 mcp_scanner=(lambda: ensure_mcp_scanner(cache_dir)) if mcp_descriptions else None,
@@ -332,23 +315,25 @@ def scan(
             )  # fmt: skip
             began = perf_counter()
             l2_ = run_l2(
-                graph, target, adapter=l1_.models.adapter, budget=l1_.budget, model=l1_.models.model, cache=cache, redact=redactions(result),
+                graph, target, cache=cache, redact=redactions(result),
                 labelled=bool(l1_.labels.labels) or not any(p.kind == "label_call" for p in l1_.pending), answers=answers, ask_roles=True,
             )  # fmt: skip
             return l1_, l2_, perf_counter() - began
 
+        # D3 option A: calls and functions that blocked a check become items for the coding agent (written below);
+        # its answers apply on the next scan.
         l1, l2, l2_seconds = one_pass(store)
-        # D3 option A: calls that blocked a check are put to the model now (the agent's are answered between scans), then the scan runs once more.
-        blocked = [p for p in l2.pending if p.kind in ("resolve_call", "role")]
-        if blocked and l1.models.adapter is not None and l1.code_graph is not None:
-            ctx = AgentContext(root=target, adapter=l1.models.adapter, budget=budget, model=l1.models.model, cache=cache, redact=redactions(result), answers=answers)
-            if ask_for_blocked(l1.code_graph, ctx, blocked, answers) + ask_for_roles(l1.code_graph, ctx, blocked, answers):
-                print(f"  [second pass: {len(blocked)} call(s) blocked a check; the model answered some]", file=sys.stderr, flush=True)
-                store.close()
-                (out_dir / "graph.db").unlink(missing_ok=True)  # a fresh graph: nothing from the first pass may linger
-                store = SqliteGraphStore(out_dir / "graph.db")
-                l1, l2, l2_seconds = one_pass(store)
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
+        # The agent's work can start now: the items do not depend on the background scanners.
+        write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(secrets))
+        print(f"  [map ready after {perf_counter() - started:.0f}s: {len(l1.pending) + len(l2.pending)} item(s) for your coding agent in {out_dir / 'pending.json'};"
+              " waiting for the scanners]", file=sys.stderr, flush=True)  # fmt: skip
+        try:
+            result = combine(target, secrets, rest.result())
+        finally:
+            background.shutdown(wait=True)
+        l0_seconds = max(r.duration_s for r in result.runs) if result.runs else 0.0
+        add_scanner_results(store, l1, target, list_files(target), result)
         # One definition of "in scope" (l0/scope.py): findings about the docs site or dev-only packages are kept, tagged, and counted apart.
         packages = {key: (list(p.lockfiles), p.dev) for key, p in l1.dependencies.items()}
         l0_kept, l0_hidden = split_scope(result.findings, packages)
@@ -359,9 +344,9 @@ def scan(
         hidden = [*result.scoped_findings, *l2_hidden, *reg_hidden, *mcp_hidden]
         view: SecurityView = build_security_view(store)
         write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(result))
-        # The overview page: facts gathered by code, wording written by the model (checked against the facts) or fixed.
+        # The overview page: facts gathered by code, wording built from them.
         facts = build_facts(store, [*result.project_findings, *l1.registry.findings, *l1.mcp_scan.findings, *l2.findings], target.name or str(target))
-        narration, wording = narrate(facts, l1.models.adapter, l1.budget, l1.models.model, cache)
+        narration, wording = narrate(facts)
         summary = page_summary(facts, narration, wording)
     finally:
         store.close()
@@ -458,8 +443,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser = sub.add_parser("scan", help="scan a repository (read-only)")
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
-    scan_parser.add_argument("--max-cost", type=float, default=None, help="model spend cap in USD for this scan (default: the saved Settings value, else 2.00; at most 10.00)")
-    scan_parser.add_argument("--no-model",action="store_true", help="never call a model (deterministic mapping only)")
     scan_parser.add_argument("--no-typescript-server", action="store_true", help="do not download or run the TypeScript language server (TS/JS names and imports only)")
     scan_parser.add_argument("--no-mcp-scanner", action="store_true", help="do not install or run Cisco mcp-scanner on tool descriptions (static mode, offline)")
     scan_parser.add_argument("--no-sql-parser", action="store_true", help="do not download or run the SQL parser (migrations and row-level security are not read)")
@@ -506,9 +489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "graph":
         return show_graph(args.out, node=args.node, paths=args.paths, kind=args.kind, as_json=args.json, html=args.html, open_page=args.open_page)
     return scan(
-        args.path, args.out, use_model=not args.no_model,
+        args.path, args.out,
         typescript_server=not args.no_typescript_server, sql_parser=not args.no_sql_parser, mcp_descriptions=not args.no_mcp_scanner,
-        max_cost_usd=args.max_cost,
     )  # fmt: skip
 
 

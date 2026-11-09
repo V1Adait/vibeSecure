@@ -8,11 +8,10 @@ from tests.test_l2_checks import G, route, spec as check_spec
 from tests.test_l2_engine import FIXTURES
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l1.pending import KINDS
-from vibesecure.l1.pipeline import ModelSetup, run_l1
+from vibesecure.l1.pipeline import run_l1
 from vibesecure.l0.coverage import list_files
 from vibesecure.l2 import run_l2
 from vibesecure.l2.pass_through import run_pass_through
-from vibesecure.model.budget import Budget
 from vibesecure.schema.graph import EdgeType, NodeType
 
 SPEC = check_spec("auth-after-risky-work")
@@ -47,11 +46,11 @@ def test_a_route_with_no_check_is_not_examined_so_its_gaps_are_not_asked_about()
 
 
 def test_the_engine_lists_the_blocking_call_as_a_pending_item(tmp_path: Path) -> None:
-    result = run_l2(examined_route(MISS).store, tmp_path, adapter=None, budget=Budget(), model="m", labelled=True)
+    result = run_l2(examined_route(MISS).store, tmp_path, labelled=True)
     (item,) = [p for p in result.pending if p.kind == "resolve_call"]
     assert item.subject == "h:a" and "could not be followed on the way from POST /api/a" in item.why and item.id.startswith("resolve:h:a:")
     assert "resolve_call" in KINDS
-    again = run_l2(examined_route(MISS).store, tmp_path, adapter=None, budget=Budget(), model="m", labelled=True)
+    again = run_l2(examined_route(MISS).store, tmp_path, labelled=True)
     assert [p.id for p in again.pending] == [p.id for p in result.pending]  # stable ids
 
 
@@ -59,7 +58,7 @@ def test_a_real_scan_stores_the_unresolved_call_on_the_function(tmp_path: Path) 
     root = tmp_path / "repo"
     shutil.copytree(FIXTURES / "dynamic-dispatch", root)
     store = SqliteGraphStore()
-    run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "n", "no key"), budget=Budget(), fetch=None, work_dir=tmp_path / "w")
+    run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "w")
     fn = store.get_node("app/runner.py::run")
     assert fn is not None and isinstance(fn.attrs["unresolved_calls"], list)
     call = fn.attrs["unresolved_calls"][0]

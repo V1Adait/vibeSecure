@@ -1,4 +1,4 @@
-"""The taint engine and the check built on it: outside input to a dangerous call (recorded answers only)."""
+"""The taint engine and the check built on it: outside input to a dangerous call (the coding agent's answers, scripted)."""
 
 import re
 import shutil
@@ -8,39 +8,28 @@ from typing import Any, cast
 import pytest
 
 from tests.helpers import node
-from tests.test_classify import Scripted
-from tests.test_l2_engine import FIXTURES, judge_says, scan_and_check, scripted
+from tests.test_l2_engine import FIXTURES, scan_and_check, scripted
+from tests.agent import judge_says, l2_with_agent
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l1.pipeline import L1Result
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.catalogue_loader import load_catalogue
 from vibesecure.l2.taint import run_taint, unsafe_as_written
-from vibesecure.model.adapter import ModelRequest
-from vibesecure.model.budget import Budget
 from vibesecure.schema.catalogue import CheckSpec
 from vibesecure.schema.finding import Finding, FixType, Severity
 from vibesecure.schema.graph import NodeType
 
 CHECK = "untrusted-input-to-dangerous-call"
-BASE = scripted(
+ROLES = {
+    "clean_path": {"role": "sanitiser", "evidence_quote": "os.path.realpath(os.path.join(base, name))", "neutralises": ["path"], "confidence": 0.9},
+    "escape_html": {"role": "sanitiser", "evidence_quote": "html.escape(text)", "neutralises": ["html"], "confidence": 0.9},
+    "check_name": {"role": "validator", "evidence_quote": "name.isalnum()", "failure": "raises", "confidence": 0.9},
+}
+decide = scripted(
     [("APIRouter.post", "route", False, []), ("Connection.execute", "db_write", False, ["0"]), ("open", "file_write", False, ["0"])],
     {"fastapi": "http_server", "asyncpg": "db_client"},
+    ROLES,
 )
-ROLES = {
-    "clean_path": ("sanitiser", "os.path.realpath(os.path.join(base, name))", ["path"], "unknown"),
-    "escape_html": ("sanitiser", "html.escape(text)", ["html"], "unknown"),
-    "check_name": ("validator", "name.isalnum()", [], "raises"),
-}
-
-
-def decide(request: ModelRequest) -> dict[str, Any]:
-    if request.kind != "label-roles":
-        return BASE(request)  # type: ignore[no-any-return]
-    out = []
-    for marker, name in re.findall(r"^(F\d+) \| (\w+) \|", request.code_slice, re.M):
-        role, quote, neutralises, failure = ROLES.get(name, ("none", "", [], "unknown"))
-        out.append({"id": marker, "role": role, "evidence_quote": quote, "failure": failure, "neutralises": neutralises, "confidence": 0.9})
-    return {"functions": out}
 
 
 @pytest.fixture(scope="module")
@@ -123,9 +112,9 @@ def test_finding_ids_do_not_move_when_lines_are_added_above(scanned: tuple[L1Res
 
 def test_the_judge_can_suppress_only_with_a_quote_from_the_code(scanned: tuple[L1Result, L2Result, SqliteGraphStore, Path]) -> None:
     _, _, store, root = scanned
-    ok = run_l2(store, root, adapter=Scripted(judge_says("mitigated", "check_name(name)")), budget=Budget(), model="m", labelled=True)
+    ok = l2_with_agent(store, root, judge_says("mitigated", "check_name(name)"), labelled=True)
     assert "path_validated" not in by_route(ok) and "sql_bad" in by_route(ok)  # a definite finding is never sent to the judge
-    wrong = run_l2(store, root, adapter=Scripted(judge_says("mitigated", "not in the code")), budget=Budget(), model="m", labelled=True)
+    wrong = l2_with_agent(store, root, judge_says("mitigated", "not in the code"), labelled=True)
     assert "path_validated" in by_route(wrong)
 
 

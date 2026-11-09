@@ -60,11 +60,6 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
             "call_sites_placed": l1.residue.placed_after,
             "not_placed": dict(sorted(l1.ledger.by_kind().items())),
         },
-        "model_use": {
-            "calls": l1.budget.calls, "input_tokens": l1.budget.input_tokens, "output_tokens": l1.budget.output_tokens,
-            "cost_usd": round(l1.budget.cost_usd, 6), "by_step": {k: {"calls": n, "cost_usd": round(c, 6)} for k, (n, c) in sorted(l1.budget.by_kind.items())},
-            "soft_cap_usd": l1.budget.soft_cap_usd, "hard_cap_usd": l1.budget.hard_cap_usd, "skipped": len(l1.budget.skipped),
-        },  # fmt: skip
         "components": [{"root": c.root, "kind": c.kind, "name": c.name, "languages": c.languages, "files": c.files, "manifests": c.manifests}
                        for c in l1.components],
         "environment_variables": [{"name": e.name, **{k: v for k, v in e.attrs().items() if k not in ("kind", "files", "defined_in")}}
@@ -93,24 +88,11 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
 
 
 def build_run_stats(l0: L0Result, l1: L1Result, l0_seconds: float = 0.0, l2_seconds: float = 0.0) -> dict[str, Any]:
-    """Time and cost of this run, per phase and per kind of model call. Differs between runs, so it
-    is kept out of report.json."""
-    b = l1.budget
-    steps = sorted(set(b.by_kind) | set(b.seconds_by_kind))
+    """Time of this run, per phase and per scanner. Differs between runs, so it is kept out of report.json."""
     return {
         "format": STATS_FORMAT,
-        "models": l1.models.note,
         "seconds": {"l0_scanners": round(l0_seconds, 2), **{f"l1: {k}": round(v, 2) for k, v in l1.timings.items()}, "l2_checks": round(l2_seconds, 2)},
         "scanners": {r.tool: round(r.duration_s, 2) for r in l0.runs},
-        "model_steps": {
-            k: {"calls": b.by_kind.get(k, (0, 0.0))[0], "cost_usd": round(b.by_kind.get(k, (0, 0.0))[1], 6),
-                "call_seconds": round(b.seconds_by_kind.get(k, 0.0), 2)}
-            for k in steps
-        },
-        "total_cost_usd": round(b.cost_usd, 6),
-        "cap_usd": b.hard_cap_usd,
-        "skipped_over_budget": len(b.skipped),
-        "note": "call_seconds add up the time each call waited on the model; calls run in parallel, so they can exceed the phase's own time",
     }  # fmt: skip
 
 

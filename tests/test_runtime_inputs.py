@@ -5,7 +5,7 @@ from pathlib import Path
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.pipeline import ModelSetup, run_l1
+from vibesecure.l1.pipeline import run_l1
 from vibesecure.l1.runtime_inputs import find_env_reads, group_env_inputs
 from vibesecure.schema.graph import EdgeType, NodeType
 
@@ -67,7 +67,7 @@ def test_variables_are_grouped_with_their_failure_facts_and_where_they_are_defin
 def test_the_map_has_input_nodes_reads_input_edges_and_never_a_default_value(tmp_path: Path) -> None:
     root = repo(tmp_path)
     store = SqliteGraphStore(tmp_path / "graph.db")
-    l1 = run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "d", "no model"), fetch=None, work_dir=tmp_path / "w")
+    l1 = run_l1(root, list_files(root), store, None, fetch=None, work_dir=tmp_path / "w")
     node = store.get_node("input:env:STRIPE_SECRET")
     assert node is not None and node.type == NodeType.RUNTIME_INPUT and node.attrs["empty_when_missing"] is True
     edges = [e for e in store.edges() if e.type == EdgeType.READS_INPUT and e.target == "input:env:STRIPE_SECRET"]

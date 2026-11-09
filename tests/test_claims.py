@@ -7,15 +7,13 @@ from typing import Any, cast
 import pytest
 from pydantic import JsonValue
 
-from tests.test_classify import Scripted
 from tests.test_flows import STREAM
 from tests.test_harness_js import FIXTURE, scan
 from tests.test_l2_checks import G, spec as check_spec
-from tests.test_l2_engine import judge_says
+from tests.agent import judge_says, l2_with_agent
 from vibesecure.l2 import run_l2
 from vibesecure.l2.claims import find_claims, run_claims
 from vibesecure.l2.candidates import Candidate
-from vibesecure.model.budget import Budget
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
 from vibesecure.schema.finding import Severity
 from vibesecure.schema.graph import Node, NodeType
@@ -159,7 +157,7 @@ def altered(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 def test_on_the_typescript_app_the_added_rule_has_nothing_behind_it(altered: Any) -> None:
     root, _, store = altered
-    result = run_l2(store, root, adapter=Scripted(judge_says("confirmed")), budget=Budget(), model="m", labelled=True)
+    result = l2_with_agent(store, root, judge_says("confirmed"), labelled=True)
     (f,) = [x for x in result.findings if x.check_id == CHECK]
     assert f.node_ids[0] == STREAM and f.attrs["claim"] == "write" and "Never delete or overwrite existing notes." in f.message and "saveNote" in f.message
     assert f.evidence.file == "app/api/chat/route.ts" and f.attrs["judge"] == {"verdict": "confirmed", "why": ""}  # type: ignore[comparison-overlap]
@@ -167,7 +165,7 @@ def test_on_the_typescript_app_the_added_rule_has_nothing_behind_it(altered: Any
 
 def test_the_unaltered_app_states_no_such_rule(tmp_path: Path) -> None:
     l1, store, _ = scan(FIXTURE, tmp_path)
-    result = run_l2(store, FIXTURE, adapter=Scripted(judge_says("confirmed")), budget=Budget(), model="m", labelled=True)
+    result = l2_with_agent(store, FIXTURE, judge_says("confirmed"), labelled=True)
     assert [x for x in result.findings if x.check_id == CHECK] == [] and l1.harness.counts["model_call_records"] == 1
 
 
