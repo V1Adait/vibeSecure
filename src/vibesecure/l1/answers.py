@@ -27,7 +27,9 @@ from vibesecure.l1.capabilities import Capability
 from vibesecure.schema.evidence import Frozen
 
 ANSWERS_FILE = "agent-answers.json"
-SHARED_FILE = "shared-answers.json"  # in the user's cache directory, not a scan's output
+# In the user's cache directory, not a scan's output. "-2": labels given before the operation meanings were shown with
+# the question (2026-11-10) are not reused.
+SHARED_FILE = "shared-answers-2.json"
 SHARED_KINDS = ("label_call", "classify_package")  # answers about a package, the same in every repo
 PENDING_FILE = "pending.json"
 AGENT_CONFIDENCE_CAP = 0.7  # as for a model's role label: an agent has read the code, not run it
@@ -185,6 +187,31 @@ class PromptRulesAnswer(Frozen):
     rules: list[PromptRule]
 
 
+class Assumption(Frozen):
+    """One assumption the code makes to be safe, and the minion's decision about it (item kind `assumptions`)."""
+
+    statement: str
+    relied_on_quote: str = ""  # a line that depends on it
+    holds_if: str = ""  # what would have to be true in the code for it to hold
+    breaks_if: str = ""  # what an attacker would do to make it false
+    verdict: Literal["holds", "violable", "unknown"]
+    holds_quote: str = ""  # holds: the line that makes it true
+    attack: str = ""  # violable: the steps an attacker takes
+    step_quotes: list[str] = []  # violable: one line of code for each step
+    weakness: str = ""  # violable: a short name for the kind of weakness, any name
+    severity: Literal["critical", "high", "medium", "low"] = "medium"
+    confidence: float = 0.5
+
+
+class AssumptionsAnswer(Frozen):
+    """How one area of the repo works and what it assumes (item kind `assumptions`): reasoning-driven discovery. Every
+    quote must be copied from the code shown; code checks each one with comments removed (l2/assumptions.py)."""
+
+    map: str = ""  # who can reach this code, what it trusts, where each trust comes from
+    assumptions: list[Assumption] = []
+    references: list[str] = []  # public sources looked up on the web: never evidence
+
+
 class CodeRequest(Frozen):
     """The code an agent asked to see for one path item, kept across its answers (an answer replaces the last one, the
     request does not): `ids` every function asked for so far, `fresh` the ones the latest answer added."""
@@ -196,7 +223,7 @@ class CodeRequest(Frozen):
 SCHEMAS: dict[str, type[Frozen]] = {
     "label_call": LabelAnswer, "role": RoleAnswer, "judge": JudgeAnswer, "classify_package": ClassifyAnswer, "resolve_call": ResolveAnswer,
     "agent": AgentAnswer, "review_path": PathAnswer, "refute": RefuteAnswer, "label_package": LabelWorksheet,
-    "prompt_rules": PromptRulesAnswer,
+    "prompt_rules": PromptRulesAnswer, "assumptions": AssumptionsAnswer,
 }  # fmt: skip
 # What answers.json may hold: every answer kind, and the code requests kept beside path answers (never submitted directly).
 STORED: dict[str, type[Frozen]] = {**SCHEMAS, "code_request": CodeRequest}
@@ -331,6 +358,10 @@ class AnswerStore:
         answer = self.get(f"rules:{prompt_id}", "prompt_rules")
         return answer if isinstance(answer, PromptRulesAnswer) else None
 
+    def assumptions(self, area_id: str) -> AssumptionsAnswer | None:
+        answer = self.get(f"assume:{area_id}", "assumptions")
+        return answer if isinstance(answer, AssumptionsAnswer) else None
+
     def judge(self, check_id: str, subject: str) -> JudgeAnswer | None:
         answer = self.get(f"judge:{check_id}:{subject}", "judge")
         return answer if isinstance(answer, JudgeAnswer) else None
@@ -377,11 +408,21 @@ def answerable_kinds() -> tuple[str, ...]:
 
 def schema_text(kind: str) -> str:
     """The JSON schema of an answer, as shown to the agent with the item."""
-    schema = SCHEMAS[kind]
-    return json.dumps(schema.model_json_schema(), indent=1)
+    schema = SCHEMAS[kind].model_json_schema()
+    # A name alone is guessed at: the second benchmark's minions saw only the word `deserialize` and gave it to
+    # json.loads, which made 618 false critical paths. The meanings travel with the schema, once per task file.
+    if kind in ("label_call", "label_package"):
+        from vibesecure.l1.labels import DEFINITIONS  # labels imports this module
+
+        schema["operation_meanings"] = DEFINITIONS
+    elif kind == "classify_package":
+        from vibesecure.l1.capabilities import DEFINITIONS as CAPABILITIES
+
+        schema["capability_meanings"] = {c.value: text for c, text in CAPABILITIES.items()}
+    return json.dumps(schema, indent=1)
 
 
 __all__ = [
-    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "PromptRule", "PromptRulesAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "LabelEntry", "LabelWorksheet", "ResolveAnswer", "RoleAnswer",
+    "ANSWERS_FILE", "AGENT_CONFIDENCE_CAP", "PENDING_FILE", "SHARED_FILE", "SHARED_KINDS", "SharedAnswers", "shared_version", "AgentAnswer", "Assumption", "AssumptionsAnswer", "AnswerRejected", "AnswerStore", "ClassifyAnswer", "CodeRequest", "PathAnswer", "PromptRule", "PromptRulesAnswer", "RefuteAnswer", "DispatchRole", "ClassifyClaim", "JudgeAnswer", "LabelAnswer", "LabelEntry", "LabelWorksheet", "ResolveAnswer", "RoleAnswer",
     "SCHEMAS", "STORED", "UNSUPPORTED", "answerable_kinds", "schema_text",
 ]  # fmt: skip

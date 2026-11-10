@@ -32,7 +32,7 @@ def test_the_report_lists_findings_with_their_flags_and_the_checks_that_did_not_
     route(g, "delete", "/api/notes/:id", "DELETE")
     print_l2(l2(g, tmp_path))
     out = capsys.readouterr().out
-    assert "L2 checks" in out and "20 of 20 checks ran, 1 finding(s)" in out
+    assert "L2 checks" in out and "21 of 21 checks ran, 1 finding(s)" in out
     assert "[high    ] a.ts:1  Route reachable without an authentication check: DELETE /api/notes/:id" in out
     assert "needs verification" in out and "fix: generated" in out and "confidence 0.80" in out
     print_l2(l2(g, tmp_path, labelled=False))

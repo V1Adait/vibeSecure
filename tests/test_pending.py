@@ -43,7 +43,7 @@ def order(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, L2Result,
 
 def test_with_no_key_a_library_a_pack_covers_is_labelled_and_the_checks_run(taint: tuple[L1Result, L2Result, SqliteGraphStore]) -> None:
     l1, l2, _ = taint
-    assert l1.labels.by_source() == {"knowledge": 2} and l2.not_run == [] and len(l2.runs) == 20
+    assert l1.labels.by_source() == {"knowledge": 2} and l2.not_run == [] and len(l2.runs) == 21
     shell = [f for f in l2.findings if f.check_id == "untrusted-input-to-dangerous-call"]
     assert len(shell) == 2 and {f.severity for f in shell} == {Severity.CRITICAL, Severity.HIGH}  # subprocess.run from the pack's label; the one without shell=True a step lower, found with no answers at all
 
@@ -60,7 +60,7 @@ def test_what_nothing_covered_is_listed_as_pending_not_guessed(taint: tuple[L1Re
 
 def test_when_nothing_was_labelled_the_checks_do_not_run_and_say_why(order: tuple[L1Result, L2Result, SqliteGraphStore]) -> None:
     l1, l2, _ = order
-    assert l1.labels.by_source() == {} and len(l2.not_run) == 20 and l2.findings == []
+    assert l1.labels.by_source() == {} and len(l2.not_run) == 21 and l2.findings == []
     assert all("none was labelled" in r.not_run for r in l2.runs)
     assert {p.subject for p in l1.pending if p.kind == "label_call"} >= {"pypi:fastapi fastapi.APIRouter.post", "pypi:asyncpg asyncpg.Connection.execute"}
 
@@ -70,7 +70,7 @@ def test_a_repo_with_nothing_to_label_still_runs_its_checks(tmp_path: Path) -> N
     root.mkdir()
     (root / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     l1, l2, _ = scan(root, tmp_path)
-    assert l1.pending == [] and l2.not_run == [] and len(l2.runs) == 20 and l2.findings == []
+    assert l1.pending == [] and l2.not_run == [] and len(l2.runs) == 21 and l2.findings == []
 
 
 def test_pending_ids_do_not_move_when_lines_are_added_above(tmp_path: Path) -> None:

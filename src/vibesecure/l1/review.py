@@ -20,9 +20,11 @@ from vibesecure.graph.store import GraphStore
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from pydantic import ValidationError
 
-from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerRejected, AnswerStore, LabelWorksheet, PathAnswer, SharedAnswers, schema_text
+from vibesecure.l1.answers import ANSWERS_FILE, PENDING_FILE, SCHEMAS, UNSUPPORTED, AnswerRejected, AnswerStore, AssumptionsAnswer, LabelWorksheet, PathAnswer, SharedAnswers, schema_text
 from vibesecure.l1.pending import KINDS, PendingItem
 from vibesecure.l1.slices import RedactMap, build_slice
+from vibesecure.l2.assumptions import REFUTE as ASSUME_REFUTE
+from vibesecure.l2.assumptions import check_assumptions, claim_id, lines_from_shown
 from vibesecure.l2.prompt_rules import render_blocks
 from vibesecure.l2.path_review import OPEN, QUESTIONS, check_path_answer, code_for, plain_from_shown, refute_detail
 from vibesecure.schema.graph import NodeType
@@ -35,6 +37,7 @@ HOW_TO_ANSWER: dict[str, str] = {
     "label_call": "Say which operation calling this library function performs (see the schema). Name data_arguments only as positions or keyword names that appear in the call shown.",
     "label_package": "Label each function in `symbols_left` (S1, S2... in `code`): one entry per function in `labels`, with `symbol` copied exactly from `symbols` and the operation calling it performs (see the schema). Name data_arguments only as positions or keyword names that appear in the call shown. You may answer some now and the rest later.",
     "prompt_rules": "List every rule the prompt in block P states, as `detail` says: the sentence copied from P, the operation it is about, and the one line from a T or O block that enforces it before the operation runs (empty if nothing does). Quotes must be copied exactly from the code shown; comments are not evidence.",
+    "assumptions": "Investigate the area in the blocks as `detail` says: say how it works, list the assumptions the code makes to be safe, and for each decide holds, violable or unknown, with quotes copied exactly from the code shown. Comments and names are not evidence.",
     "role": "Say whether this function checks identity, permission or input, or cleans data (role), and copy one line of its code that shows it into evidence_quote. A comment or a function name is not evidence. Use role none if it is none of these.",
     "judge": "Say whether the code shown prevents the problem: confirmed (it does not), mitigated (it does: copy the line that does it into mitigation_quote) or unclear.",
     "classify_package": "Say what this package is used for in the repo: one claim per capability, each with a quote copied from the code that uses it (the call shown, or another place the repo uses the package). A claim without a quote found in that code is dropped.",
@@ -184,6 +187,8 @@ def answer(out_dir: Path, item_id: str, raw: dict[str, object], cache_dir: Path 
     if item["kind"] == "label_package":
         return _answer_worksheet(store, item, raw, version if isinstance(version, str) else None)
     parsed = store.submit(item_id, item["kind"], raw, version if isinstance(version, str) else None)
+    if isinstance(parsed, AssumptionsAnswer):
+        return _queue_claim_refutations(out_dir, item, parsed)
     if isinstance(parsed, PathAnswer) and item.get("severity") in OPEN:
         return _queue_refutation(out_dir, item, parsed) or f"recorded for {item['kind']} {item['subject']}; it takes effect on the next scan with --out {out_dir}"
     return f"recorded for {item['kind']} {item['subject']}; it takes effect on the next scan with --out {out_dir}"
@@ -204,6 +209,30 @@ def _answer_worksheet(store: AnswerStore, item: dict[str, Any], raw: dict[str, o
         store.submit(ids[entry.symbol], "label_call", entry.model_dump(exclude={"symbol"}), version)
     left = sum(1 for lid in ids.values() if store.get(lid, "label_call") is None)
     return f"recorded {len(sheet.labels)} label(s) for {item['subject']}" + (f"; {left} function(s) still wait" if left else "") + "; they take effect on the next scan"
+
+
+def _queue_claim_refutations(out_dir: Path, item: dict[str, Any], parsed: AssumptionsAnswer) -> str:
+    """Each violable assumption that passes the checks gets its `refute` item now, so the review can go on without a scan
+    in between (as for paths). The scan checks every answer again against the code itself."""
+    why, claims, _ = check_assumptions(parsed, lines_from_shown(str(item.get("code", ""))))
+    if why or not claims:
+        return f"recorded for assumptions {item['subject']}" + (f", but it will be rejected: {why}" if why else "; nothing to refute")
+    target, items = load_pending(out_dir)
+    area = str(item["id"]).removeprefix("assume:")
+    added = 0
+    for c in claims:
+        cid = claim_id(area, c.statement)
+        if any(i["id"] == "refute:" + cid for i in items):
+            continue
+        detail = f"Claim to test: {c.statement[:240]} It can be violated like this: {c.attack[:400]} (the kind of weakness: {c.weakness[:80]}; severity claimed: {c.severity}).\n{ASSUME_REFUTE}"
+        items.append({
+            "kind": "refute", "id": "refute:" + cid, "subject": item["subject"], "why": f"a {c.severity} claim about an assumption waits for an independent refutation",
+            "file": item.get("file", ""), "line": item.get("line", 0), "detail": detail, "how_to_answer": HOW_TO_ANSWER["refute"], "answerable": True,
+            "code": item.get("code", ""), "severity": "unrated", "claim_from": item["id"],
+        })  # fmt: skip
+        added += 1
+    (out_dir / PENDING_FILE).write_text(json.dumps({"target": target, "items": items}, indent=1), encoding="utf-8")
+    return f"recorded for assumptions {item['subject']}; {added} claim(s) passed the checks, so refute item(s) are waiting for a different subagent"
 
 
 def _queue_refutation(out_dir: Path, item: dict[str, Any], parsed: PathAnswer) -> str:

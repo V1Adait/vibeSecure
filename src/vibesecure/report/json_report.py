@@ -49,6 +49,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
         "paths": {"counts": l2.paths.counts(), "open": len(l2.paths.open), "summary": l2.paths.summary()} if l2.paths is not None else None,
         # Coverage decision 5: every rule a prompt states and whether code enforces it.
         "prompt_rules": {"summary": l2.rules.summary(), "prompts": l2.rules.prompts, "rules": [r.as_json() for r in l2.rules.rules]} if l2.rules is not None else None,
+        # Reasoning-driven discovery: the assumptions each area makes and which of them can be broken.
+        "assumptions": {"summary": l2.assumptions.summary(), "areas": l2.assumptions.areas, "claims": [c.as_json() for c in l2.assumptions.claims]} if l2.assumptions is not None else None,
         "vendored_findings": len(l0.vendored_findings),
         # Findings about the docs site and dev-only packages: not in the verdict counts, kept here in full (l0/scope.py).
         "hidden_findings": {"note": hidden_note(hidden or []), "count": len(hidden or []), "findings": [f.model_dump(mode="json") for f in ordered(hidden or [])]},
@@ -80,6 +82,8 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, l1: L1Result,
             "label_sources": l1.labels.by_source(),
             # Library functions not asked about: every call has constant arguments and a result nobody uses (step 3).
             "labels_not_asked": {"total": sum(l1.labels_not_asked.values()), "by_package": l1.labels_not_asked},
+            # Questions not asked because the package is used only in the documentation site (decided 2026-11-10).
+            "docs_not_asked": {"total": sum(l1.docs_not_asked.values()), "by_package": l1.docs_not_asked},
             "items": [{"kind": i.kind, "id": i.id, "subject": i.subject, "why": i.why, "file": i.file, "line": i.line} for i in [*l1.pending, *l2.pending][:200]],
         },
         "role_labels": {"summary": l1.harness.roles.summary(), "asked": l1.harness.roles.asked, "rejected": l1.harness.roles.rejected,

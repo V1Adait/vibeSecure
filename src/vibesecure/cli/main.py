@@ -26,11 +26,12 @@ from vibesecure.l1.labels import summary as label_summary
 from vibesecure.l1.pending import count_by_kind
 from vibesecure.l1.answers import SCHEMAS, AnswerRejected, AnswerStore, SharedAnswers
 from vibesecure.l1.review import answer as record_answer, next_items, verdict as review_verdict, write_pending
-from vibesecure.l1.worksheet import build_worksheet
+from vibesecure.l1.worksheet import build_worksheet, submit_answers, write_minion_agent
 from vibesecure.l1.pipeline import L1Result, add_scanner_results, redactions, run_l1
 from vibesecure.l2 import L2Result, run_l2
 from vibesecure.l2.path_review import report_paths
 from vibesecure.l2.paths import account_paths
+from vibesecure.l2.assumptions import account_assumptions, report_assumptions
 from vibesecure.l2.prompt_rules import account_prompt_rules, report_rules
 from vibesecure.graph.atoms import build_atom_graph
 from vibesecure.graph.view import SecurityView, build_security_view
@@ -133,6 +134,8 @@ def print_l1(l1: L1Result) -> None:
         print(f"  unreviewed: {len(l1.pending)} item(s) wait for your coding agent ({kinds}; see `vibesecure review next`); library calls labelled: {by_source}")
     if l1.labels_not_asked:
         print(f"  library functions not asked about: {sum(l1.labels_not_asked.values())} in {len(l1.labels_not_asked)} package(s) (every call has constant arguments and its result is not used)")
+    if l1.docs_not_asked:
+        print(f"  not asked about: {sum(l1.docs_not_asked.values())} question(s) on {len(l1.docs_not_asked)} package(s) used only in the documentation site")
     if l1.harness.roles.candidates:
         print(f"  role labels (repo functions that are checks): {l1.harness.roles.summary()}")
     if l1.test_intent:
@@ -312,7 +315,7 @@ def scan(
         started = perf_counter()
         secrets = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=("gitleaks",))
         background = ThreadPoolExecutor(max_workers=1)
-        rest = background.submit(run_l0, target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=tuple(t for t in L0_TOOLS if t != "gitleaks"))
+        rest = background.submit(run_l0, target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=tuple(t for t in L0_TOOLS if t != "gitleaks"), background=True)
         result = secrets
         def one_pass(graph: SqliteGraphStore) -> tuple[L1Result, L2Result, float]:
             l1_ = run_l1(
@@ -336,6 +339,10 @@ def scan(
             l2_.paths = account_paths(graph, target, l1_.ledger.gaps, l2_.verdicts, answers=answers, redact=redactions(result), rules=l2_.rules)
             l2_.pending += [i for i in l2_.paths.pending if all(p.id != i.id for p in l2_.pending)]
             report_paths(l2_.paths, graph, l2_)  # confirmed paths become findings under the check for their operation
+            # Reasoning-driven discovery: what each area assumes, and whether the minions could break it.
+            l2_.assumptions = account_assumptions(graph, target, answers, redactions(result))
+            l2_.pending += [i for i in l2_.assumptions.pending if all(p.id != i.id for p in l2_.pending)]
+            report_assumptions(l2_.assumptions, graph, l2_)
             return l1_, l2_, perf_counter() - began
 
         # D3 option A: calls and functions that blocked a check become items for the coding agent (written below);
@@ -344,13 +351,15 @@ def scan(
         print(f"  [L2 checks: {l2_seconds:.0f}s]", file=sys.stderr, flush=True)
         # The agent's work can start now: the items do not depend on the background scanners.
         write_pending(out_dir, store, target, [*l1.pending, *l2.pending], redactions(secrets))
+        print(f"  [lean minions for your coding agent: `vibesecure review agent {out_dir}` prints the one command that installs them (once)]", file=sys.stderr, flush=True)
         print(f"  [map ready after {perf_counter() - started:.0f}s: {len(l1.pending) + len(l2.pending)} item(s) for your coding agent in {out_dir / 'pending.json'}"
-              " (`vibesecure review worksheet` hands them out, one per subagent); waiting for the scanners]", file=sys.stderr, flush=True)  # fmt: skip
+              " (`vibesecure review worksheet` hands them out to subagents); waiting for the scanners]", file=sys.stderr, flush=True)  # fmt: skip
         try:
             result = combine(target, secrets, rest.result())
         finally:
             background.shutdown(wait=True)
         l0_seconds = max(r.duration_s for r in result.runs) if result.runs else 0.0
+        setup_seconds = max((r.setup_s for r in result.runs), default=0.0)  # side by side, so the longest one is the wait
         add_scanner_results(store, l1, target, list_files(target), result)
         # One definition of "in scope" (l0/scope.py): findings about the docs site or dev-only packages are kept, tagged, and counted apart.
         packages = {key: (list(p.lockfiles), p.dev) for key, p in l1.dependencies.items()}
@@ -372,7 +381,7 @@ def scan(
     print_summary(result)
     print_l1(l1)
     print_l2(l2)
-    print(f"  L0 scanners took {l0_seconds:.0f}s")
+    print(f"  L0 scanners took {l0_seconds:.0f}s" + (f", after {setup_seconds:.0f}s of one-time downloads (not needed on the next scan)" if setup_seconds >= 1 else ""))
     reg = l1.registry
     pending = [*l1.pending, *l2.pending]
     mcp = l1.mcp_scan
@@ -439,6 +448,16 @@ def review(args: argparse.Namespace) -> int:
             print(json.dumps(next_items(args.out, args.kind, args.limit), indent=1))
         elif args.review_command == "worksheet":
             print(json.dumps(build_worksheet(args.out, args.limit), indent=1))
+        elif args.review_command == "submit":
+            print(json.dumps(submit_answers(args.out), indent=1))
+        elif args.review_command == "agent":
+            path, command = write_minion_agent(args.out)
+            print(f"minion definition written to {path}")
+            print("copy it into your Claude Code agents folder (once) with:")
+            print(command)
+        elif args.review_command == "step":  # submit and the next worksheet in one call: one turn of Gru instead of two
+            recorded = submit_answers(args.out)
+            print(json.dumps({"recorded": recorded["recorded"], "not_used": recorded["not_used"], **build_worksheet(args.out, args.limit)}, indent=1))
         elif args.review_command == "verdict":
             print(json.dumps(review_verdict(args.out), indent=1))
         elif args.review_command == "chat":
@@ -489,9 +508,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     chat_parser.add_argument("--out", type=Path, default=default_cache_dir() / "scans")
     chat_parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait up to this long (at most 50) for a question instead of returning at once; call it again after each reply")
     chat_parser.add_argument("--reply", nargs=2, metavar=("CONVERSATION_ID", "ANSWER"), help="answer the open question in a conversation (plain text, or @file)")
-    sheet_parser = review_sub.add_parser("worksheet", help="the open items as tasks for your coding agent to hand to its own subagents, one each (JSON)")
+    sheet_parser = review_sub.add_parser("worksheet", help="write the open items as task files and print one short line per batch for your coding agent to hand to its own subagents (JSON)")
     sheet_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
-    sheet_parser.add_argument("--limit", type=int, default=50)
+    sheet_parser.add_argument("--limit", type=int, default=400, help="most tasks in one worksheet")
+    agent_parser = review_sub.add_parser("agent", help="write the lean minion definition for your Claude Code into the scan folder and print the one command that installs it")
+    agent_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    step_parser = review_sub.add_parser("step", help="check and record the answers of the last worksheet, then print the next worksheet (JSON): one call per round for your coding agent")
+    step_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
+    step_parser.add_argument("--limit", type=int, default=400, help="most tasks in one worksheet")
+    submit_parser = review_sub.add_parser("submit", help="check and record every answer file the subagents wrote for the last worksheet; prints counts (JSON)")
+    submit_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
     verdict_parser = review_sub.add_parser("verdict",help="where the review stands (JSON)")
     verdict_parser.add_argument("out", type=Path, nargs="?", default=default_cache_dir() / "scans")
     app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")

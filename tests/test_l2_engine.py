@@ -79,7 +79,7 @@ def test_the_checks_are_in_the_catalogue_with_a_fix_type_a_lane_and_something_to
     specs = {s.id: s for s in load_catalogue()}
     assert set(specs) == {"route-without-auth", "table-without-rls", "untrusted-input-to-memory-or-tool", "auth-after-risky-work", "untrusted-content-steers-privileged-model", "untrusted-input-to-dangerous-call", "prompt-only-constraint", "lethal-trifecta",
         "unbounded-agent-loop", "memory-shared-across-users", "secret-env-fails-open", "unlocked-shared-state", "check-fails-open", "tool-acts-with-app-privilege",
-        "model-call-without-output-limit", "model-call-without-timeout", "route-model-call-without-rate-limit", "telemetry-sends-data-out", "agent-started-without-visible-limits", "credentials-saved-in-plain-file"}
+        "model-call-without-output-limit", "model-call-without-timeout", "route-model-call-without-rate-limit", "telemetry-sends-data-out", "agent-started-without-visible-limits", "credentials-saved-in-plain-file", "assumption-violated"}
     assert all(s.fix_type in FixType and (s.query.strip() or s.params) and s.owasp and s.references for s in specs.values() if s.engine != 'sql' or s.id.startswith(('auth-', 'untrusted-content', 'untrusted-input-to-dangerous', 'prompt-only', 'lethal', 'unbounded', 'memory-shared', 'secret-env', 'unlocked', 'check-fails', 'tool-acts')))
     assert all(s.fix_type in FixType and s.query.strip() and s.owasp for s in specs.values() if s.engine == 'sql')
     assert {s.lane for s in specs.values()} == {"app", "ai"}
@@ -143,8 +143,8 @@ def test_without_labels_no_check_runs_and_none_reports_clean(tmp_path: Path) -> 
     g = G()
     route(g, "x", "/api/x")
     result = l2(g, tmp_path, labelled=False)
-    assert result.findings == [] and len(result.not_run) == 20 and all("none was labelled" in r.not_run for r in result.runs)
-    assert result.summary().startswith("0 of 20 checks ran")
+    assert result.findings == [] and len(result.not_run) == 21 and all("none was labelled" in r.not_run for r in result.runs)
+    assert result.summary().startswith("0 of 21 checks ran")
 
 
 # ------------------------------------------------------------------------------------- the findings

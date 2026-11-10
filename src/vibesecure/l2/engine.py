@@ -31,6 +31,7 @@ from vibesecure.schema.finding import Finding
 
 if TYPE_CHECKING:
     from vibesecure.l2.paths import PathLedger
+    from vibesecure.l2.assumptions import AssumptionLedger
     from vibesecure.l2.prompt_rules import RuleLedger
 
 
@@ -67,6 +68,7 @@ class L2Result:
     verdicts: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     paths: "PathLedger | None" = None  # every way in -> dangerous operation path and its state (l2/paths.py)
     rules: "RuleLedger | None" = None  # every rule a prompt states and what enforces it (l2/prompt_rules.py)
+    assumptions: "AssumptionLedger | None" = None  # what each area assumes and whether that can be broken (l2/assumptions.py)
 
     @property
     def not_run(self) -> list[CheckRun]:

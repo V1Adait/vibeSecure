@@ -22,6 +22,8 @@ Kinds:
   every step on it and the fixed questions (l2/paths.py). Each item stands alone: one subagent can answer it.
 - `prompt_rules`: a prompt given to a model call whose tools or output can do something dangerous (coverage decision 5):
   list every rule it states and the line of code that enforces each, or none (l2/prompt_rules.py).
+- `assumptions`: one area of the repo (the handlers of a file, or a model call handed tools): how it works, what it
+  assumes to be safe, and whether each assumption can be broken (reasoning-driven discovery, l2/assumptions.py).
 - `refute`: a high, critical or unrated claim from a `review_path` answer that passed the checks, for a different
   subagent to try to refute (coverage decision 2). It carries the claim and the path, not the first answer's reasoning.
 
@@ -34,13 +36,14 @@ from typing import Literal
 
 from vibesecure.l1.answers import shared_version
 from vibesecure.l1.classify import ClassifiedPackage, pick_use_sites
+from vibesecure.l1.components import Component, component_of, ordered_roots
 from vibesecure.l1.usage import UseSite
 from vibesecure.l1.labels import STDLIB, LabelResult, _wanted, label_package
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 
-Kind = Literal["label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules"]
+Kind = Literal["label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules", "assumptions"]
 MAX_ITEMS = 500
-KINDS: tuple[Kind, ...] = ("label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules")
+KINDS: tuple[Kind, ...] = ("label_call", "label_package", "classify_package", "role", "judge", "resolve_call", "agent", "review_path", "refute", "prompt_rules", "assumptions")
 
 
 @dataclass(frozen=True)
@@ -91,16 +94,56 @@ def labels_not_asked(code_graph: CodeGraph | None, labels: LabelResult, classifi
     return dict(sorted(out.items()))
 
 
+def docs_only_packages(code_graph: CodeGraph | None, uses: dict[str, list[UseSite]], components: list[Component]) -> frozenset[str]:
+    """Packages the repo uses only inside its documentation site (decided 2026-11-10): every use site and every call
+    is in a file of a component of kind `docs`. They are not asked about (the docs site is not the product); the report
+    counts them. A package with even one use outside a docs component is asked about as before, and the standard
+    library always is."""
+    kinds = {c.root: c.kind for c in components}
+    if "docs" not in kinds.values():
+        return frozenset()
+    roots = ordered_roots(components)
+    in_docs: dict[str, bool] = {}
+
+    def see(package: str, file: str) -> None:
+        in_docs[package] = in_docs.get(package, True) and kinds.get(component_of(file, roots)) == "docs"
+
+    for key, sites in uses.items():
+        for site in sites:
+            see(key, site.file)
+    for ext in code_graph.externals if code_graph is not None else []:
+        if ext.package and ext.package != STDLIB:
+            see(ext.package, ext.file)
+    return frozenset(k for k, only in in_docs.items() if only)
+
+
+def docs_not_asked(code_graph: CodeGraph | None, labels: LabelResult, classified: list[ClassifiedPackage], docs_only: frozenset[str]) -> dict[str, int]:
+    """Package -> questions not asked because the package is used only in the documentation site: its classification
+    and each of its unlabelled functions. Reported, never hidden."""
+    out: dict[str, int] = {}
+    for c in classified:
+        if c.key in docs_only and c.state.value in ("used", "imported_for_effect") and c.status in ("unclassified", "unresolved"):
+            out[c.key] = out.get(c.key, 0) + 1
+    for pkg, _ in _unlabelled(code_graph, labels, classified) if code_graph is not None else []:
+        if pkg in docs_only:
+            out[pkg] = out.get(pkg, 0) + 1
+    return dict(sorted(out.items()))
+
+
 def collect_pending(
     code_graph: CodeGraph | None, labels: LabelResult, classified: list[ClassifiedPackage], unreviewed_roles: list[str],
     uses: dict[str, list[UseSite]] | None = None, versions: dict[str, str] | None = None, needed: frozenset[tuple[str, int]] | None = None,
+    docs_only: frozenset[str] = frozenset(),
 ) -> list[PendingItem]:  # fmt: skip
-    """`needed`: the calls a path could need a label for (l1/harness/label_needs.py); None asks about every call."""
+    """`needed`: the calls a path could need a label for (l1/harness/label_needs.py); None asks about every call.
+    `docs_only`: packages used only in the documentation site, not asked about (see `docs_only_packages`)."""
     items: list[PendingItem] = []
     why_unlabelled = "no knowledge pack covers it, and your coding agent has not labelled it yet"
     versions = versions or {}
     if code_graph is not None:
         for (pkg, symbol), calls in _unlabelled(code_graph, labels, classified).items():
+            if pkg in docs_only:
+                continue  # counted by docs_not_asked
             wanted = calls if needed is None else [x for x in calls if (x.file, x.end_byte) in needed]
             if not wanted:
                 continue  # counted by labels_not_asked
@@ -108,7 +151,7 @@ def collect_pending(
             items.append(PendingItem("label_call", f"label:{pkg}:{symbol}", f"{pkg} {symbol}", why_unlabelled, ext.file, ext.start_line,
                                      version=shared_version(pkg, versions.get(pkg))))  # fmt: skip
     for c in sorted(classified, key=lambda c: c.key):
-        if c.state.value in ("used", "imported_for_effect") and c.status in ("unclassified", "unresolved"):
+        if c.key not in docs_only and c.state.value in ("used", "imported_for_effect") and c.status in ("unclassified", "unresolved"):
             sites = pick_use_sites((uses or {}).get(c.key, []))  # the first site a classifier would be shown
             items.append(PendingItem("classify_package", f"classify:{c.key}", c.key, c.reason or "nothing has classified this package",
                                      sites[0].file if sites else "", sites[0].start_line if sites else 0, version=shared_version(c.key, versions.get(c.key))))  # fmt: skip
@@ -135,4 +178,4 @@ def count_by_kind(items: list[PendingItem]) -> dict[str, int]:
     return {k: n for k in KINDS if (n := sum(1 for i in items if i.kind == k))}
 
 
-__all__ = ["KINDS", "PendingItem", "collect_pending", "count_by_kind", "labels_not_asked"]
+__all__ = ["KINDS", "PendingItem", "collect_pending", "count_by_kind", "docs_not_asked", "docs_only_packages", "labels_not_asked"]
