@@ -125,3 +125,16 @@ def test_content_tracing_through_template_strings_destructuring_and_callbacks(tm
     assert any("Summarise the following" in t for t in texts)
     assert any("entry:" in t for t in texts) and any("alpha item" in t for t in texts)  # callback parameter -> the array's elements
     assert not any(o.kind == "parameter" for o in origins)  # `other` (the caller's input) is not the `text` property
+
+
+def test_whether_a_library_function_loops_is_asked_at_one_call_and_used_at_every_call_of_it(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns("node_modules"))
+    (root / "app" / "api" / "chat2").mkdir(parents=True)
+    shutil.copy(root / "app" / "api" / "chat" / "route.ts", root / "app" / "api" / "chat2" / "route.ts")  # the same call a second time
+    l1, store, asked = scan(root, tmp_path / "w")
+    about_loops = [i for i in asked if i.kind == "agent" and "handed tools" in i.why]
+    assert len({i.id for i in about_loops}) == 1  # one question for ai.streamText, not one per call
+    managed = [n for n in store.nodes(NodeType.AGENT) if n.attrs.get("managed_by_library")]
+    assert {n.attrs["model_call"].split("::")[0] for n in managed} == {"app/api/chat/route.ts", "app/api/chat2/route.ts"}  # type: ignore[union-attr]
+    assert all(n.attrs["bounded"] for n in store.nodes(NodeType.CONTROL_LOOP) if n.attrs.get("managed_by_library"))  # the limit quote is in each call's own code

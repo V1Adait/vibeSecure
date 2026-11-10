@@ -25,6 +25,13 @@ operation on this path, and a minion that still cannot decide may name more func
 each id exists and shows its code in the next round (decided 2026-11-09, option C). A quote counts as a defence only
 from the path's own code or a gate block: requested code that code cannot confirm runs before the operation on this
 path, or that is test code, is shown as a `context` block and is never evidence.
+
+Like paths are asked once (decided 2026-11-10). Paths with the same kind of way in into the same function form a
+family (the second benchmark had 1,485 paths in about 100 families). A family of up to ASK_ALL paths is asked whole:
+holding a few back saves little and costs another scan. Of a larger one, ASK_PER_FAMILY are asked in one scan. An answer to one is then tried on the others by the same code checks, against each path's own code: a path
+takes the answer only when every quote the answer rests on is found in its own code too. A path the answer does not
+fit is asked itself in a later scan. Nothing is closed on likeness alone, and a path that is not asked yet stays
+unreviewed in the report.
 """
 
 import re
@@ -56,6 +63,8 @@ _TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.
 _NUMBERED = re.compile(r"^\s*\d+ \| ?(.*)$")
 _HEADER = re.compile(r"^([A-Z])(\d*) \| ")  # a block's label: A..H the path's own steps, G1.. gates, C1.. context
 MAX_BLOCK_LINES = 40
+ASK_ALL = 5  # a family this small is asked whole
+ASK_PER_FAMILY = 2  # of a larger family, the paths asked in one scan; the rest wait to see whether the answers fit them too
 REQUESTABLE = (NodeType.FUNCTION, NodeType.HANDLER, NodeType.MIDDLEWARE)
 Gate = tuple[str, int, int, str, str]  # (file, first line, last line, "gate" or "context", why it is shown)
 # The check a confirmed path is reported under, by its operation (decided 2026-11-09).
@@ -237,61 +246,134 @@ def _merged(gates: tuple[Gate, ...], more: list[Gate]) -> tuple[Gate, ...]:
     return gates + tuple(g for g in more if g[:3] not in seen)
 
 
+def family(rec: "PathRecord") -> str:
+    """Paths that ask nearly the same thing: the same kind of way in, into the same function."""
+    tail = rec.operation_node.split("#", 1)[-1]
+    head, _, n = tail.rpartition("#")
+    return f"{rec.kind}>{head if head and n.isdigit() else tail}"
+
+
+def _takes_like_answer(rec: "PathRecord", reviewed: "list[tuple[PathRecord, PathAnswer]]", root: Path, answers: AnswerStore | None,
+                       redact: RedactMap | None, ledger: "PathLedger") -> bool:  # fmt: skip
+    """Try the answers given for like paths on this one, each checked against this path's own code. True when one fits."""
+    if not reviewed:
+        return False
+    _, plain = code_for(root, rec.spans, redact, rec.gates)
+    files = [f for f, _, _ in rec.spans]
+    for like, ans in reviewed:
+        outcome, why, quote = check_path_answer(ans, plain, files)
+        same = f"same answer as the like path {like.id}, and its quotes are in this path's code too"
+        if like.outcome == "not_vulnerable":
+            if outcome != "not_vulnerable":
+                continue
+            rec.state, rec.reason, rec.outcome, rec.quote = "reviewed", f"{why} ({same})", "not_vulnerable", quote
+            return True
+        if outcome != "vulnerable" or (rec.severity in OPEN and like.severity not in OPEN):
+            continue
+        rec.state = "reviewed"
+        rec.claim = {**like.claim, "mechanism": why, "like": like.id}
+        if rec.severity not in OPEN or like.outcome == "confirmed":
+            rec.reason, rec.outcome = f"claim checked against the code ({same})", "confirmed"
+        elif like.outcome == "awaiting_refutation":
+            rec.reason, rec.outcome = f"claim checked ({same}); waiting for that path's refutation", "awaiting_refutation"
+        else:  # the like path was refuted: this one is, only if the code that stopped it is here too
+            ref = answers.refutation(like.id) if answers is not None else None
+            r_outcome, r_why, r_quote = check_refutation(ref, plain) if ref is not None else ("stands", "", "")
+            if r_outcome == "refuted":
+                rec.reason, rec.outcome, rec.quote = f"refuted: {r_why} ({same})", "suppressed", r_quote
+            else:
+                rec.reason, rec.outcome = "claim checked; the code that refuted a like path is not on this one, so it waits for its own refutation", "awaiting_refutation"
+                ledger.pending.append(refute_item(rec, why, list(ans.step_quotes)))
+        return True
+    return False
+
+
 def review_paths(ledger: "PathLedger", root: Path, answers: AnswerStore | None, redact: RedactMap | None, nodes: dict[str, Node] | None = None) -> None:
     """Apply the agent's answers to the ledger's records and list the items still needed, most severe first. `nodes`:
     the graph's nodes, which a requested function id must name."""
     nodes = nodes or {}
+    waiting: list[PathRecord] = []  # no answer of their own yet
+    reviewed: dict[str, list[tuple[PathRecord, PathAnswer]]] = {}  # family -> the answers that passed the checks
+    asked_in: dict[str, int] = {}
     for rec in sorted(ledger.paths, key=lambda p: (RANK.get(p.severity, 9), not p.source, p.operation_node, p.source)):
         if rec.state not in ("unreviewed", "blocked"):
             continue
-        asked, again = _requested(rec, f"review:{rec.id}", answers, nodes)
+        if answers is None or answers.path_review(rec.id) is None:
+            waiting.append(rec)
+            continue
+        before = len(ledger.pending)
+        ans = _review_one(rec, ledger, root, answers, redact, nodes)
+        if ans is not None:
+            reviewed.setdefault(family(rec), []).append((rec, ans))
+        if len(ledger.pending) > before:
+            asked_in[family(rec)] = asked_in.get(family(rec), 0) + 1
+    size: dict[str, int] = {}
+    for rec in waiting:
+        size[family(rec)] = size.get(family(rec), 0) + 1
+    for rec in waiting:
+        fam = family(rec)
+        asked, _ = _requested(rec, f"review:{rec.id}", answers, nodes)
         rec.gates = _merged(rec.gates, asked)
-        ans = answers.path_review(rec.id) if answers is not None else None
-        if ans is None:
+        if _takes_like_answer(rec, reviewed.get(fam, []), root, answers, redact, ledger):
+            continue
+        if size[fam] <= ASK_ALL or asked_in.get(fam, 0) < ASK_PER_FAMILY:
+            asked_in[fam] = asked_in.get(fam, 0) + 1
             ledger.pending.append(review_item(rec))
-            continue
-        if again:  # the agent asked for code it has not seen yet: show it and ask again
-            rec.reason = f"waiting for an answer with the code your coding agent asked for: {again}"
-            ledger.pending.append(review_item(rec, again))
-            continue
-        _, plain = code_for(root, rec.spans, redact, rec.gates)
-        outcome, why, quote = check_path_answer(ans, plain, [f for f, _, _ in rec.spans])
-        if outcome == "rejected":
-            rec.reason = f"your coding agent's answer was rejected: {why}"
-            ledger.pending.append(review_item(rec, why))
-            continue
-        if outcome == "unclear":
-            rec.reason, rec.outcome = why, "unclear"
-            continue
-        rec.state = "reviewed"
-        if outcome == "not_vulnerable":
-            rec.reason, rec.outcome, rec.quote = why, "not_vulnerable", quote
-            continue
-        rec.claim = {"mechanism": why, "step_quotes": [q[:200] for q in ans.step_quotes[:12]], "gain": ans.gain[:200], "confidence": min(AGENT_CONFIDENCE_CAP, ans.confidence)}
-        if rec.severity not in OPEN:
-            rec.reason, rec.outcome = "claim checked against the code", "confirmed"
-            continue
-        ref = answers.refutation(rec.id) if answers is not None else None
-        asked, again = _requested(rec, f"refute:{rec.id}", answers, nodes)
-        rec.gates = _merged(rec.gates, asked)
-        if ref is not None and again:
-            rec.reason, rec.outcome = f"waiting for a refutation with the code it asked for: {again}", "awaiting_refutation"
-            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), again))
-            continue
-        if asked:  # the refuter's own requested code counts for its stopping quote
-            _, plain = code_for(root, rec.spans, redact, rec.gates)
-        if ref is None:
-            rec.reason, rec.outcome = "claim checked; waiting for an independent refutation", "awaiting_refutation"
-            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes)))
-            continue
-        r_outcome, r_why, r_quote = check_refutation(ref, plain)
-        if r_outcome == "rejected":
-            rec.reason, rec.outcome = f"the refutation was rejected: {r_why}", "awaiting_refutation"
-            ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), r_why))
-        elif r_outcome == "refuted":
-            rec.reason, rec.outcome, rec.quote = f"refuted: {r_why}", "suppressed", r_quote
         else:
-            rec.reason, rec.outcome = f"the refutation failed: {r_why}", "confirmed"
+            rec.reason = f"not asked yet: {ASK_PER_FAMILY} like paths (the same kind of way in, into the same function) are reviewed first"
+
+
+def _review_one(rec: "PathRecord", ledger: "PathLedger", root: Path, answers: AnswerStore | None, redact: RedactMap | None, nodes: dict[str, Node]) -> PathAnswer | None:
+    """Apply this path's own answer. Returns the answer when it passed the checks and settled a verdict (so like paths
+    may try it), else None."""
+    asked, again = _requested(rec, f"review:{rec.id}", answers, nodes)
+    rec.gates = _merged(rec.gates, asked)
+    ans = answers.path_review(rec.id) if answers is not None else None
+    if ans is None:
+        return None
+    if again:  # the agent asked for code it has not seen yet: show it and ask again
+        rec.reason = f"waiting for an answer with the code your coding agent asked for: {again}"
+        ledger.pending.append(review_item(rec, again))
+        return None
+    _, plain = code_for(root, rec.spans, redact, rec.gates)
+    outcome, why, quote = check_path_answer(ans, plain, [f for f, _, _ in rec.spans])
+    if outcome == "rejected":
+        rec.reason = f"your coding agent's answer was rejected: {why}"
+        ledger.pending.append(review_item(rec, why))
+        return None
+    if outcome == "unclear":
+        rec.reason, rec.outcome = why, "unclear"
+        return None
+    rec.state = "reviewed"
+    if outcome == "not_vulnerable":
+        rec.reason, rec.outcome, rec.quote = why, "not_vulnerable", quote
+        return ans
+    rec.claim = {"mechanism": why, "step_quotes": [q[:200] for q in ans.step_quotes[:12]], "gain": ans.gain[:200], "confidence": min(AGENT_CONFIDENCE_CAP, ans.confidence)}
+    if rec.severity not in OPEN:
+        rec.reason, rec.outcome = "claim checked against the code", "confirmed"
+        return ans
+    ref = answers.refutation(rec.id) if answers is not None else None
+    asked, again = _requested(rec, f"refute:{rec.id}", answers, nodes)
+    rec.gates = _merged(rec.gates, asked)
+    if ref is not None and again:
+        rec.reason, rec.outcome = f"waiting for a refutation with the code it asked for: {again}", "awaiting_refutation"
+        ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), again))
+        return ans
+    if asked:  # the refuter's own requested code counts for its stopping quote
+        _, plain = code_for(root, rec.spans, redact, rec.gates)
+    if ref is None:
+        rec.reason, rec.outcome = "claim checked; waiting for an independent refutation", "awaiting_refutation"
+        ledger.pending.append(refute_item(rec, why, list(ans.step_quotes)))
+        return ans
+    r_outcome, r_why, r_quote = check_refutation(ref, plain)
+    if r_outcome == "rejected":
+        rec.reason, rec.outcome = f"the refutation was rejected: {r_why}", "awaiting_refutation"
+        ledger.pending.append(refute_item(rec, why, list(ans.step_quotes), r_why))
+    elif r_outcome == "refuted":
+        rec.reason, rec.outcome, rec.quote = f"refuted: {r_why}", "suppressed", r_quote
+    else:
+        rec.reason, rec.outcome = f"the refutation failed: {r_why}", "confirmed"
+    return ans
 
 
 def report_paths(ledger: "PathLedger", store: GraphStore, l2: "L2Result", checks_dir: Path | None = None) -> None:
@@ -331,4 +413,4 @@ def report_paths(ledger: "PathLedger", store: GraphStore, l2: "L2Result", checks
             l2.findings.append(finding)
 
 
-__all__ = ["CHECK_FOR", "OPEN", "QUESTIONS", "Code", "Gate", "check_path_answer", "check_refutation", "code_for", "plain_from_shown", "refute_detail", "refute_item", "report_paths", "review_item", "review_paths"]
+__all__ = ["ASK_PER_FAMILY", "CHECK_FOR", "OPEN", "QUESTIONS", "Code", "Gate", "check_path_answer", "check_refutation", "code_for", "family", "plain_from_shown", "refute_detail", "refute_item", "report_paths", "review_item", "review_paths"]

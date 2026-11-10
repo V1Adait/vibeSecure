@@ -302,9 +302,18 @@ def _managed(
     res: AgentResult,
 ) -> None:
     """A model call handed tools directly: the library may loop by itself (call the model, run the
-    tool, call again). One model question per such call; the tools are the functions the call was
-    given, which the code shows."""
+    tool, call again). Whether it loops is a fact about the library function, so it is asked once per
+    function, at one call, and the answer is used at every call of that function (decided 2026-11-10: the
+    second benchmark asked it 364 times for a handful of functions). The quotes in an answer are still
+    checked against each call's own code, and the tools are the functions each call was given."""
     by_span = {(x.file, x.start_byte): x for x in cg.externals}
+    said: dict[tuple[str | None, str], AgentAnswer] = {}  # library function -> the answer given at one of its calls
+    for nid, (op, caller, file, start) in sorted(llm_ops.items()):
+        ext = by_span.get((file, start))
+        own = ctx.answers.agent(nid) if ctx.answers is not None and ext is not None else None
+        if own is not None and ext is not None:
+            said.setdefault((ext.package, ext.symbol), own)
+    asked: set[tuple[str | None, str]] = set()
     for nid, (op, caller, file, start) in sorted(llm_ops.items()):
         ext = by_span.get((file, start))
         if ext is None or not ext.function_args or caller in skip_callers:
@@ -313,8 +322,12 @@ def _managed(
         if sl is None:
             res.unresolved.append(f"{nid}: call code unreadable")
             continue
-        answer = ctx.answers.agent(nid) if ctx.answers is not None else None
+        answer = (ctx.answers.agent(nid) if ctx.answers is not None else None) or said.get((ext.package, ext.symbol))
+        if answer is None and (ext.package, ext.symbol) in asked:
+            res.unresolved.append(f"{nid}: waiting for the answer about the same library function, asked at another call")
+            continue
         if answer is None:
+            asked.add((ext.package, ext.symbol))
             res.unresolved.append(f"{nid}: waiting for the coding agent")
             tools = ", ".join(fn.split("::", 1)[-1] for fn in ext.function_args)
             res.pending.append(PendingItem("agent", f"agent:{nid}", nid, "a model call handed tools: nobody has said whether the library loops on them by itself",

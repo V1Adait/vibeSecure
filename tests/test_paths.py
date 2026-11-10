@@ -287,3 +287,55 @@ def test_the_queue_keeps_path_gate_and_context_code_apart() -> None:
     assert check_path_answer(stops.model_copy(update={"defence_quote": "allow(x)"}), code, ["a.py"])[0] == "rejected"
     claim = PathAnswer(verdict="vulnerable", mechanism="x runs", step_quotes=["check(x)"])
     assert check_path_answer(claim, code, ["a.py"])[0] == "rejected"  # a step of the path must be quoted from the path itself
+
+
+# ------------------------------------------------------------------------------------ like paths are asked once
+
+
+def _like_repo(tmp_path: Path, n: int = 7) -> tuple[SqliteGraphStore, list[str]]:
+    """`n` functions that each run the same shell call with no known way in; the last one checks its input first."""
+    lines, ops = [], []
+    store = SqliteGraphStore(tmp_path / "g.db")
+    for k in range(n):
+        first = len(lines) + 1
+        body = ["    if cmd not in ALLOWED:", "        raise ValueError(cmd)"] if k == n - 1 else [f"    note = {k}"]
+        lines += [f"def job{k}(cmd):", *body, "    subprocess.run(cmd, shell=True)", ""]
+        fid, ev = f"app.py::job{k}", Evidence(file="app.py", start_line=first, end_line=len(lines) - 1, extraction_method="t")
+        store.upsert_node(Node(id=fid, type=NodeType.FUNCTION, name=fid, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC))
+        oid = f"{fid}#shell:subprocess.run"
+        store.upsert_node(Node(id=oid, type=NodeType.OPERATION, name="shell", evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC, attrs={"operation": "shell"}))
+        store.upsert_edge(Edge(source=fid, target=oid, type=EdgeType.INVOKES, evidence=ev, confidence=1.0, resolved_by=ResolvedBy.STATIC, attrs={"operation": "shell"}))
+        ops.append(oid)
+    (tmp_path / "app.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return store, ops
+
+
+def test_a_large_family_of_like_paths_is_asked_twice_and_an_answer_is_taken_only_where_its_quotes_are_found(tmp_path: Path) -> None:
+    store, ops = _like_repo(tmp_path)
+    first = account_paths(store, tmp_path, [], {})
+    asked = [i for i in first.pending if i.kind == "review_path"]
+    assert len(asked) == 2 and len(first.paths) == 7  # two of seven; the other five wait, still unreviewed
+    held = [p for p in first.paths if p.operation_node not in {i.subject for i in asked}]
+    assert all(p.state == "unreviewed" and "not asked yet" in p.reason for p in held) and len(first.open) == 7
+    answers = AnswerStore(tmp_path / "a.json")
+    safe = {"verdict": "not_vulnerable", "defence": "stops_it", "defence_quote": "if cmd not in ALLOWED:", "confidence": 0.9}
+    answers.submit(asked[0].id, "review_path", {"verdict": "vulnerable", "mechanism": "cmd goes to a shell", "step_quotes": ["subprocess.run(cmd, shell=True)"], "gain": "any command"})
+    second = account_paths(store, tmp_path, [], {}, answers=answers)
+    by_op = {p.operation_node: p for p in second.paths}
+    assert sum(1 for p in second.paths if p.claim.get("like") == asked[0].id.removeprefix("review:")) == 6  # the quote is in every one of them
+    assert all(p.outcome == "awaiting_refutation" for p in second.paths)  # a claim taken from a like path is refuted like any other
+    assert [i.kind for i in second.pending] == ["refute"]  # one refutation, for the path that was asked
+    # A defence quoted on the guarded path is found in that path's code only: nobody else is closed by it.
+    guarded = by_op[ops[-1]]
+    only_safe = AnswerStore(tmp_path / "b.json")
+    only_safe.submit(f"review:{guarded.id}", "review_path", safe)
+    third = account_paths(store, tmp_path, [], {}, answers=only_safe)
+    closed = [p for p in third.paths if p.outcome == "not_vulnerable"]
+    assert [p.operation_node for p in closed] == [ops[-1]] and len([i for i in third.pending if i.kind == "review_path"]) == 2
+    store.close()
+
+
+def test_a_small_family_is_asked_whole(tmp_path: Path) -> None:
+    store, _ = _like_repo(tmp_path, n=4)
+    assert len([i for i in account_paths(store, tmp_path, [], {}).pending if i.kind == "review_path"]) == 4
+    store.close()

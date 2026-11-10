@@ -52,7 +52,7 @@ def test_the_map_is_written_before_the_background_scanners_finish_and_their_find
     release = threading.Event()
     calls: list[tuple[str, ...]] = []
 
-    def fake_l0(target: Path, work: Path, cache: Path, rules_dir: Any = None, fetch: Any = None, only: Any = None) -> L0Result:
+    def fake_l0(target: Path, work: Path, cache: Path, rules_dir: Any = None, fetch: Any = None, only: Any = None, background: bool = False) -> L0Result:
         calls.append(tuple(only or ()))
         if only == ("gitleaks",):
             return part(root, ["gitleaks"], [])

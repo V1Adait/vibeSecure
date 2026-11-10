@@ -182,3 +182,11 @@ def test_pack_labels_become_static_graph_nodes_that_carry_the_facts(tmp_path: Pa
         "arg": "shell", "when": "true", "values": [], "why": "the command is run through a shell, so any untrusted part of it can inject commands"}
     assert clean.attrs["neutralises"] == ["html"] and clean.attrs["failure"] == "unknown"
     store.close()
+
+
+def test_parsing_plain_data_is_not_deserialisation() -> None:
+    text = "\n".join(p.read_text(encoding="utf-8") for p in default_knowledge_dir().glob("*.yaml"))
+    for symbol in ("json.loads", "yaml.safe_load", "JSON.parse"):
+        entry = next(block for block in text.split("  - ecosystem:") if symbol in block.split("operation:")[0])
+        assert "operation: none" in entry, symbol
+    assert "can run code while loading" in DEFINITIONS["deserialize"]

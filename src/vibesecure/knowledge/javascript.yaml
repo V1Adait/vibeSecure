@@ -98,6 +98,12 @@ entries:
     symbols: [express-rate-limit]
     operation: rate_limit
     why: Creates Express middleware that limits how many requests one client may make in a time window.
+  # ---- parsing plain data: not deserialisation, nothing runs while loading (decided 2026-11-10)
+  - ecosystem: js-global
+    symbols: [JSON.parse]
+    operation: none
+    failure: raises
+    why: Parses JSON text into plain objects, arrays, strings and numbers; it cannot run code.
   # ---- network
   - ecosystem: js-global
     symbols: [fetch]

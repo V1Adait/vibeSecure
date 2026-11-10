@@ -127,8 +127,8 @@ def test_the_mcp_front_door_is_a_thin_wrapper_over_the_same_queue(tmp_path: Path
         return names, str(done.content), str(state.content)
 
     names, done, state = asyncio.run(drive())
-    # the review queue's three tools, plus the five chat tools the app's agent route added (chat_next/chat_wait/chat_reply/chat_lookup/chat_propose_memory)
-    assert names == ["chat_lookup", "chat_next", "chat_propose_memory", "chat_reply", "chat_wait", "review_answer", "review_next", "review_verdict"]
+    # the review queue's four tools (review_worksheet added with coverage step 5), plus the five chat tools the app's agent route added (chat_next/chat_wait/chat_reply/chat_lookup/chat_propose_memory)
+    assert names == ["chat_lookup", "chat_next", "chat_propose_memory", "chat_reply", "chat_wait", "review_answer", "review_next", "review_submit", "review_verdict", "review_worksheet"]
     assert "recorded" in done and "answered_not_applied" in state
     assert len(AnswerStore.in_dir(out)) == 1  # the same file the CLI and the next scan read
 
@@ -234,3 +234,12 @@ def test_a_prompt_constant_imported_from_another_file_is_followed_into_the_call(
     call = next(n for n in graph.nodes() if n.type.value == "LLMCall")
     segments = call.attrs["harness"]["segments"]
     assert any(s["from"].endswith("#prompt:1") and s["content"] == "text" for seg in segments for s in seg["sources"])
+
+
+def test_the_label_and_classify_schemas_say_what_each_name_means() -> None:
+    from vibesecure.l1.answers import schema_text
+
+    for kind in ("label_call", "label_package"):
+        meanings = json.loads(schema_text(kind))["operation_meanings"]
+        assert "parsing plain data such as JSON or CSV is none" in meanings["deserialize"] and set(meanings) >= {"shell", "none", "llm_call"}
+    assert "capability_meanings" in json.loads(schema_text("classify_package")) and "operation_meanings" not in schema_text("review_path")

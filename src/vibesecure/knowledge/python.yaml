@@ -68,6 +68,18 @@ entries:
     unsafe_args:
       - {arg: "0", when: always, why: "the unsafe loader constructs arbitrary Python objects"}
     why: Parses YAML with the unsafe loader, which can construct arbitrary Python objects.
+  # ---- parsing plain data: not deserialisation, nothing runs while loading (decided 2026-11-10)
+  - ecosystem: python-stdlib
+    symbols: [json.loads, json.load, json.decoder.JSONDecoder.decode, json.decoder.JSONDecoder.raw_decode]
+    operation: none
+    failure: raises
+    why: Parses JSON text into plain dicts, lists, strings and numbers; it cannot construct other objects or run code.
+  - ecosystem: pypi
+    packages: [pyyaml, yaml]
+    symbols: [yaml.safe_load, yaml.safe_load_all]
+    operation: none
+    failure: raises
+    why: Parses YAML with the safe loader, which builds only plain data types.
   # ---- sanitising
   - ecosystem: python-stdlib
     symbols: [html.escape]
