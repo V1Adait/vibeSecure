@@ -18,6 +18,7 @@ import re
 from collections import Counter, defaultdict
 import posixpath
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path, PurePosixPath
@@ -144,6 +145,15 @@ class CodeGraph:
     def site_index(self) -> dict[tuple[str, int], CallSite]:
         """The call that ends at (file, byte), not counting decorator applications."""
         return {(s.file, s.end_byte): s for s in self.sites if not s.decorator}
+
+    @cached_property
+    def handing_calls_by_file(self) -> dict[str, list[ExternalCall]]:
+        """Library calls that are handed a repo function (`Depends(get_user)`), by file, in `externals` order."""
+        out: dict[str, list[ExternalCall]] = defaultdict(list)
+        for x in self.externals:
+            if x.function_args:
+                out[x.file].append(x)
+        return dict(out)
 
     @cached_property
     def by_file(self) -> dict[str, list[Definition]]:
@@ -816,15 +826,23 @@ def build_code_graph(
         (sources if language == "python" else js_sources)[rel] = data
     stats.python_files, stats.js_files = len(sources), len(js_sources)
     clock.mark("read files")
-    parsed = {f: pf for f, data in {**sources, **js_sources}.items() if (pf := parse_source(f, data)) is not None}
-    structures = {f: python_structure(pf) if pf.language == "python" else js_structure(pf) for f, pf in parsed.items()}
-    clock.mark("parse and structure")
     modules = python_modules(sources, (r.imp for r in inventory.imports))
     groups = partition(modules)
-    facts: MypyFacts | None = None
+    # mypy runs in its own process and needs only the sources, so it is started first and works while this process
+    # parses: the two used to run one after the other. Its phase below is then only the wait that is left.
+    types_job: Future[MypyFacts] | None = None
+    waiter = ThreadPoolExecutor(max_workers=1)
     if use_types and sources:
         budget = timeout if timeout is not None else max(120.0, 0.5 * len(sources))
-        facts = run_mypy(sources, modules, work_dir, budget, groups=groups)
+        types_job = waiter.submit(run_mypy, sources, modules, work_dir, budget, groups=groups)
+    try:
+        parsed = {f: pf for f, data in {**sources, **js_sources}.items() if (pf := parse_source(f, data)) is not None}
+        structures = {f: python_structure(pf) if pf.language == "python" else js_structure(pf) for f, pf in parsed.items()}
+        clock.mark("parse and structure")
+        facts: MypyFacts | None = types_job.result() if types_job is not None else None
+    finally:
+        waiter.shutdown(wait=True)
+    if facts is not None:
         stats.typed_files = len(facts.files)
         stats.excluded.update(facts.excluded)
         stats.seconds_types = round(facts.seconds, 2)

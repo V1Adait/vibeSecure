@@ -8,6 +8,7 @@ empty scratch folder. We only open documents and ask for definitions. Anything t
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import tempfile
@@ -21,6 +22,7 @@ from pygls.uris import to_fs_path
 MAX_QUERIES = 20_000  # a question takes about 4 ms once the project is loaded
 INIT_TIMEOUT = 60.0
 TOTAL_TIMEOUT = 300.0
+STOP_TIMEOUT = 5.0
 CONCURRENCY = 32
 
 
@@ -112,10 +114,21 @@ async def _run(exe: Path, root: Path, texts: dict[str, str], queries: list[Query
                     out.outside.add(i)
 
             await asyncio.wait_for(asyncio.gather(*(ask(i, q) for i, q in enumerate(queries))), TOTAL_TIMEOUT)
-            await client.shutdown_async(None)
+            await asyncio.wait_for(client.shutdown_async(None), STOP_TIMEOUT)
             client.exit(None)
         finally:
-            await client.stop()
+            # pygls's stop() waits for the server to exit and never ends it. After a timeout nobody has told the server
+            # to exit, so that wait never returned and the whole scan hung. Give a server that was asked to exit a
+            # moment, then end it ourselves; stopping is bounded too.
+            server = getattr(client, "_server", None)
+            if server is not None and server.returncode is None:
+                try:
+                    await asyncio.wait_for(server.wait(), STOP_TIMEOUT)
+                except (TimeoutError, asyncio.TimeoutError):
+                    with contextlib.suppress(ProcessLookupError, OSError):
+                        server.kill()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(client.stop(), STOP_TIMEOUT)
 
 
 def ask_definitions(exe: Path, root: Path, texts: dict[str, str], queries: list[Query]) -> ServerAnswers:

@@ -66,13 +66,14 @@ def _steered(cg: CodeGraph, tracer: ContentTracer, x: ExternalCall, node: TsNode
         value = _value(arg)
         if value is None or _constant(value):
             continue
-        found = tracer.trace(x.file, x.caller, value.start_byte, value.end_byte)
+        # A yes/no question: the trace stops at the first origin that is not written text.
+        found = tracer.trace(x.file, x.caller, value.start_byte, value.end_byte, want=lambda o: o.kind != "text")
         if not found or any(o.kind != "text" for o in found):  # nothing found is not proof it is constant
             return True
     fn = node.child_by_field_name("function")
     obj = fn.child_by_field_name("object") if fn is not None and fn.type in ("attribute", "member_expression") else None
     if obj is not None:  # `Document(text=x).save()`: only data from somewhere counts; a client made from settings does not
-        return any(o.kind in DATA for o in tracer.trace(x.file, x.caller, obj.start_byte, obj.end_byte))
+        return any(o.kind in DATA for o in tracer.trace(x.file, x.caller, obj.start_byte, obj.end_byte, want=lambda o: o.kind in DATA))
     return False
 
 

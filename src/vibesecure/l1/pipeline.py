@@ -37,7 +37,7 @@ from vibesecure.l1.runtime_inputs import EnvInput, EnvRead, find_env_reads, grou
 from vibesecure.l1.cli_inputs import CliInputs, find_cli_flags
 from vibesecure.l1.intent import FunctionIntent, find_test_intent
 from vibesecure.l1.launch import LaunchPoint, find_launch_points
-from vibesecure.l1.pending import PendingItem, collect_pending, labels_not_asked
+from vibesecure.l1.pending import PendingItem, collect_pending, docs_not_asked, docs_only_packages, labels_not_asked
 from vibesecure.l1.harness.mcp_scanner import McpScanResult, scan_tool_descriptions
 from vibesecure.l1.residue import ResidueResult, resolve_gaps
 from vibesecure.l1.resolve import CodeGraph, build_code_graph, typed_uses
@@ -68,6 +68,7 @@ class L1Result:
     mcp_scan: McpScanResult = field(default_factory=McpScanResult)  # tool descriptions checked by mcp-scanner (static, offline)
     pending: list[PendingItem] = field(default_factory=list)  # judgements nobody has given: unreviewed, not clean
     labels_not_asked: dict[str, int] = field(default_factory=dict)  # package -> library functions no path could need a label for (step 3)
+    docs_not_asked: dict[str, int] = field(default_factory=dict)  # package -> questions not asked: it is used only in the documentation site
     launch_points: list[LaunchPoint] = field(default_factory=list)  # non-route entry points: console scripts, main guards, library-registered functions
     cli_inputs: CliInputs = field(default_factory=CliInputs)  # command-line flags
     test_intent: dict[str, FunctionIntent] = field(default_factory=dict)  # what the repo's tests expect of the functions they call
@@ -168,23 +169,27 @@ def run_l1(
     labels = label_symbols(code_graph, inventory, classified, LabelContext(root=root, cache=cache, redact=ctx.redact, answers=answers))
     clock.mark("label library calls")
     operations = build_operations(code_graph, labels, package_ids)
+    clock.mark("operations")
     env_reads: list[EnvRead] = _soft("environment reads", lambda: find_env_reads(root, unvendored), [], failed)
     harness = build_harness(code_graph, labels, operations, endpoints, AgentContext(
         root=root, cache=cache, redact=ctx.redact, answers=answers, on_demand=on_demand_resolution,
     ), browser_files=frozenset(f for f, s in sides.files.items() if s.side in ("browser", "both")),
         env_reads=env_reads)  # fmt: skip
+    clock.mark("harness (agents, tools, flows)")
     prompt_files = build_prompt_files(root, unvendored, operations)
     harness.nodes += prompt_files.nodes
     harness.edges += prompt_files.edges
     harness.counts["prompts"] += prompt_files.prompt_files
     harness.counts["prompt_files"] += prompt_files.prompt_files
+    clock.mark("prompt files")
     harness.nodes += _soft("credential files", lambda: find_credential_files(root, unvendored), [], failed)  # credentials the project saves to a file in the user's home folder
     if code_graph is not None:  # model calls that go through a library running an agent with tools of its own, and the limiting settings seen
         runtime: dict[str, dict[str, object]] = _soft("agent runtime settings", lambda: agent_runtime_facts(code_graph, [*operations.nodes, *harness.nodes], classified), {}, failed)
         for call_id, facts in runtime.items():
             harness.attr_updates.setdefault(call_id, {})["agent_runtime"] = facts
+    clock.mark("agent runtime settings")
     mcp_scan = scan_tool_descriptions(harness.nodes, work_dir or default_cache_dir() / "work", mcp_scanner, root)
-    clock.mark("agents, prompts, flows")
+    clock.mark("MCP tool scan")
     config = ingest(root, unvendored)
     env_inputs = group_env_inputs(env_reads, {v.name: list(v.defined_in) for v in config.env_vars})
     schema = _soft("SQL schema", lambda: read_schema(root, unvendored, pglast), SchemaResult(), failed)
@@ -212,14 +217,16 @@ def run_l1(
         link_components(store, components)
     clock.mark("store graph")
     versions = {p.key: (p.versions[-1] if p.versions else "") for p in inventory.packages}
-    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, uses_by_package(inventory), versions, harness.label_needed)
+    uses = uses_by_package(inventory)
+    docs_only = docs_only_packages(code_graph, uses, components)
+    pending = collect_pending(code_graph, labels, classified, [] if on_demand_resolution else harness.roles.unreviewed, uses, versions, harness.label_needed, docs_only)
     not_asked = labels_not_asked(code_graph, labels, classified, harness.label_needed)
     pending += harness.pending  # loops and model calls handed tools, waiting for the agent's `agent` answer
     return L1Result(
         inventory=inventory, pending=pending, mcp_scan=mcp_scan, classified=classified, link=stats,
         config=config, config_counts=counts, code_graph=code_graph, endpoints=endpoints,
         labels=labels, operations=operations, harness=harness, entry=entry, sides=sides, schema=schema, ledger=ledger, residue=residue, timings=dict(clock.seconds), registry=registry, components=components, dependencies=dependencies, env_inputs=env_inputs, launch_points=launch_points, cli_inputs=cli_inputs, test_intent=test_intent,
-        labels_not_asked=not_asked,
+        labels_not_asked=not_asked, docs_not_asked=docs_not_asked(code_graph, labels, classified, docs_only),
     )  # fmt: skip
 
 

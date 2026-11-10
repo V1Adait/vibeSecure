@@ -195,3 +195,28 @@ def test_answers_are_keyed_to_the_questions_as_asked_even_though_they_are_sent_i
     out = tsserver.ask_definitions(tmp_path / "x", tmp_path, {}, asked)
     assert [(q.file, q.line) for q in seen] == [("a.ts", 1), ("a.ts", 3), ("b.ts", 7)]  # file order for the server
     assert {i: locs[0].line for i, locs in out.locations.items()} == {0: 7, 1: 3, 2: 1}  # but answers belong to the original indexes
+
+
+def test_a_server_that_never_answers_is_ended_and_the_scan_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stand-in process that stays silent (no server is downloaded): the wait for it used to never end."""
+    import sys
+    import time
+
+    from pygls.lsp.client import LanguageClient
+
+    import vibesecure.l1.resolve.tsserver as tsserver
+
+    started: list[Any] = []
+    real_start = LanguageClient.start_io
+
+    async def silent(self: Any, cmd: str, *args: str, **kwargs: Any) -> None:
+        await real_start(self, sys.executable, "-c", "import time; time.sleep(600)", **kwargs)
+        started.append(self._server)
+
+    monkeypatch.setattr(LanguageClient, "start_io", silent)
+    monkeypatch.setattr(tsserver, "INIT_TIMEOUT", 1.0)
+    monkeypatch.setattr(tsserver, "STOP_TIMEOUT", 1.0)
+    began = time.monotonic()
+    answers = tsserver.ask_definitions(tmp_path / "x", tmp_path, {"a.ts": "foo();\n"}, [Query("a.ts", 0, 0)])
+    assert time.monotonic() - began < 30 and answers.locations == {} and any("typescript server stopped" in f for f in answers.failures)
+    assert started and started[0].returncode is not None  # the process was ended, not left behind

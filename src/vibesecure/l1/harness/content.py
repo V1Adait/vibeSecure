@@ -11,6 +11,7 @@ stops: they are the source. Calls that only reshape data (`list(x)`, `"\\n".join
 constructor) pass their inputs through. Visits are capped, so tracing stays bounded on any input.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from pydantic import JsonValue
@@ -85,6 +86,8 @@ class _Budget:
     visits: int = 0
     cuts: int = 0  # times a branch was cut by a cycle or a limit: results below one are partial
     root: str = ""  # the scope tracing started in
+    want: "Callable[[Origin], bool] | None" = None  # a yes/no question: stop at the first origin this accepts
+    hit: bool = False
 
 
 @dataclass
@@ -114,11 +117,15 @@ class ContentTracer:
 
     # ------------------------------------------------------------------ entry
 
-    def trace(self, file: str, scope: str, start: int, end: int) -> frozenset[Origin]:
+    def trace(self, file: str, scope: str, start: int, end: int, want: Callable[[Origin], bool] | None = None) -> frozenset[Origin]:
+        """Everything that reaches the expression. With `want`, a yes/no question ("does any origin like this reach it?"):
+        the trace stops at the first origin `want` accepts and the result is partial (it holds that origin, maybe not
+        all). The search order is the same as without `want`, so the answer to the question is the same, but the
+        work is not spent on branches that cannot change it. Nothing from a stopped trace is memoized."""
         node = self._node(file, start, end)
         if node is None:
             return frozenset()
-        budget = _Budget(root=scope)
+        budget = _Budget(root=scope, want=want)
         found = frozenset(self._trace(file, scope, node, 0, set(), budget))
         self.last_cuts = budget.cuts
         return found
@@ -134,7 +141,13 @@ class ContentTracer:
             if fn is not None:
                 return {Origin(self.stops[scope], fn.file, fn.start_byte, fn.end_byte, fn.start_line, scope, scope)}
         if key in self._memo:
-            return set(self._memo[key])
+            found_memo = set(self._memo[key])
+            if budget.want is not None and any(budget.want(o) for o in found_memo):
+                budget.hit = True
+            return found_memo
+        if budget.hit:  # the question is answered: the rest of the search cannot change it
+            budget.cuts += 1  # so no result above this point is complete, and none is memoized
+            return set()
         budget.visits += 1
         if key in active or depth > MAX_DEPTH or budget.visits > MAX_VISITS:
             budget.cuts += 1
@@ -153,6 +166,8 @@ class ContentTracer:
                 found = {o if o.role else replace(o, role=role) for o in found}
         if budget.cuts == cuts:  # complete: safe to reuse from anywhere
             self._memo[key] = frozenset(found)
+        if budget.want is not None and not budget.hit and any(budget.want(o) for o in found):
+            budget.hit = True
         return found
 
     def _each(self, file: str, scope: str, nodes: list[Node], depth: int, active: set[tuple[str, int, int, str]], budget: _Budget) -> set[Origin]:

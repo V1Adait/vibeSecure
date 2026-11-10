@@ -6,9 +6,11 @@ only, ...) and the exact places it is used. What a package *does* is decided in 
 """
 
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Literal
@@ -390,10 +392,33 @@ def _provider_tokens(candidates: set[str]) -> set[str]:
     return tokens
 
 
+def _head(value: str) -> str | None:
+    """`openai` in "openai:gpt-4" or "openai/gpt-4": what stands before the first `:` or `/`."""
+    return re.split(r"[:/]", value, maxsplit=1)[0] if re.search(r"[:/]", value) and not value.startswith("@") else None
+
+
+class StringIndex:
+    """The repo's string literals, looked up by their whole value and by their provider head.
+
+    Built once for the scan. Each package then looks up its own few names here, where it used to read every string in
+    the repo again (packages times strings: minutes on a large repo)."""
+
+    def __init__(self, string_sites: list[tuple[str, StringSite]]) -> None:
+        self.by_value: dict[str, list[tuple[str, StringSite, str | None]]] = defaultdict(list)
+        self.by_head: dict[str, list[tuple[str, StringSite]]] = defaultdict(list)
+        for file, site in string_sites:
+            if "://" in site.value:
+                continue  # a URL, not a provider string
+            head = _head(site.value)
+            self.by_value[site.value].append((file, site, head))
+            if head is not None:
+                self.by_head[head].append((file, site))
+
+
 def dynamic_evidence(
     name: str,
     modules: list[str],
-    string_sites: list[tuple[str, StringSite]],
+    strings: StringIndex,
     loads: list[RawImport],
 ) -> list[str]:
     """Why a package nothing imports may still be loaded by name, each reason with its place.
@@ -416,21 +441,62 @@ def dynamic_evidence(
                     f"that starts '{load.prefix}', and '{fit}' fits"
                 )
     unreadable_loader = any(not load.specifier and not load.prefix for load in loads)
-    for file, site in string_sites:
-        value = site.value
-        if "://" in value:
-            continue  # a URL, not a provider string
-        head = re.split(r"[:/]", value, maxsplit=1)[0] if re.search(r"[:/]", value) and not value.startswith("@") else None
-        if head is not None and (head in candidates or head in providers):
-            hints.append(f"{file}:{site.line}: the string '{value}' names the package as a provider")
-        elif value in candidates and site.callee:
-            hints.append(f"{file}:{site.line}: the string '{value}' is passed to {site.callee}(...)")
-        elif value in candidates and unreadable_loader:
-            hints.append(f"{file}:{site.line}: the string '{value}' names the package and the repo loads modules by a name it cannot read")
+    named = candidates | providers
+    for token in named:
+        for file, site in strings.by_head.get(token, ()):
+            hints.append(f"{file}:{site.line}: the string '{site.value}' names the package as a provider")
+    for value in candidates:
+        for file, site, head in strings.by_value.get(value, ()):
+            if head is not None and head in named:
+                continue  # already counted above, as a provider string
+            if site.callee:
+                hints.append(f"{file}:{site.line}: the string '{value}' is passed to {site.callee}(...)")
+            elif unreadable_loader:
+                hints.append(f"{file}:{site.line}: the string '{value}' names the package and the repo loads modules by a name it cannot read")
     return sorted(dict.fromkeys(hints))
 
 
 # --------------------------------------------------------------------------------------- build
+
+# Reading one file's imports and use sites is pure computation on that file alone, and on a first scan of a large repo
+# it is most of the map's time when done one file after another. Below this many files to analyse, starting worker
+# processes costs more than it saves.
+PARALLEL_MIN_FILES = 200
+MAX_WORKERS = 8
+
+
+def _at(analysis: FileAnalysis, rel: str) -> FileAnalysis:
+    """A cached analysis as it reads for the file `rel`. The cache is keyed by content, so the entry may have been made
+    from another file with the same bytes (a copy, a renamed file): its imports and uses name that file, and must name
+    this one, or they are attributed to the wrong file."""
+    if analysis.file == rel:
+        return analysis
+    return analysis.model_copy(update={
+        "file": rel,
+        "imports": [i.model_copy(update={"file": rel}) for i in analysis.imports],
+        "uses": [u.model_copy(update={"file": rel}) for u in analysis.uses],
+    })  # fmt: skip
+
+
+def _analyse_job(job: tuple[str, bytes, bool]) -> str | None:
+    """One file's analysis as JSON (what the cache stores), so it can cross a process boundary."""
+    rel, source, is_notebook = job
+    analysis = analyse_notebook(rel, source) if is_notebook else analyse_file(rel, source)
+    return None if analysis is None else analysis.model_dump_json()
+
+
+def _analyse_all(jobs: list[tuple[str, bytes, bool]]) -> list[str | None]:
+    """Every job's result, in the order given. Worker processes when there is enough work for them; in this process
+    otherwise, and whenever worker processes cannot be started or one dies (the result is the same, only slower)."""
+    workers = min(MAX_WORKERS, (os.cpu_count() or 1) - 1)
+    if len(jobs) >= PARALLEL_MIN_FILES and workers >= 2:
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                return list(pool.map(_analyse_job, jobs, chunksize=8))
+        except Exception:  # noqa: BLE001  (a broken pool, no permission to start processes, a host that forbids them)
+            pass
+    return [_analyse_job(job) for job in jobs]
+
 
 
 def build_inventory(
@@ -443,6 +509,12 @@ def build_inventory(
     syntax_errors: list[str] = []
     notebooks: list[str] = []
     kept = package_bin_files(root, files)
+    # First every file is read and looked up in the cache; the ones not in it are then analysed together (in worker
+    # processes when there are many); last, results and warnings are put together in file order, so the outcome does
+    # not depend on how the work was shared out.
+    entries: list[tuple[str, bool, str | FileAnalysis | int]] = []  # (file, is a notebook, a warning | a cached analysis | a job number)
+    jobs: list[tuple[str, bytes, bool]] = []
+    digests: list[str] = []
     for rel in files:
         is_notebook = rel.casefold().endswith(NOTEBOOK_SUFFIX)
         if (language_for(rel) is None and not is_notebook) or classify(rel, kept)[0] == "vendored":
@@ -450,27 +522,37 @@ def build_inventory(
         try:
             source = (root / rel).read_bytes()
         except OSError as exc:
-            warnings.append(f"{rel}: unreadable ({exc.__class__.__name__})")
+            entries.append((rel, is_notebook, f"{rel}: unreadable ({exc.__class__.__name__})"))
             continue
         if len(source) > MAX_FILE_BYTES:
-            warnings.append(f"{rel}: skipped, larger than {MAX_FILE_BYTES // 1000} KB (minified or generated?)")
+            entries.append((rel, is_notebook, f"{rel}: skipped, larger than {MAX_FILE_BYTES // 1000} KB (minified or generated?)"))
             continue
         if looks_generated(source):
-            warnings.append(f"{rel}: skipped, minified or bundled code")
+            entries.append((rel, is_notebook, f"{rel}: skipped, minified or bundled code"))
             continue
         digest = hash_bytes(source)
-        analysis: FileAnalysis | None = None
-        if cache is not None:
-            hit = cache.get(digest, "inventory-file", ANALYSIS_VERSION)
-            if hit is not None:
-                analysis = FileAnalysis.model_validate_json(hit)
-                analysis = analysis.model_copy(update={"file": rel})
-        if analysis is None:
-            analysis = analyse_notebook(rel, source) if is_notebook else analyse_file(rel, source)
+        hit = cache.get(digest, "inventory-file", ANALYSIS_VERSION) if cache is not None else None
+        if hit is not None:
+            entries.append((rel, is_notebook, _at(FileAnalysis.model_validate_json(hit), rel)))
+            continue
+        entries.append((rel, is_notebook, len(jobs)))
+        jobs.append((rel, source, is_notebook))
+        digests.append(digest)
+    results = _analyse_all(jobs)
+    if cache is not None:
+        cache.put_many([(digest, "inventory-file", ANALYSIS_VERSION, payload) for digest, payload in zip(digests, results, strict=True) if payload is not None])
+    for rel, is_notebook, entry in entries:
+        if isinstance(entry, str):
+            warnings.append(entry)
+            continue
+        analysis: FileAnalysis | None
+        if isinstance(entry, int):
+            done = results[entry]
+            analysis = FileAnalysis.model_validate_json(done) if done is not None else None
             if is_notebook and analysis is None:
                 warnings.append(f"{rel}: notebook not read (not a Python notebook, or not valid notebook JSON)")
-            if analysis is not None and cache is not None:
-                cache.put(digest, "inventory-file", ANALYSIS_VERSION, analysis.model_dump_json())
+        else:
+            analysis = entry
         if analysis is None:
             continue
         if analysis.has_syntax_errors:
@@ -488,7 +570,7 @@ def build_inventory(
 
     by_file_uses = {fa.file: fa.uses for fa in analyses}
     all_uses = [u for fa in analyses for u in fa.uses]
-    string_sites = [site for fa in analyses for site in _site_files(fa)]
+    string_sites = StringIndex([site for fa in analyses for site in _site_files(fa)])
     loads = [r.imp for r in resolved if r.imp.form == "dynamic" and not is_test_path(r.imp.file)]
 
     # Group bindings and declarations per package.

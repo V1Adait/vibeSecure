@@ -36,7 +36,7 @@ from vibesecure.l1.endpoints import EndpointDef
 from vibesecure.l1.gaps import STORE_UNNAMED, TRACE_CUT, UNKNOWN_ENTRY, Gap
 from vibesecure.l1.harness.content import ContentTracer, Origin, path_attrs, sink_hop
 from vibesecure.l1.harness.segments import segment_of
-from vibesecure.l1.harness.guards import _function_node, _handed, _identifiers
+from vibesecure.l1.harness.guards import _function_node, _handed, _identifiers, handed_aliases
 from vibesecure.l1.harness.prompts import _store_names
 from vibesecure.l1.resolve.callgraph import CodeGraph, ExternalCall
 from vibesecure.l1.resolve.structure import CallSite
@@ -121,10 +121,7 @@ def _dependency_params(cg: CodeGraph, handler: str) -> set[str]:
     pf = cg.parsed.get(d.file) if d is not None else None
     if params is None or pf is None or d is None:
         return set()
-    aliases = {
-        s.target_name for fs in cg.structures.values() for s in fs.stores
-        if s.target_kind == "name" and s.scope.endswith("::<module>") and _handed(cg, s.file, s.value.start_byte, s.value.end_byte)
-    }  # fmt: skip
+    aliases = handed_aliases(cg)
     out: set[str] = set()
     for p in params.named_children:
         name = p.child_by_field_name("name") or next((c for c in p.named_children if c.type == "identifier"), None)

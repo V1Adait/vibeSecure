@@ -25,7 +25,22 @@ class GuardResult:
 
 
 def _handed(cg: CodeGraph, file: str, start: int, end: int) -> list[ExternalCall]:
-    return [x for x in cg.externals if x.file == file and start <= x.start_byte and x.end_byte <= end and x.function_args]
+    # Only this file's handing calls are looked at (an index), not every library call in the repo: this runs once per
+    # parameter, store and route, so a scan over all calls each time grows with the square of the repo.
+    return [x for x in cg.handing_calls_by_file.get(file, ()) if start <= x.start_byte and x.end_byte <= end]
+
+
+def handed_aliases(cg: CodeGraph) -> set[str]:
+    """Module-level names whose value hands a repo function to a library call (`AgentDep = Annotated[A, Depends(f)]`).
+    The same for every handler, so it is worked out once per graph."""
+    cached: set[str] | None = cg.__dict__.get("_handed_aliases")
+    if cached is None:
+        cached = {
+            s.target_name for fs in cg.structures.values() for s in fs.stores
+            if s.target_kind == "name" and s.scope.endswith("::<module>") and _handed(cg, s.file, s.value.start_byte, s.value.end_byte)
+        }  # fmt: skip
+        cg.__dict__["_handed_aliases"] = cached
+    return cached
 
 
 def _function_node(cg: CodeGraph, fn: str) -> TsNode | None:
