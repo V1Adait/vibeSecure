@@ -36,6 +36,7 @@ def build_slice(
     last: int,
     redact: RedactMap | None = None,
     context: int = 3,
+    max_lines: int = _MAX_LINES,
 ) -> Slice | None:
     if file.casefold().endswith(".ipynb"):
         return None  # JSON, and its use sites are file-level: a slice would be notebook metadata
@@ -45,8 +46,8 @@ def build_slice(
         return None
     start = max(1, first - context)
     end = min(len(lines), last + context)
-    if end - start + 1 > _MAX_LINES:
-        end = start + _MAX_LINES - 1
+    if end - start + 1 > max_lines:
+        end = start + max_lines - 1
     flagged = (redact or {}).get(file, set())
     kept = [REDACTED if n in flagged else _cap(lines[n - 1]) for n in range(start, end + 1)]
     numbered = "\n".join(f"{start + i:>5} | {line}" for i, line in enumerate(kept))

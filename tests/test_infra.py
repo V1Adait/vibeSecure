@@ -91,7 +91,7 @@ def mapped(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGr
     findings = [finding("Dockerfile", "root-user"), finding("terraform/main.tf", "public-bucket"), finding("k8s/app.yaml", "privileged")]
     l0 = L0Result(findings=findings, runs=[], coverage=build_coverage(files, []))
     store = SqliteGraphStore()
-    l1 = run_l1(FIXTURE, files, store, None, l0=l0, fetch=None, work_dir=tmp_path_factory.mktemp("w"))
+    l1 = run_l1(FIXTURE, files, store, None, l0=l0, fetch=None)
     return l1, store
 
 
@@ -124,6 +124,6 @@ def test_ids_do_not_depend_on_line_numbers(tmp_path: Path) -> None:
     repo.mkdir()
     (repo / "Dockerfile").write_text("# a comment\n\n\nFROM node:20\nUSER app\n", encoding="utf-8")
     store = SqliteGraphStore()
-    run_l1(repo, list_files(repo), store, None, fetch=None, work_dir=tmp_path / "w")
+    run_l1(repo, list_files(repo), store, None, fetch=None)
     node: Any = store.get_node("Dockerfile::container")
     assert node is not None and node.evidence.start_line == 4 and node.attrs["runs_as_root"] is False

@@ -30,6 +30,5 @@ def test_the_summary_lists_the_slowest_phases_first_and_drops_the_trivial() -> N
 def test_a_scan_reports_the_time_of_each_phase_and_tells_progress_as_it_goes(tmp_path: Path) -> None:
     told: list[str] = []
     l1 = run_l1(FIXTURE, list_files(FIXTURE), SqliteGraphStore(), None, fetch=None,
-                work_dir=tmp_path, progress=lambda phase, secs: told.append(phase))  # fmt: skip
-    assert list(l1.timings) == told and told[0] == "inventory" and told[-1] == "store graph" and "call graph" in told
-    assert l1.code_graph is not None and {"parse and structure", "resolve by names and imports"} <= set(l1.code_graph.stats.timings)
+                progress=lambda phase, secs: told.append(phase))  # fmt: skip
+    assert list(l1.timings) == told and told[0] == "packages and imports" and told[-1] == "map" and "routes and connections" in told

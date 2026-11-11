@@ -30,7 +30,7 @@ from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 FILES = {
     "summary": (SUMMARY_FILE, "application/json"),
     "report": (REPORT_FILE, "application/json"),
-    "view": ("security-view.json", "application/json"),
+    "map": ("map.json", "application/json"),
     "pending": ("pending.json", "application/json"),
     "graph": (HTML_FILE, "text/html; charset=utf-8"),
 }
@@ -41,12 +41,9 @@ STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
-    "/graph.js": ("graph.js", "text/javascript; charset=utf-8"),
 }
-# the graph page's d3 modules are the scan report's own approved copy (report/assets/d3.bundle.js), not a second one
-D3_BUNDLE = Path(__file__).parent.parent / "report" / "assets" / "d3.bundle.js"
 # the app loads nothing from outside itself; the scan's own graph page is framed from here, sandboxed
-APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 8192  # settings are three small fields; a question is at most 4,000 characters
@@ -61,8 +58,6 @@ class AppServer(ThreadingHTTPServer):
         self.cache_dir = cache_dir
         self._lock = threading.Lock()
         self._streaming: set[str] = set()
-        self.map_lock = threading.Lock()
-        self.map_cache: dict[tuple[str, int], bytes] = {}
 
     def begin_stream(self, cid: str) -> bool:
         """One answer at a time per conversation, or a second tab would start the agent twice for the same question."""
@@ -122,9 +117,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.UNAUTHORIZED, {"error": "open the address vibesecure printed, it carries the access token"})
             return
         parts = [p for p in url.path.split("/") if p]
-        if url.path == "/d3.bundle.js":
-            self._send(HTTPStatus.OK, D3_BUNDLE.read_bytes(), "text/javascript; charset=utf-8", cookie)
-        elif url.path in STATIC:
+        if url.path in STATIC:
             name, content_type = STATIC[url.path]
             self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
         elif parts == ["api", "settings"]:
@@ -135,10 +128,8 @@ class _Handler(BaseHTTPRequestHandler):
             here = str(Path.cwd().resolve()).lower()  # the project vibesecure was started in: its graph opens first
             listed = [{**r, "here": str(Path(str(r.get("target", ""))).resolve()).lower() == here} for r in runs.list_runs(self.server.cache_dir)]
             self._send(HTTPStatus.OK, json.dumps(listed).encode("utf-8"), "application/json", cookie)
-        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "map":
-            self._map(parts[2], cookie)
-        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "node":
-            self._node(parts[2], parse_qs(url.query).get("id", [""])[0], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "graph-link":
+            self._graph_link(parts[2], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
@@ -319,40 +310,6 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is not None and origin != f"http://{self.headers.get('Host')}"
 
-    def _map(self, rid: str, cookie: dict[str, str]) -> None:
-        """The scan's graph as a bounded slice for drawing (report/graph_map.py), kept in memory per scan file version."""
-        out_dir = self._run_dir(rid)
-        db = out_dir / "graph.db" if out_dir else None
-        if db is None or not db.is_file():
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no graph"})
-            return
-        key = (rid, db.stat().st_mtime_ns)
-        with self.server.map_lock:
-            body = self.server.map_cache.get(key)
-            if body is None:
-                from vibesecure.report.graph_map import build_map  # imported here: only the graph view needs it
-
-                body = json.dumps(build_map(db)).encode("utf-8")
-                self.server.map_cache = {key: body}  # one scan at a time: a big graph is a few hundred KB
-        self._send(HTTPStatus.OK, body, "application/json", cookie)
-
-    def _node(self, rid: str, node_id: str, cookie: dict[str, str]) -> None:
-        """One node of the graph for the detail card (report/graph_map.py): title, place, code, neighbours, findings."""
-        out_dir = self._run_dir(rid)
-        db = out_dir / "graph.db" if out_dir else None
-        run = runs.find_run(rid, self.server.cache_dir)
-        if db is None or not db.is_file() or not node_id or len(node_id) > 1000:
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
-            return
-        from vibesecure.report.graph_map import node_detail
-
-        target = Path(str(run["target"])) if run and run.get("target") else None
-        detail = node_detail(db, node_id, target if target and target.is_dir() else None)
-        if detail is None:
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
-            return
-        self._send(HTTPStatus.OK, json.dumps(detail).encode("utf-8"), "application/json", cookie)
-
     def _run_file(self, rid: str, key: str, cookie: dict[str, str]) -> None:
         run = runs.find_run(rid, self.server.cache_dir)
         name, content_type = FILES[key]
@@ -360,8 +317,20 @@ class _Handler(BaseHTTPRequestHandler):
         if path is None or not path.is_file():
             self._json(HTTPStatus.NOT_FOUND, {"error": "that run or file does not exist"})
             return
-        extra = {"Content-Security-Policy": "sandbox allow-scripts"} if key == "graph" else {}  # the scan's page runs without access to this app
-        self._send(HTTPStatus.OK, path.read_bytes(), content_type, {**cookie, **extra})
+        self._send(HTTPStatus.OK, path.read_bytes(), content_type, cookie)  # the page carries its own policy: no network, no outside script
+
+    def _graph_link(self, rid: str, cookie: dict[str, str]) -> None:
+        """Where the scan's map page is framed from: the same server under the other loopback name (`localhost` for
+        `127.0.0.1` and back). That is a different origin, so the page cannot reach this app's page or its cookie, and it
+        still keeps what a sandbox would take away (storage, history). The access token rides in the address."""
+        run = runs.find_run(rid, self.server.cache_dir)
+        if run is None or not (Path(str(run["path"])) / FILES["graph"][0]).is_file():
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no map page"})
+            return
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        other = "localhost" if host == "127.0.0.1" else "127.0.0.1"
+        port = self.server.server_address[1]
+        self._send(HTTPStatus.OK, json.dumps({"url": f"http://{other}:{port}/api/runs/{rid}/graph?t={self.server.token}"}).encode("utf-8"), "application/json", cookie)
 
 
 def serve(port: int = 0, open_browser: bool = True, cache_dir: Path | None = None) -> int:

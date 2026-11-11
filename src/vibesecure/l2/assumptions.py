@@ -1,15 +1,18 @@
-"""Assumption review: reasoning-driven discovery (decided 2026-11-10, option A).
+"""Assumption review: reasoning-driven discovery (decided 2026-11-10; the areas come from the fast map since 2026-11-11).
 
-The checks of the catalogue know classes of weakness. A model told to "find vulnerabilities" recognises only what it
-was taught. So this review gives a minion a problem to investigate instead of a category to recognise: how does this
-part of the program work, what does it trust, and can that trust be broken?
+A model told to "find vulnerabilities" recognises only what it was taught. So this review gives a minion a problem to
+investigate instead of a category to recognise: how does this part of the program work, what does it trust, and can
+that trust be broken?
 
-One `assumptions` item stands alone for one area of the repo, which code picks from the map:
+One `assumptions` item stands alone for one area of the repo. Code picks the areas from the map, so the same repo is
+always asked the same questions:
 
-  entry   the handlers of one file (what the routes of that file do)
-  code    the functions of a file that do something dangerous (run a command, read or write files, query a database,
-          send a request): the way in for a library, a CLI or a script, which have no routes
-  agent   a model call handed tools: the function that makes it, and each tool's function
+  entry    the handlers of one file (what the routes of that file do)
+  launch   a file that is run: a command a manifest names, or a script (the way in for a CLI or a tool)
+  code     the functions of a file that do something dangerous (run a command, read or write files, send a request)
+  agent    the functions of a file that call a model
+  shared   a file many other files import: what it gets wrong, every one of them gets wrong
+  ci       the CI workflows: what runs, on whose code, with which secrets
 
 The minion (1) says how the area works: who can reach it, and what it trusts about the caller and the input (identity,
 ownership, role, format, size, order, state) and where each of those comes from; (2) lists the assumptions the code
@@ -26,12 +29,17 @@ Code checks the answer, like every other:
 Every violable assumption is a claim. Whatever its severity, a claim gets a `refute` item for a different minion (an
 open-ended claim has no deterministic backing, so it is always tested): refuted only with a quoted line from the code
 shown that stops the attack. A failed refutation confirms it; a quoted one suppresses it, listed with the quote. A
-confirmed claim is reported under `assumption-violated` on the area's first handler or model call. Its severity is the
-minion's, capped at HIGH: critical needs a path the map traced.
+confirmed claim is reported under `assumption-violated` on the area's first function. Its severity is the minion's,
+capped at HIGH: no path was traced by code, so nothing here is critical.
+
+Answers take effect when they are recorded (`review submit`): the claims are decided again from the stored answers and
+the report is rewritten. No new scan is needed.
 """
 
 import hashlib
+import math
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -40,15 +48,14 @@ from pydantic import JsonValue
 
 from vibesecure.graph.store import GraphStore
 from vibesecure.l1.answers import AGENT_CONFIDENCE_CAP, AnswerStore, AssumptionsAnswer, RefuteAnswer
+from vibesecure.l1.floorplan import OP_WEIGHT
+from vibesecure.l1.operations import DANGEROUS, MODEL_OPS
 from vibesecure.l1.pending import PendingItem
 from vibesecure.l1.slices import RedactMap
 from vibesecure.l1.untrusted import code_without_comments, normalise_for_match
-from vibesecure.l2.candidates import Candidate
+from vibesecure.l2.blocks import Block, Lines, found_in, is_test_file, render_blocks
 from vibesecure.l2.catalogue_loader import load_catalogue
-from vibesecure.l2.emit import to_finding
-from vibesecure.l2.judge import Verdict
-from vibesecure.l2.path_review import is_test_file
-from vibesecure.l2.prompt_rules import MODEL_OPS, RULE_OPS, _caps, _found_in, _tools, render_blocks
+from vibesecure.l2.emit import Candidate, Verdict, to_finding
 from vibesecure.schema.finding import Severity
 from vibesecure.schema.graph import EdgeType, Node, NodeType
 
@@ -56,14 +63,16 @@ if TYPE_CHECKING:
     from vibesecure.l2.engine import L2Result
 
 CHECK = "assumption-violated"
-MAX_AREAS = 24  # items per scan: a few per repo, not one per file
-MAX_BLOCKS = 6
-MAX_LINES = 60
+MAX_AREAS = 30  # items per scan: a few per repo, not one per file
+PER_KIND_FIRST = 2  # the strongest areas of every kind are asked before the rest compete on weight
+MAX_BLOCKS = 8
+BLOCK_LINES = 120
+AREA_LINES = 400  # the code one item shows, in all its blocks
 MAX_ASSUMPTIONS = 8
 MIN_QUOTE = 4
+MIN_SHARED = 3  # files that must import a file before it counts as shared code
 SEVERITY_CAP = "high"
-Block = tuple[str, str, int, int, str]  # (label, file, first line, last line, what it is)
-Lines = dict[str, list[tuple[int, str]]]  # label -> (line number, the line's code without comments)
+Span = tuple[str, int, int, str]  # (file, first line, last line, what it is)
 
 QUESTIONS = """Do not look for known bug patterns. Investigate how this code works, then try to break it.
 1. map: in a few sentences say who can reach this code, what it trusts about the caller and the input (who the caller is, what they own, their role, the format, size, order or state of what they send) and where each of those comes from.
@@ -82,7 +91,7 @@ REFUTE = """Another reader claims that an assumption of this code can be violate
 @dataclass
 class Area:
     id: str
-    kind: str  # entry, code or agent
+    kind: str  # entry, launch, code, agent, shared or ci
     subject: str  # the node a finding is reported on
     file: str
     line: int
@@ -141,71 +150,142 @@ def claim_id(area: str, statement: str) -> str:
     return "claim:" + hashlib.sha256(f"{area}|{normalise_for_match(statement)}".encode()).hexdigest()[:16]
 
 
-def build_areas(store: GraphStore) -> list[Area]:
-    """The areas of the repo worth reasoning about, the ones whose code can do the most first, at most MAX_AREAS."""
-    nodes = {n.id: n for n in store.nodes()}
-    ops_by_file: dict[str, list[Node]] = {}
-    for n in nodes.values():
-        if n.type == NodeType.OPERATION and not is_test_file(n.evidence.file):
-            ops_by_file.setdefault(n.evidence.file, []).append(n)
+def _blocks(spans: list[Span], prefix: str) -> tuple[Block, ...]:
+    """The spans as labelled blocks, in order, each at most BLOCK_LINES long, until the area's budget is used."""
+    out: list[Block] = []
+    used = 0
+    for file, first, last, what in spans:
+        parts = math.ceil((last - first + 1) / BLOCK_LINES)
+        start, part = first, 1
+        while start <= last and used < AREA_LINES and len(out) < MAX_BLOCKS:
+            end = min(last, start + BLOCK_LINES - 1, start + AREA_LINES - used - 1)
+            out.append((f"{prefix}{len(out) + 1}", file, start, end, what + (f" (part {part} of {parts})" if parts > 1 else "")))
+            used += end - start + 1
+            start, part = end + 1, part + 1
+    return tuple(out)
 
-    def inside(file: str, first: int, last: int) -> list[str]:
-        return [f"{o.attrs.get('operation')} at line {o.evidence.start_line}" for o in ops_by_file.get(file, []) if first <= o.evidence.start_line <= last]
+
+def _outer(functions: list[Node]) -> list[Node]:
+    """Without the functions that sit inside another one of the list: their code is already in the outer one's block."""
+    kept: list[Node] = []
+    for fn in sorted(functions, key=lambda n: (n.evidence.start_line, -n.evidence.end_line, n.id)):
+        if not any(k.evidence.start_line <= fn.evidence.start_line and fn.evidence.end_line <= k.evidence.end_line for k in kept):
+            kept.append(fn)
+    return kept
+
+
+def build_areas(store: GraphStore) -> list[Area]:
+    """The areas of the repo worth reasoning about: the strongest of every kind first, then by how much the code in
+    them can do, at most MAX_AREAS."""
+    nodes = {n.id: n for n in store.nodes()}
+    docs = {str(n.attrs.get("root")) for n in nodes.values() if n.type == NodeType.COMPONENT and n.attrs.get("kind") in ("docs", "example", "test")}
+    functions: dict[str, list[Node]] = defaultdict(list)
+    ops: dict[str, list[Node]] = defaultdict(list)
+    modules: dict[str, Node] = {}
+    for n in nodes.values():
+        file = n.evidence.file
+        if is_test_file(file):
+            continue
+        if n.type in (NodeType.FUNCTION, NodeType.HANDLER):
+            functions[file].append(n)
+        elif n.type == NodeType.MODULE:
+            modules[file] = n
+        elif n.attrs.get("operation") in DANGEROUS or n.attrs.get("operation") in MODEL_OPS:
+            ops[file].append(n)
+    fan_in: dict[str, int] = defaultdict(int)
+    for e in store.edges(EdgeType.IMPORTS):
+        target = nodes.get(e.target)
+        if e.attrs.get("local") and target is not None and not is_test_file(e.source.split("::", 1)[0]):
+            fan_in[target.evidence.file] += 1
+    route = {e.target: nodes[e.source].name for e in store.edges(EdgeType.INVOKES) if e.source in nodes and nodes[e.source].type == NodeType.ENDPOINT}
+
+    def inside(file: str, fn: Node) -> list[Node]:
+        return [o for o in ops.get(file, []) if fn.evidence.start_line <= o.evidence.start_line <= fn.evidence.end_line]
+
+    def calls(found: list[Node]) -> str:
+        return ", ".join(f"{o.attrs.get('operation')} at line {o.evidence.start_line}" for o in sorted(found, key=lambda o: o.evidence.start_line)[:6])
+
+    def power(found: list[Node]) -> int:
+        return sum(OP_WEIGHT.get(str(o.attrs.get("operation")), 0) for o in found)
+
+    def span(fn: Node, what: str) -> Span:
+        return (fn.evidence.file, fn.evidence.start_line, fn.evidence.end_line, what)
+
+    def scale(file: str, weight: float) -> int:
+        in_docs = any(file == d or file.startswith(d + "/") for d in docs if d != ".")
+        return max(1, round(weight * (0.5 if in_docs else 1.0)))  # the docs site and the examples are not the product
+
+    def whole(file: str) -> list[Span]:
+        return [(file, 1, int(str(modules[file].attrs.get("lines") or AREA_LINES)), "the file")] if file in modules else []
 
     areas: list[Area] = []
-    route = {e.target: nodes[e.source].name for e in store.edges(EdgeType.INVOKES) if e.source in nodes and nodes[e.source].type == NodeType.ENDPOINT}
-    by_file: dict[str, list[Node]] = {}
-    for n in nodes.values():
-        if n.type == NodeType.HANDLER and not is_test_file(n.evidence.file):
-            by_file.setdefault(n.evidence.file, []).append(n)
-    for file, handlers in sorted(by_file.items()):
-        handlers.sort(key=lambda n: (n.evidence.start_line, n.id))
-        blocks: list[Block] = []
-        found = 0
-        for i, h in enumerate(handlers[:MAX_BLOCKS], 1):
-            ev = h.evidence
-            last = min(ev.end_line, ev.start_line + MAX_LINES)
-            ops = inside(file, ev.start_line, ev.end_line)
-            found += len(ops)
-            what = f"handler for {route.get(h.id, h.name)}" + (f"; calls inside it: {', '.join(ops[:6])}" if ops else "")
-            blocks.append((f"H{i}", file, ev.start_line, last, what))
-        areas.append(Area(f"entry:{file}", "entry", handlers[0].id, file, handlers[0].evidence.start_line, f"the handlers in {file}", tuple(blocks), found + len(handlers)))
-    for file, file_ops in sorted(ops_by_file.items()):
-        if file in by_file:
+    covered: set[str] = set()
+    # entry: the handlers of a file
+    for file in sorted(functions):
+        handlers = sorted((f for f in functions[file] if f.type == NodeType.HANDLER), key=lambda n: (n.evidence.start_line, n.id))
+        if not handlers:
             continue
-        mine = [o for o in file_ops if o.attrs.get("operation") in RULE_OPS]
-        owners = [n for n in nodes.values() if n.type in (NodeType.FUNCTION, NodeType.HANDLER) and n.evidence.file == file]
-        count: dict[str, tuple[Node, list[str]]] = {}
-        for o in mine:
-            fn = min((n for n in owners if n.evidence.start_line <= o.evidence.start_line <= n.evidence.end_line), key=lambda n: n.evidence.end_line - n.evidence.start_line, default=None)
-            if fn is not None:
-                count.setdefault(fn.id, (fn, []))[1].append(f"{o.attrs.get('operation')} at line {o.evidence.start_line}")
-        if not count:
+        spans = [span(h, f"handler for {route.get(h.id, h.name)}" + (f"; calls inside it: {calls(inside(file, h))}" if inside(file, h) else "")) for h in _outer(handlers)]
+        covered.add(file)
+        areas.append(Area(f"entry:{file}", "entry", handlers[0].id, file, handlers[0].evidence.start_line, f"the handlers in {file}", _blocks(spans, "H"),
+                          scale(file, 10 + len(handlers) + min(10, power(ops.get(file, []))))))  # fmt: skip
+    # launch: a file that is run
+    for file, module in sorted(modules.items()):
+        command = str(module.attrs.get("command") or "")
+        if file in covered or not (command or module.attrs.get("runs_as_script")):
             continue
-        chosen = sorted(count.values(), key=lambda pair: (-len(pair[1]), pair[0].evidence.start_line))[:MAX_BLOCKS]
-        chosen.sort(key=lambda pair: pair[0].evidence.start_line)
-        blocks = [(f"F{i}", file, fn.evidence.start_line, min(fn.evidence.end_line, fn.evidence.start_line + MAX_LINES), f"function {fn.name}; calls inside it: {', '.join(found[:6])}")
-                  for i, (fn, found) in enumerate(chosen, 1)]  # fmt: skip
-        areas.append(Area(f"code:{file}", "code", chosen[0][0].id, file, chosen[0][0].evidence.start_line, f"the functions in {file} that do something dangerous", tuple(blocks), sum(len(f) for _, f in count.values())))
-    seen: set[tuple[str, ...]] = set()
-    for call in sorted((n for n in nodes.values() if n.attrs.get("operation") in MODEL_OPS and isinstance(n.attrs.get("harness"), dict)), key=lambda n: n.id):
-        tools = [t for t in _tools(call, nodes) if _caps(t) or t.attrs.get("function")]
-        fns = [nodes[str(t.attrs["function"])] for t in tools if str(t.attrs.get("function", "")) in nodes and not is_test_file(nodes[str(t.attrs["function"])].evidence.file)]
-        key = tuple(sorted(f.id for f in fns))
-        if not fns or key in seen or is_test_file(call.evidence.file):
+        ranked = sorted(_outer(functions.get(file, [])), key=lambda f: (-power(inside(file, f)), -(f.evidence.end_line - f.evidence.start_line), f.evidence.start_line))
+        spans = [span(f, f"function {f.name}" + (f"; calls inside it: {calls(inside(file, f))}" if inside(file, f) else "")) for f in ranked] or whole(file)
+        if not spans:
             continue
-        seen.add(key)
-        ev = call.evidence
-        owners = [n for n in nodes.values() if n.type in (NodeType.FUNCTION, NodeType.HANDLER) and n.evidence.file == ev.file and n.evidence.start_line <= ev.start_line <= n.evidence.end_line]
-        owner = min(owners, key=lambda n: n.evidence.end_line - n.evidence.start_line, default=None)
-        first, last = (owner.evidence.start_line, owner.evidence.end_line) if owner is not None else (max(1, ev.start_line - 20), ev.start_line + 20)
-        blocks = [("M1", ev.file, first, min(last, first + MAX_LINES), "the function that makes the model call and acts on its answer")]
-        for i, f in enumerate(fns[: MAX_BLOCKS - 1], 1):
-            caps = ", ".join(sorted(_caps(next((t for t in tools if t.attrs.get("function") == f.id), f)))) or "no operation the map knows"
-            blocks.append((f"T{i}", f.evidence.file, f.evidence.start_line, min(f.evidence.end_line, f.evidence.start_line + MAX_LINES), f"tool {f.name}, can {caps}"))
-        areas.append(Area(f"agent:{call.id}", "agent", call.id, ev.file, ev.start_line, f"a model call handed {len(fns)} tool(s)", tuple(blocks), 2 * len(fns)))
+        covered.add(file)
+        subject = ranked[0].id if ranked else module.id
+        what = f"the code that runs for the command `{command}` ({file})" if command else f"{file}, which is run as a script"
+        areas.append(Area(f"launch:{file}", "launch", subject, file, spans[0][1], what, _blocks(spans, "L"), scale(file, (9 if command else 5) + min(10, power(ops.get(file, []))))))
+    # code and agent: the functions that do something dangerous, or call a model
+    for file, found in sorted(ops.items()):
+        if file in covered:
+            continue
+        owners = [(f, inside(file, f)) for f in _outer(functions.get(file, []))]
+        owners = sorted(((f, o) for f, o in owners if o), key=lambda p: (-power(p[1]), p[0].evidence.start_line))
+        spans = [span(f, f"function {f.name}; calls inside it: {calls(o)}") for f, o in owners]
+        loose = [o for o in found if not any(o in inner for _, inner in owners)]  # calls at the top level of the file
+        if loose and file in modules and not spans:
+            spans = [(file, 1, int(str(modules[file].attrs.get("lines") or AREA_LINES)), f"the file; calls in it: {calls(loose)}")]
+        if not spans:
+            continue
+        covered.add(file)
+        model = any(o.attrs.get("operation") in MODEL_OPS for o in found)
+        subject = owners[0][0].id if owners else modules[file].id
+        what = f"the functions in {file} that call a model" if model else f"the functions in {file} that do something dangerous"
+        areas.append(Area(f"{'agent' if model else 'code'}:{file}", "agent" if model else "code", subject, file, spans[0][1], what,
+                          _blocks(spans, "M" if model else "F"), scale(file, min(14, power(found)) + (4 if model else 0))))  # fmt: skip
+    # shared: a file many others import
+    for file, count in sorted(fan_in.items()):
+        if file in covered or count < MIN_SHARED or file not in modules or is_test_file(file) or file.endswith("__init__.py"):
+            continue
+        ranked = sorted(_outer(functions.get(file, [])), key=lambda f: (-(f.evidence.end_line - f.evidence.start_line), f.evidence.start_line))
+        spans = [span(f, f"function {f.name}") for f in ranked]
+        if not spans:
+            continue
+        covered.add(file)
+        areas.append(Area(f"shared:{file}", "shared", ranked[0].id, file, spans[0][1], f"{file}, which {count} other files import", _blocks(spans, "S"),
+                          scale(file, 2 + min(10, count // 2))))  # fmt: skip
+    # ci: the workflows, together
+    workflows = sorted((n for n in nodes.values() if n.type == NodeType.CI_WORKFLOW), key=lambda n: n.evidence.file)
+    if workflows:
+        spans = [(w.evidence.file, 1, BLOCK_LINES, f"CI workflow {w.name}") for w in workflows]
+        areas.append(Area("ci:workflows", "ci", workflows[0].id, workflows[0].evidence.file, 1, f"the {len(workflows)} CI workflow(s)", _blocks(spans, "W"), 7))
+    areas = [a for a in areas if a.blocks]
     areas.sort(key=lambda a: (-a.weight, a.id))
-    return areas[:MAX_AREAS]
+    first: list[Area] = []
+    seen: dict[str, int] = defaultdict(int)
+    for a in areas:
+        if seen[a.kind] < PER_KIND_FIRST:
+            seen[a.kind] += 1
+            first.append(a)
+    rest = [a for a in areas if a not in first]
+    return sorted([*first, *rest][:MAX_AREAS], key=lambda a: (-a.weight, a.id))
 
 
 def _item(area: Area, rejected: str = "") -> PendingItem:
@@ -259,7 +339,7 @@ def check_assumptions(ans: AssumptionsAnswer, lines: Lines) -> tuple[str, list[C
         if not a.attack.strip() or not a.step_quotes:
             return f"the assumption {a.statement[:60]!r} is claimed violable without an attack and a quoted line for each step", [], 0
         for q in (a.relied_on_quote, *a.step_quotes):
-            if _found_in(q, rows, MIN_QUOTE) is None:
+            if found_in(q, rows, MIN_QUOTE) is None:
                 return f"the quote {q[:60]!r} (assumption {a.statement[:50]!r}) is not in the code shown (comments removed)", [], 0
         sev = a.severity if a.severity in ("high", "medium", "low") else SEVERITY_CAP
         claims.append(Claim("", a.statement, a.weakness, sev, a.attack, tuple(a.step_quotes), min(AGENT_CONFIDENCE_CAP, a.confidence)))
@@ -305,7 +385,7 @@ def _decide(area: Area, claim: Claim, lines: Lines, answers: AnswerStore | None,
 def refuted(ref: RefuteAnswer, lines: Lines) -> tuple[str, str, str]:
     if not ref.refuted:
         return "confirmed", f"the refutation failed: {ref.why[:200] or 'nothing in the code shown stops it'}", ""
-    if _found_in(ref.stopping_quote, _all_rows(lines), MIN_QUOTE) is not None:
+    if found_in(ref.stopping_quote, _all_rows(lines), MIN_QUOTE) is not None:
         return "suppressed", "refuted: the quoted line stops the attack", ref.stopping_quote[:200]
     return "awaiting_refutation", "the refutation was rejected: its quote is not in the code shown (comments removed)", ""
 
@@ -323,7 +403,7 @@ def report_assumptions(ledger: AssumptionLedger, store: GraphStore, l2: "L2Resul
             severity = Severity(rec.severity) if rec.severity in {s.value for s in Severity} else spec.severity
             detail = f"{rec.weakness or 'an assumption'}: the code assumes {rec.statement[:200]}; it can be violated: {rec.attack[:300]}"
             review: dict[str, Any] = {"claim": rec.id, "state": rec.state, "weakness": rec.weakness[:80], "quote": rec.quote}
-            cand = Candidate(spec, rec.subject, (rec.id,), detail, severity, rec.confidence, judge=False, extra={"engine": "assumptions", "assumption_review": review})
+            cand = Candidate(spec, rec.subject, (rec.id,), detail, severity, rec.confidence, judge=False, extra={"engine": "assumptions", "assumption_review": review, "title": f"{rec.weakness or 'Broken assumption'}: {rec.statement}"[:160]})
             finding = to_finding(store, Verdict(cand, "not_needed"))
             if finding is None:
                 continue

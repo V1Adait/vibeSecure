@@ -15,8 +15,6 @@ from typing import Any
 import pytest
 
 import vibesecure.l1.sql.read as read_module
-from tests.agent import scan_with_agent
-from tests.test_harness_js import decide
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.binaries import BinaryError, ChecksumMismatch, UnsupportedPlatform
 from vibesecure.l0.coverage import list_files
@@ -226,7 +224,8 @@ def mapped(tmp_path_factory: pytest.TempPathFactory) -> tuple[L1Result, SqliteGr
     mp = pytest.MonkeyPatch()
     mp.setattr(read_module, "parse_sql_files", replay)
     try:
-        l1, store, _, _ = scan_with_agent(FIXTURE, tmp_path_factory.mktemp("w"), decide(FIXTURE), pglast=lambda: Path("."))
+        store = SqliteGraphStore(tmp_path_factory.mktemp("w") / "graph.db")
+        l1 = run_l1(FIXTURE, list_files(FIXTURE), store, None, fetch=None, pglast=lambda: Path("."))
     finally:
         mp.undo()
     return l1, store
@@ -243,18 +242,6 @@ def test_tables_and_policies_are_graph_nodes_with_stable_ids(mapped: tuple[L1Res
     assert policy is not None and policy.type == NodeType.POLICY and policy.attrs["always_true"] is True and policy.attrs["roles"] == ["anon"]
     guarded = {(e.source, e.target) for e in store.edges(EdgeType.GUARDED_BY)}
     assert ("table:public.messages", "policy:public.messages/open insert") in guarded
-
-
-def test_browser_code_that_queries_a_table_is_linked_to_it(mapped: tuple[L1Result, SqliteGraphStore]) -> None:
-    _, store = mapped
-    read = {(e.source, e.target) for e in store.edges(EdgeType.READS_FROM)}
-    write = {(e.source, e.target) for e in store.edges(EdgeType.WRITES_TO)}
-    assert ("app/page.tsx::loadNotes#db_read:from.select", "table:public.notes") in read  # a table with no RLS, read by the browser
-    assert ("app/page.tsx::send#db_write:from.insert", "table:public.messages") in write
-    op = store.get_node("app/page.tsx::loadNotes#db_read:from.select")
-    assert op is not None and op.attrs["side"] == "browser"
-    anon_key = store.get_node("env:NEXT_PUBLIC_SUPABASE_ANON_KEY")
-    assert anon_key is not None and anon_key.attrs["exposed_to_browser"] is True  # the key the browser queries with
 
 
 def test_the_summary_line(mapped: tuple[L1Result, SqliteGraphStore]) -> None:

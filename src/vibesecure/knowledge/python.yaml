@@ -193,3 +193,109 @@ entries:
     symbols: [asyncio.locks.Lock, _thread.lock, _thread.RLock, threading.Semaphore, asyncio.locks.Semaphore]
     operation: lock
     why: Creates a lock or semaphore that guards shared state against concurrent use.
+  # ---- added 2026-11-11 for the fast map: symbols are spelled the way the import and the call write them
+  # (`import os` + `os.remove(...)`; `client = OpenAI()` + `client.chat.completions.create(...)` is `openai.OpenAI().chat.completions.create`).
+  - ecosystem: python-stdlib
+    symbols: [builtins.open, io.open, codecs.open]
+    operation: file_read
+    failure: raises
+    data_arguments: ["0", file]
+    why: Opens a file by path; the mode decides whether it is read, written or created, and a missing file raises.
+  - ecosystem: python-stdlib
+    symbols: [os.remove, os.unlink, os.rename, os.replace, os.rmdir, os.removedirs, os.makedirs, os.mkdir, os.chmod, os.symlink, shutil.rmtree, shutil.copy, shutil.copy2, shutil.copyfile, shutil.copytree, shutil.move]
+    operation: file_write
+    failure: raises
+    data_arguments: ["0", "1", path, src, dst]
+    why: Creates, moves, changes or deletes files or folders at the given path; a failure raises OSError.
+  - ecosystem: python-stdlib
+    symbols: [tarfile.open, zipfile.ZipFile, shutil.unpack_archive]
+    operation: file_write
+    failure: raises
+    data_arguments: ["0", name, file, filename]
+    why: Opens an archive; extracting it writes files at the paths the archive names, which can point outside the target folder.
+  - ecosystem: python-stdlib
+    symbols: [importlib.import_module, builtins.__import__, importlib.util.spec_from_file_location, runpy.run_path, runpy.run_module]
+    operation: code_exec
+    failure: raises
+    data_arguments: ["0", "1", name, location, path_name]
+    why: Loads a module chosen at run time by name or file path and runs its top-level code with the program's own rights.
+  - ecosystem: python-stdlib
+    symbols: [urllib.request.urlopen, urllib.request.urlretrieve, http.client.HTTPConnection, http.client.HTTPSConnection, socket.create_connection]
+    operation: http_request
+    failure: raises
+    returns_external_data: true
+    data_arguments: ["0", url, host, address]
+    why: Opens a network connection or sends a request to the given address; network failures raise.
+  - ecosystem: pypi
+    packages: [httpx]
+    symbols:
+      - httpx.get
+      - httpx.post
+      - httpx.put
+      - httpx.patch
+      - httpx.delete
+      - httpx.request
+      - httpx.stream
+      - httpx.Client().get
+      - httpx.Client().post
+      - httpx.Client().put
+      - httpx.Client().patch
+      - httpx.Client().delete
+      - httpx.Client().request
+      - httpx.AsyncClient().get
+      - httpx.AsyncClient().post
+      - httpx.AsyncClient().put
+      - httpx.AsyncClient().patch
+      - httpx.AsyncClient().delete
+      - httpx.AsyncClient().request
+    operation: http_request
+    failure: raises
+    returns_external_data: true
+    data_arguments: ["0", url]
+    why: Sends an HTTP request; network failures raise, an error status does not unless raise_for_status is called.
+  - ecosystem: pypi
+    packages: [aiohttp]
+    symbols: [aiohttp.ClientSession().get, aiohttp.ClientSession().post, aiohttp.ClientSession().put, aiohttp.ClientSession().patch, aiohttp.ClientSession().delete, aiohttp.ClientSession().request]
+    operation: http_request
+    failure: raises
+    returns_external_data: true
+    data_arguments: ["0", url]
+    why: Sends an HTTP request; network failures raise, an error status does not unless raise_for_status is set.
+  - ecosystem: pypi
+    packages: [openai]
+    symbols:
+      - openai.OpenAI().chat.completions.create
+      - openai.AsyncOpenAI().chat.completions.create
+      - openai.AzureOpenAI().chat.completions.create
+      - openai.AsyncAzureOpenAI().chat.completions.create
+      - openai.OpenAI().responses.create
+      - openai.AsyncOpenAI().responses.create
+      - openai.OpenAI().completions.create
+      - openai.AsyncOpenAI().completions.create
+      - openai.OpenAI().chat.completions.parse
+      - openai.AsyncOpenAI().chat.completions.parse
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [messages, input, prompt]
+    why: Sends messages to a language model and returns its output; API and network errors raise.
+  - ecosystem: pypi
+    packages: [anthropic]
+    symbols:
+      - anthropic.Anthropic().messages.create
+      - anthropic.AsyncAnthropic().messages.create
+      - anthropic.Anthropic().messages.stream
+      - anthropic.AsyncAnthropic().messages.stream
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [messages, system]
+    why: Sends messages to a language model and returns its output; API and network errors raise.
+  - ecosystem: pypi
+    packages: [litellm]
+    symbols: [litellm.completion, litellm.acompletion, litellm.responses, litellm.aresponses, litellm.text_completion]
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [messages, input, prompt]
+    why: Sends messages to whichever language model the model name selects and returns its output; provider errors raise.

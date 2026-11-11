@@ -135,14 +135,14 @@ def test_answering_an_area_queues_its_refutations_without_a_new_scan_and_the_wor
     out = tmp_path / "out"
     out.mkdir()
     ledger = account_assumptions(store, tmp_path, None, None)
-    write_pending(out, store, tmp_path, ledger.pending, None)
+    write_pending(out, tmp_path, ledger.pending, None)
     item_id = ledger.pending[0].id
-    message = answer(out, item_id, _answer(_assumption()), tmp_path / "cache")
+    message = answer(out, item_id, _answer(_assumption()))
     assert "refute item" in message
     _, items = load_pending(out)
     refutes = [i for i in items if i["kind"] == "refute"]
     assert len(refutes) == 1 and refutes[0]["claim_from"] == item_id and "IDOR" in refutes[0]["detail"]
-    bad = answer(out, item_id, _answer(_assumption(step_quotes=["not in the code"])), tmp_path / "cache")
+    bad = answer(out, item_id, _answer(_assumption(step_quotes=["not in the code"])))
     assert "will be rejected" in bad
     group = [i for i in items if i["kind"] == "assumptions"]
     from vibesecure.l1.review import next_items

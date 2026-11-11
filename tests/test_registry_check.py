@@ -15,7 +15,14 @@ from vibesecure.l1.pipeline import run_l1
 from vibesecure.l1.registry_check import CHECK_MISSING, CHECK_NEW, check_registry
 from vibesecure.l2.engine import L2Result
 from vibesecure.report.verdict import ISSUES_FOUND, combined_verdict
-from tests.test_report import l0_for
+from vibesecure.l0.coverage import build_coverage
+from vibesecure.l0.scan import L0Result
+from vibesecure.l0.types import ToolRun, ToolStatus
+
+
+def l0_for(files: list[str], runs: list[ToolRun] | None = None) -> L0Result:
+    ok = [ToolRun(tool="opengrep", status=ToolStatus.OK, scanned_files=[f for f in files if f.endswith((".ts", ".py"))])]
+    return L0Result(findings=[], runs=runs if runs is not None else ok, coverage=build_coverage(files, runs if runs is not None else ok))
 
 NOW = datetime(2026, 10, 28, tzinfo=UTC)
 OLD = {"time": {"created": "2015-01-01T00:00:00Z"}}
@@ -167,8 +174,7 @@ def test_the_scan_stores_the_finding_on_the_package_node_and_the_verdict_counts_
     root = repo(tmp_path, NPM_APP)
     store = SqliteGraphStore(tmp_path / "graph.db")
     files = list_files(root)
-    l1 = run_l1(root, files, store, None, fetch=Registry(npm={"express": OLD, "fresh-pkg": OLD}),
-                work_dir=tmp_path / "w")  # fmt: skip
+    l1 = run_l1(root, files, store, None, fetch=Registry(npm={"express": OLD, "fresh-pkg": OLD}))
     finding = next(f for f in l1.registry.findings if f.attrs["package"] == "expresss-auth-helper")
     assert finding.id in store.findings_for_node("pkg:npm/expresss-auth-helper")
     store.close()

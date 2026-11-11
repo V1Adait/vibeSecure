@@ -158,7 +158,6 @@
 
   // the scan of the project vibesecure was started in, else the newest scan
   function defaultRun() { return runs.filter(function (r) { return r.here; })[0] || runs[0]; }
-  var drawn = null;
 
   function toast(text) {
     var t = el('div', 'toast', text);
@@ -170,17 +169,17 @@
     var run = runs.filter(function (r) { return r.id === id; })[0] || defaultRun();
     if (!run) { message('No scans yet. Run vibesecure scan on a project, then open its graph here.'); return; }
     var host = el('div', 'fill');
-    host.appendChild(el('p', 'lede gloading', 'Drawing the map of ' + run.repo + '…'));
     main.replaceChildren(host);
-    api('/api/runs/' + run.id + '/map').then(function (data) {
-      if (route().name !== 'graph') return null;
-      return window.VSGraph.mount(host, data, {
-        runs: runs, runId: run.id,
-        fetchNode: function (id) { return api('/api/runs/' + run.id + '/node?id=' + encodeURIComponent(id)); },
-        onPick: function (rid) { location.hash = '#/graph/' + rid; },
-        onAsk: function (text) { send(run.id, '', text, '', function (err) { if (err) toast(friendly(err)); }); }
-      }).then(function (g) { drawn = g; });
-    }).catch(function () { if (route().name === 'graph') message('This scan has no graph to draw.'); });
+    api('/api/runs/' + run.id + '/graph-link').then(function (link) {
+      if (route().name !== 'graph') return;
+      var frame = document.createElement('iframe');
+      frame.title = 'Map of ' + run.repo;
+      // another origin (the app's other loopback name), so the page cannot reach this app; it keeps its storage
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
+      frame.src = link.url;
+      host.appendChild(frame);
+    }).catch(function () { if (route().name === 'graph') message('This scan has no map to show.'); });
   }
 
   function load(run) {
@@ -636,7 +635,6 @@
   function show() {
     var r = route();
     stopLive();
-    if (drawn) { drawn.destroy(); drawn = null; }
     renderSidebar();
     if (r.name === 'chat') chatView(r.id, r.sub);
     else if (r.name === 'settings') settingsPage();

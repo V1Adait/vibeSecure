@@ -65,7 +65,7 @@ def test_the_map_gets_component_nodes_and_a_vulnerable_indirect_package_with_its
     )  # fmt: skip
     l0 = L0Result(findings=[vuln], runs=[], coverage=build_coverage(files, []), dependencies=facts())
     store = SqliteGraphStore(tmp_path / "graph.db")
-    l1 = run_l1(FIXTURE, files, store, None, l0=l0, fetch=None, work_dir=tmp_path / "w")
+    l1 = run_l1(FIXTURE, files, store, None, l0=l0, fetch=None)
     ms = store.get_node("pkg:npm/ms")
     assert ms is not None and ms.attrs["state"] == "transitive" and ms.attrs["via"] == ["express", "debug", "ms"]
     assert vuln.id in store.findings_for_node("pkg:npm/ms") and ms.attrs["component"] == "web"

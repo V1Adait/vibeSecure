@@ -120,3 +120,69 @@ entries:
     returns_external_data: true
     data_arguments: ["0", url]
     why: Sends an HTTP request; network failures and, by default, error statuses reject the returned promise.
+  # ---- added 2026-11-11 for the fast map: symbols are spelled the way the import and the call write them
+  # (`import OpenAI from 'openai'` + `const client = new OpenAI()` + `client.chat.completions.create(...)` is `openai().chat.completions.create`).
+  - ecosystem: node-builtin
+    symbols: [fs.readFileSync, fs.readFile, fs.createReadStream, fs.readdirSync, fs.readdir, fs.promises.readFile, fs/promises.readFile, fs/promises.readdir]
+    operation: file_read
+    failure: raises
+    data_arguments: ["0", path]
+    why: Reads a file or lists a folder at the given path; a missing path throws or rejects.
+  - ecosystem: node-builtin
+    symbols:
+      - fs.writeFileSync
+      - fs.writeFile
+      - fs.appendFileSync
+      - fs.appendFile
+      - fs.createWriteStream
+      - fs.unlinkSync
+      - fs.unlink
+      - fs.rmSync
+      - fs.rm
+      - fs.renameSync
+      - fs.rename
+      - fs.mkdirSync
+      - fs.mkdir
+      - fs.copyFileSync
+      - fs.promises.writeFile
+      - fs.promises.rm
+      - fs.promises.unlink
+      - fs/promises.writeFile
+      - fs/promises.rm
+      - fs/promises.unlink
+      - fs/promises.mkdir
+    operation: file_write
+    failure: raises
+    data_arguments: ["0", "1", path]
+    why: Creates, changes, moves or deletes a file or folder at the given path; a failure throws or rejects.
+  - ecosystem: node-builtin
+    symbols: [http.request, http.get, https.request, https.get]
+    operation: http_request
+    failure: returns_nothing
+    returns_external_data: true
+    data_arguments: ["0", url, options]
+    why: Sends an HTTP request; failures arrive as an error event on the request, not as an exception.
+  - ecosystem: npm
+    packages: [openai]
+    symbols: [openai().chat.completions.create, openai().responses.create, openai().completions.create, openai.OpenAI().chat.completions.create, openai.OpenAI().responses.create]
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [messages, input, prompt]
+    why: Sends messages to a language model and returns its output; API and network errors reject the promise.
+  - ecosystem: npm
+    packages: ["@anthropic-ai/sdk"]
+    symbols: ["@anthropic-ai/sdk().messages.create", "@anthropic-ai/sdk().messages.stream", "@anthropic-ai/sdk.Anthropic().messages.create"]
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [messages, system]
+    why: Sends messages to a language model and returns its output; API and network errors reject the promise.
+  - ecosystem: npm
+    packages: [ai]
+    symbols: [ai.generateText, ai.streamText, ai.generateObject, ai.streamObject]
+    operation: llm_call
+    failure: raises
+    returns_external_data: true
+    data_arguments: [prompt, messages, system]
+    why: Sends a prompt or messages to the model given and returns or streams its output, running any tools passed along.

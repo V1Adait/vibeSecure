@@ -14,6 +14,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from vibesecure.cli import chat_context, chats, memory
+from vibesecure.cli.apply import apply_answers
 from vibesecure.l1 import review
 from vibesecure.l1.worksheet import build_worksheet, submit_answers
 from vibesecure.l1.answers import SCHEMAS, AnswerRejected
@@ -43,9 +44,9 @@ def build_server(out_dir: Path) -> MCPServer:
 
     @server.tool()
     def review_answer(item_id: str, answer: dict[str, Any]) -> str:
-        """Record an answer to one item. It takes effect on the next scan with the same output directory."""
+        """Record an answer to one item and apply it: the findings and the map page follow at once, with no new scan."""
         try:
-            return review.answer(out_dir, item_id, answer)
+            return review.answer(out_dir, item_id, answer) + "; " + str(apply_answers(out_dir)["verdict"])
         except AnswerRejected as exc:
             raise ValueError(str(exc)) from exc
 
@@ -57,12 +58,12 @@ def build_server(out_dir: Path) -> MCPServer:
 
     @server.tool()
     def review_submit() -> dict[str, Any]:
-        """Check and record every answer file the subagents wrote for the last worksheet. Returns counts."""
-        return submit_answers(out_dir)
+        """Check and record every answer file the subagents wrote for the last worksheet, and apply them. Returns counts."""
+        return {**submit_answers(out_dir), "applied": apply_answers(out_dir)}
 
     @server.tool()
     def review_verdict() -> dict[str, Any]:
-        """Where the review stands: what still needs an answer, and what is waiting for a re-scan."""
+        """Where the review stands: what still needs an answer, and what is answered."""
         return review.verdict(out_dir)
 
     @server.tool()

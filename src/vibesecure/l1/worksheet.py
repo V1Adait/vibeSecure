@@ -1,23 +1,18 @@
-"""The worksheet the user's coding agent (Gru) hands out to its own subagents (minions): coverage design, step 5.
+"""The worksheet the user's coding agent (Gru) hands out to its own subagents (minions).
 
 Gru never sees a task's text or an answer (decided 2026-11-10: the first benchmark spent 91% of its tokens on Gru
 re-reading worksheets and copied prompts). vibesecure writes the tasks into files under `<out>/review/tasks`, and the
 worksheet Gru gets holds only one short line per batch: the path of a task file inside a fixed sentence. A minion reads
-its task file, writes one answer file under `<out>/review/answers`, and replies "done". Gru then runs `submit`, which
-checks and records every answer file and prints counts only.
+its task file, writes one answer file under `<out>/review/answers`, and replies "done". Gru then runs `step`, which
+checks and records every answer file, applies the answers to the report and prints the next worksheet.
 
 A batch is several tasks of one kind for one minion, so the fixed cost of starting a subagent is paid once for all of
-them, and the kind's instructions and answer schema are written once. Starting a subagent is the expensive part (the
-second benchmark: about 50,000 tokens of the coding agent's own setup on each of a minion's three turns, against
-about 1,000 for a task), so every kind is batched. There is no limit on how many subagents a review starts (decided
-2026-11-10: a limit hides the cause); the number is kept down where the questions are made, by asking a thing once
-(l2/path_review.py: like paths; l1/harness/agents.py: one question per library function). Refutations share a batch
-only with other refutations, so the minion that reads one has never seen the claim's item (coverage decision 2).
-vibesecure cannot see which minion answered; every answer is checked by code all the same, so a worksheet only
-decides what is asked, never what counts.
+them, and the kind's instructions and answer schema are written once. Refutations share a batch only with other
+refutations, so the minion that reads one has never seen the claim's item. vibesecure cannot see which minion
+answered; every answer is checked by code all the same, so a worksheet only decides what is asked, never what counts.
 
-Order: first the items that change the map (labels, packages, calls), then refutations of claims already made, then
-the judgements, one of each family before a second of any, the more severe first.
+Order: refutations of claims already made, then the areas (the strongest first, as the scan ranked them), then the
+optional naming of the map's parts.
 
 An answer that does not fit is asked once more with the reason shown; after that the item is left out and counted as
 unresolved (the rule for any model output: retry once, never guess).
@@ -29,26 +24,21 @@ from pathlib import Path
 from typing import Any
 
 from vibesecure.cache.content_hash_cache import hash_bytes
-from vibesecure.l1.answers import AnswerRejected, AnswerStore
-from vibesecure.l1.review import CODE_WARNING, _done, answer, load_pending, next_items, verdict
+from vibesecure.l1.answers import AnswerRejected
+from vibesecure.l1.review import CODE_WARNING, answer, load_pending, next_items, verdict
 from vibesecure.l2.assumptions import QUESTIONS as ASSUME_QUESTIONS
 from vibesecure.l2.assumptions import REFUTE as ASSUME_REFUTE
-from vibesecure.l2.path_review import QUESTIONS as PATH_QUESTIONS
-from vibesecure.l2.path_review import REFUTE as REFUTE_QUESTIONS
-from vibesecure.l2.prompt_rules import QUESTIONS as RULES_QUESTIONS
 
 MAX_TASKS = 400  # tasks in one worksheet
 REVIEW_DIR = "review"
 BATCH_TASKS = 20
 BATCH_CHARS = 60_000  # about 15,000 tokens of tasks per minion
 MAX_TRIES = 2  # an answer that does not fit is asked once more, then the item is unresolved
-# Answers to these change the repo map, so they go first and a rescan follows them. They are also the simple ones:
-# code checks every part of the answer, so the cheapest model will do.
-MAP_KINDS = {"label_package": 0, "classify_package": 1, "resolve_call": 2, "role": 3}
+ORDER = {"refute": 0, "assumptions": 1, "describe": 2}
 SEVERITY = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unrated": 4}
 
 FOR_GRU = """You are the orchestrator of this review. Keep your own context small: never open a task file or an answer file, and never write or improve an answer yourself.
-1. For each batch, start a fresh subagent and give it exactly the batch's `minion_prompt`, nothing else. If a subagent type named `vibesecure-minion` exists, use it for every batch (it starts with only the tools a minion needs); otherwise any general subagent. Batches may run at the same time. A batch marked `model: cheapest` holds simple questions whose answers code checks: start its subagent on the cheapest model you have.
+1. For each batch, start a fresh subagent and give it exactly the batch's `minion_prompt`, nothing else. If a subagent type named `vibesecure-minion` exists, use it for every batch (it starts with only the tools a minion needs); otherwise any general subagent. Batches may run at the same time. A batch marked `model: cheapest` holds a simple task: start its subagent on the cheapest model you have.
 2. When the subagents have finished, run `step`. It checks and records every answer and prints the next worksheet, so one call is one round.
 3. Do what `next` says. Answers create new tasks, so repeat until `next` says the review is finished.
 Say nothing between rounds except one short line; do not summarise, quote or explain what the subagents did.
@@ -87,41 +77,9 @@ def write_minion_agent(out_dir: Path) -> tuple[Path, str]:
     return path, command
 
 
-def _family(item: dict[str, Any]) -> str:
-    """Items that ask nearly the same thing: paths into the same library function, loops with the same question,
-    prompts in the same folder."""
-    kind = str(item["kind"])
-    if kind in ("review_path", "judge"):
-        sink = str(item.get("subject", "")).split("#", 1)[-1]
-        head, _, tail = sink.rpartition("#")
-        return f"{kind}:{head if head and tail.isdigit() else sink}"
-    if kind == "agent":
-        return f"{kind}:{item.get('why', '')}"
-    if kind == "prompt_rules":
-        return f"{kind}:{str(item.get('file', '')).rpartition('/')[0]}"
-    return f"{kind}:{item['id']}"
-
-
 def _ordered(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Map items, then refutations, then one judgement of each family before a second of any; the more severe first."""
-
-    def base(item: dict[str, Any]) -> tuple[int, str]:
-        return SEVERITY.get(str(item.get("severity", "")), len(SEVERITY)), item["id"]
-
-    seen: dict[str, int] = {}
-    keyed: list[tuple[tuple[int, int, int, str], dict[str, Any]]] = []
-    for item in sorted(items, key=base):
-        severity, item_id = base(item)
-        if item["kind"] in MAP_KINDS:
-            keyed.append(((0, MAP_KINDS[item["kind"]], 0, item_id), item))
-        elif item["kind"] == "refute":
-            keyed.append(((1, severity, 0, item_id), item))
-        else:
-            family = _family(item)
-            nth = seen.get(family, 0)
-            seen[family] = nth + 1
-            keyed.append(((2, nth, severity, item_id), item))
-    return [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
+    """Refutations, then the areas in the order the scan ranked them, then the optional naming."""
+    return [item for _, _, item in sorted(((ORDER.get(str(i["kind"]), len(ORDER)), n, i) for n, i in enumerate(items)), key=lambda t: (t[0], t[1]))]
 
 
 def task_key(item_id: str) -> str:
@@ -143,7 +101,7 @@ def _load_tries(out_dir: Path) -> dict[str, dict[str, Any]]:
     return {k: v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
 
 
-SHARED_QUESTIONS = (PATH_QUESTIONS, REFUTE_QUESTIONS, RULES_QUESTIONS, ASSUME_QUESTIONS, ASSUME_REFUTE)  # the fixed questions of a kind, the same in every task of it
+SHARED_QUESTIONS = (ASSUME_QUESTIONS, ASSUME_REFUTE)  # the fixed questions of a kind, the same in every task of it
 
 
 def compact_schema(schema: Any) -> Any:
@@ -168,10 +126,6 @@ def task_text(item: dict[str, Any], rejected: str = "", shared: tuple[str, ...] 
     why_not = rejected or str(item.get("rejected", ""))
     if why_not:
         parts.append(f"An earlier answer to this item was not used: {why_not}")
-    if item.get("symbols_left"):
-        parts.append("Functions still to label (`symbols_left`): " + ", ".join(str(s) for s in item["symbols_left"]))
-    if item.get("candidates"):
-        parts.append("Candidates (`candidates`):\n" + json.dumps(item["candidates"], indent=1))
     parts.append("Code:\n" + (str(item.get("code", "")) or "(no code could be shown)"))
     return "\n\n".join(parts)
 
@@ -182,7 +136,7 @@ def batch_text(group: list[dict[str, Any]], answer_file: Path, tries: dict[str, 
     keys = ", ".join(task_key(i["id"]) for i in group)
     shared = tuple(q for q in SHARED_QUESTIONS if all(q in str(i.get("detail", "")) for i in group))
     head = [
-        f"You are answering {len(group)} question(s) from a security scan of a code repository. Answer each from the code shown with it only: open no other file.",
+        f"You are answering {len(group)} question(s) from a security scan of a code repository. Answer each from what is shown with it only: open no other file.",
         CODE_WARNING,
         f"How to answer: {first.get('how_to_answer', '')}",
         "Each answer is one JSON object that fits this schema:\n" + json.dumps(compact_schema(first["answer_schema"]), separators=(",", ":")),
@@ -218,12 +172,7 @@ def build_worksheet(out_dir: Path, limit: int = MAX_TASKS) -> dict[str, Any]:
     tries = _load_tries(out_dir)
     open_items = _ordered(next_items(out_dir, limit=1_000_000))
     todo = [i for i in open_items if int(tries.get(i["id"], {}).get("times", 0)) < MAX_TRIES]
-    answers = AnswerStore.in_dir(out_dir)
-    # A rescan is run only when it is needed: once the answers that change the map are all in (it brings the paths
-    # they open), and at the end. Verdicts on paths do not need one in between: their refutations are queued at once.
-    map_changed = any(i["kind"] in MAP_KINDS and i["answerable"] and _done(answers, i) for i in every)
-    rescan_first = map_changed and not any(i["kind"] in MAP_KINDS for i in todo)
-    groups = [] if rescan_first else _batches(todo[: max(1, limit)])
+    groups = _batches(todo[: max(1, limit)])
     chosen = [i for g in groups for i in g]
     review_dir = (out_dir / REVIEW_DIR).resolve()
     tasks_dir, answers_dir = review_dir / "tasks", review_dir / "answers"
@@ -241,24 +190,16 @@ def build_worksheet(out_dir: Path, limit: int = MAX_TASKS) -> dict[str, Any]:
             "kind": group[0]["kind"], "tasks": len(group),
             "minion_prompt": f"Read the file {task_file} and do exactly what it says. Reply with only the word: done",
         }  # fmt: skip
-        if group[0]["kind"] in MAP_KINDS:
+        if group[0]["kind"] == "describe":
             batch["model"] = "cheapest"
         batches.append(batch)
     (review_dir / "batches.json").write_text(json.dumps(index, indent=1), encoding="utf-8")
     write_minion_agent(out_dir)
     state = verdict(out_dir)
-    rescan = f"vibesecure scan {target} --out {out_dir}"
     remaining = len(todo) - len(chosen)
-    if batches:
-        todo_next = "give each batch to a fresh subagent, then run `step`"
-    elif rescan_first:
-        todo_next = "run `rescan` once so the answers take effect, then run `step`"
-    elif state["answered_not_applied"]:
-        todo_next = "run `rescan` once so the answers take effect; the review is then finished: start no more subagents"
-    else:
-        todo_next = "the review is finished"
+    todo_next = "give each batch to a fresh subagent, then run `step`" if batches else "the review is finished: the report already holds every answer; start no more subagents"
     return {
-        "for_gru": FOR_GRU, "state": state["state"], "next": todo_next, "step": f"vibesecure review step {out_dir}", "rescan": rescan,
+        "for_gru": FOR_GRU, "state": state["state"], "next": todo_next, "step": f"vibesecure review step {out_dir}",
         "batches": batches, "remaining": max(0, remaining), "unresolved": len(open_items) - len(todo),
     }  # fmt: skip
 
@@ -272,12 +213,7 @@ def _unfenced(text: str) -> str:
     return text
 
 
-def _labels_left(out_dir: Path, item: dict[str, Any]) -> int:
-    answers = AnswerStore.in_dir(out_dir)
-    return sum(1 for lid in item.get("label_ids", []) if answers.get(lid, "label_call") is None)
-
-
-def submit_answers(out_dir: Path, cache_dir: Path | None = None) -> dict[str, Any]:
+def submit_answers(out_dir: Path) -> dict[str, Any]:
     """Check and record every answer file the minions wrote, then remove it. Returns counts only: the reason an answer
     was not used is kept for the minion that is asked again, and never passes through Gru."""
     review_dir = out_dir / REVIEW_DIR
@@ -307,19 +243,16 @@ def submit_answers(out_dir: Path, cache_dir: Path | None = None) -> dict[str, An
                 rejected += 1  # a key no task has: nothing to ask again
                 continue
             answered.add(item["id"])
-            before = _labels_left(out_dir, item) if item["kind"] == "label_package" else 0
             try:
                 if not isinstance(value, dict):
                     raise AnswerRejected("the answer is not a JSON object")
-                answer(out_dir, item["id"], value, cache_dir)
+                answer(out_dir, item["id"], value)
             except (AnswerRejected, ValueError) as exc:
                 rejected += 1
                 missed(item["id"], str(exc))
                 continue
             recorded += 1
-            if item["kind"] == "label_package" and _labels_left(out_dir, item) == before:
-                missed(item["id"], "the answer labelled none of the functions still waiting")
-            elif item.get("rejected"):  # the last scan threw its earlier answer out: this was its second try
+            if item.get("rejected"):  # the last scan threw its earlier answer out: this was its second try
                 missed(item["id"], str(item["rejected"]))
             else:
                 tries.pop(item["id"], None)

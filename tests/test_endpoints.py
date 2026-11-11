@@ -3,9 +3,7 @@ from pathlib import Path
 from tests.test_inventory import make_repo
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.capabilities import Capability
-from vibesecure.l1.classify import ClassifiedCapability, ClassifiedPackage
-from vibesecure.l1.endpoints import find_endpoints
+from vibesecure.l1.endpoints import file_routes, find_endpoints
 from vibesecure.l1.inventory import build_inventory
 from vibesecure.l1.link import link_endpoints
 from vibesecure.schema.graph import EdgeType, NodeType
@@ -59,20 +57,15 @@ app.use("/static", express.static("public"));
 '''
 
 
-def classified(*keys: str) -> list[ClassifiedPackage]:
-    cap = ClassifiedCapability(tag=Capability.HTTP_SERVER, why="x", evidence=[], code_backed=True, views=["x"])
-    return [ClassifiedPackage(key=k, state="used", status="classified", capabilities=[cap]) for k in keys]  # type: ignore[arg-type]
-
-
-def endpoints(tmp_path: Path, files: dict[str, str], *keys: str):  # type: ignore[no-untyped-def]
+def endpoints(tmp_path: Path, files: dict[str, str]):  # type: ignore[no-untyped-def]
     root = make_repo(tmp_path, files)
     inv = build_inventory(root, list_files(root))
     sources = {f: (root / f).read_bytes() for f in files}
-    return find_endpoints(sources, inv, classified(*keys))
+    return find_endpoints(sources, inv)
 
 
 def test_fastapi_routes_methods_paths_and_handlers(tmp_path: Path) -> None:
-    eps = endpoints(tmp_path, {"api.py": FASTAPI}, "pypi:fastapi")
+    eps = endpoints(tmp_path, {"api.py": FASTAPI})
     got = [(e.method, e.path, e.handler) for e in eps]
     assert ("GET", "/health", "health") in got
     assert ("POST", "/chat", "chat") in got  # decorator split over several lines
@@ -82,17 +75,27 @@ def test_fastapi_routes_methods_paths_and_handlers(tmp_path: Path) -> None:
 
 
 def test_express_routes_with_named_and_inline_handlers(tmp_path: Path) -> None:
-    eps = endpoints(tmp_path, {"server.js": EXPRESS}, "npm:express")
+    eps = endpoints(tmp_path, {"server.js": EXPRESS})
     got = {(e.method, e.path, e.handler) for e in eps}
     assert got == {("GET", "/users", "listUsers"), ("POST", "/users", "<inline>")}  # app.use is middleware
 
 
-def test_only_packages_classified_as_http_servers_make_routes(tmp_path: Path) -> None:
-    assert endpoints(tmp_path, {"api.py": FASTAPI}, "pypi:something-else") == []
+def test_a_request_on_an_imported_client_is_not_a_route(tmp_path: Path) -> None:
+    client = 'import httpx\n\nclient = httpx.Client()\n\n\ndef load():\n    return client.get("/users")\n'
+    assert endpoints(tmp_path, {"client.py": client}) == []  # the shape (decorating or handing over a handler) is the evidence, not the package
+
+
+def test_next_files_are_routes_by_where_they_sit() -> None:
+    symbols = {"GET": (3, 9, 30, 120), "POST": (11, 20, 130, 300), "helper": (22, 25, 310, 360)}
+    got = {(e.method, e.path, e.handler) for e in file_routes("app/api/users/[id]/route.ts", symbols)}
+    assert got == {("GET", "/api/users/[id]", "GET"), ("POST", "/api/users/[id]", "POST")}
+    assert {e.path for e in file_routes("src/app/(shop)/cart/route.ts", {"GET": (1, 5, 0, 50)})} == {"/cart"}  # route groups are not part of the address
+    assert file_routes("app/cart/page.tsx", {"default": (1, 5, 0, 50)}) == []  # a page is a screen, not a route
+    assert file_routes("lib/util.ts", symbols) == []
 
 
 def test_endpoints_are_linked_to_their_handlers(tmp_path: Path) -> None:
-    eps = endpoints(tmp_path, {"api.py": FASTAPI}, "pypi:fastapi")
+    eps = endpoints(tmp_path, {"api.py": FASTAPI})
     store = SqliteGraphStore()
     assert link_endpoints(store, eps) == 5
     node = store.get_node("api.py::endpoint:GET /health")

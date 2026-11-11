@@ -1,22 +1,19 @@
 """HTTP endpoints, found without a model.
 
-A route is a call on an object made by a package classified as an HTTP server, where the method is
-named after an HTTP verb and the first argument is the path: `@router.get("/health")` (FastAPI,
-Flask style) or `app.post('/x', handler)` (Express style). The verbs are protocol constants, not a
-list of frameworks; which packages count as HTTP servers comes from classification.
+A route is a call on an object made by a package, where the method is named after an HTTP verb and
+the first argument is the path: `@router.get("/health")` (FastAPI, Flask style) or
+`app.post('/x', handler)` (Express style). The verbs are protocol constants, not a list of
+frameworks. The code itself must show registration, not a request: the verb call decorates a
+function, or is handed a handler. `client.get("/users")` on an HTTP client does neither.
 
-Without a model nothing is classified. A package then still makes routes when the code itself
-shows registration, not a request: the verb call decorates a function, or is handed a handler.
-`client.get("/users")` on an HTTP client does neither. Such routes are marked unconfirmed. The same
-shape is required of classified servers too: a misclassified client must not produce routes.
+Routes that exist because of where a file sits (Next.js `app/**/route.ts`, `pages/api/**`) are read
+from the path (`file_routes`).
 """
 
-from collections.abc import Iterable
+import re
 
 from tree_sitter import Node
 
-from vibesecure.l1.capabilities import Capability
-from vibesecure.l1.classify import ClassifiedPackage
 from vibesecure.l1.inventory import Inventory
 from vibesecure.l1.parse import ParsedFile, ancestors, parse_source
 from vibesecure.l1.usage import UseSite, symbol_of
@@ -106,23 +103,16 @@ def _registers(pf: ParsedFile, call: Node) -> bool:
     return arguments is not None and any(a.type in _FUNCTION_VALUES for a in arguments.named_children[1:])
 
 
-def find_endpoints(
-    sources: dict[str, bytes], inventory: Inventory, classified: Iterable[ClassifiedPackage]
-) -> list[EndpointDef]:
-    classified = list(classified)
-    servers = {
-        c.key
-        for c in classified
-        if any(x.tag == Capability.HTTP_SERVER for x in c.capabilities)
-    }
-    unclassified = {c.key for c in classified if c.status == "unclassified"}
+def find_endpoints(sources: dict[str, bytes], inventory: Inventory) -> list[EndpointDef]:
+    """Routes registered by a call on something a package made. The shape is the evidence (a verb method given a path,
+    decorating a function in Python or handed a handler in JavaScript); no list of frameworks decides."""
     index = {(r.imp.file, r.index): f"{r.ecosystem}:{r.package}" for r in inventory.imports if r.package and r.ecosystem}
     parsed: dict[str, ParsedFile | None] = {}
     found: dict[tuple[str, str, str], EndpointDef] = {}
     candidates: list[tuple[UseSite, str]] = []
     for use in inventory.uses:
         key = index.get((use.file, use.binding))
-        if key is not None and (key in servers or key in unclassified) and use.chain and use.kind in ("call", "decorator"):
+        if key is not None and use.chain and use.kind in ("call", "decorator"):
             if use.chain.rsplit(".", 1)[-1].lower() in HTTP_VERBS:
                 candidates.append((use, key))
     for use, key in sorted(candidates, key=lambda c: (c[0].file, c[0].start_byte)):
@@ -141,7 +131,6 @@ def find_endpoints(
         if path is None or not path.startswith("/") and path != "":
             continue
         verb = (use.chain or "").rsplit(".", 1)[-1].lower()
-        confirmed = key in servers
         if not _registers(pf, call):
             continue  # a request (`client.get("/users")`), even on a package tagged as a server
         methods = [verb.upper()] if verb not in ("route", "all") else (_flask_methods(pf, call) or ["ANY"])
@@ -150,8 +139,31 @@ def find_endpoints(
             endpoint = EndpointDef(
                 file=use.file, method=method, path=path, handler=handler, package=key,
                 start_line=call.start_point[0] + 1, end_line=call.end_point[0] + 1,
-                start_byte=call.start_byte, end_byte=call.end_byte, confirmed=confirmed,
+                start_byte=call.start_byte, end_byte=call.end_byte,
             )  # fmt: skip
             found.setdefault((endpoint.file, endpoint.method, endpoint.path), endpoint)
     return sorted(found.values(), key=lambda e: (e.file, e.start_byte))
+
+
+# Next.js keeps its API routes in files: `app/**/route.ts` exports one function per method, `pages/api/**` one handler.
+# (The path rule follows floorplan's scripts/lib/extract.mjs, MIT, Copyright (c) 2026 Hayden Smith; see l1/httpcalls.py.)
+_NEXT_APP = re.compile(r"(?:^|/)(?:src/)?app/(.*?)/?route\.(?:t|j)sx?$")
+_NEXT_PAGES = re.compile(r"(?:^|/)(?:src/)?pages/(api/.*?)(?:/index)?\.(?:t|j)sx?$")
+_NEXT_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+
+
+def file_routes(file: str, symbols: dict[str, tuple[int, int, int, int]]) -> list[EndpointDef]:
+    """Routes a file serves because of where it sits. `symbols`: the file's top-level functions -> (first line, last
+    line, start byte, end byte)."""
+    hit = _NEXT_APP.search(file) or _NEXT_PAGES.search(file)
+    if hit is None:
+        return []
+    path = "/" + "/".join(s for s in hit.group(1).split("/") if s and not (s.startswith("(") and s.endswith(")")) and not s.startswith("@"))
+    methods = [m for m in _NEXT_METHODS if m in symbols] if "/route." in f"/{file}" else []
+    out: list[EndpointDef] = []
+    for method in methods or ["ANY"]:
+        first, last, start, end = symbols.get(method) or symbols.get("handler") or (1, 1, 0, 0)
+        out.append(EndpointDef(file=file, method=method, path=path, handler=method if method in symbols else ("handler" if "handler" in symbols else "<inline>"),
+                               package="npm:next", start_line=first, end_line=last, start_byte=start, end_byte=end, convention="next"))  # fmt: skip
+    return out
 
