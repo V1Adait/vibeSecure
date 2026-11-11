@@ -6,9 +6,13 @@ that is never inside the scanned repo.
 """
 
 import os
+import shutil
 import subprocess
+import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from vibesecure.schema.evidence import Frozen
@@ -33,6 +37,29 @@ _GIT_HARDENING = {
 }
 
 
+# Scanners that run in the background while the map is built must not take the processor from it: the map is what the
+# user waits for, the scanners only have to be done by the end. Set per thread (each scanner runs in its own).
+_LOW_PRIORITY: ContextVar[bool] = ContextVar("vibesecure_low_priority", default=False)
+
+
+@contextmanager
+def low_priority() -> Iterator[None]:
+    """Processes started by `run` inside this block get a lower scheduling priority (and so do the ones they start)."""
+    token = _LOW_PRIORITY.set(True)
+    try:
+        yield
+    finally:
+        _LOW_PRIORITY.reset(token)
+
+
+def _lowered(cmd: list[str]) -> tuple[list[str], int]:
+    """The command and creation flags that start it at a lower priority, where the system has a way."""
+    if sys.platform == "win32":
+        return cmd, subprocess.BELOW_NORMAL_PRIORITY_CLASS
+    nice = shutil.which("nice")
+    return ([nice, "-n", "10", *cmd] if nice else cmd), 0
+
+
 class RunResult(Frozen):
     returncode: int | None
     stdout: str
@@ -55,9 +82,11 @@ def run(
     env_extra: Mapping[str, str] | None = None,
 ) -> RunResult:
     started = time.monotonic()
+    argv, flags = _lowered(list(cmd)) if _LOW_PRIORITY.get() else (list(cmd), 0)
     try:
         proc = subprocess.run(  # noqa: S603 - argument list, no shell
-            list(cmd),
+            argv,
+            creationflags=flags,
             cwd=cwd,
             env=clean_env(env_extra),
             stdin=subprocess.DEVNULL,

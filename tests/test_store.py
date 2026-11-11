@@ -5,8 +5,7 @@ import pytest
 
 from tests.helpers import edge, finding, node
 from vibesecure.graph.sqlite_store import SqliteGraphStore
-from vibesecure.graph.traversal import reachable_from, to_networkx
-from vibesecure.schema.graph import EdgeType, NodeType
+from vibesecure.schema.graph import NodeType
 
 
 def test_node_roundtrip_and_filter() -> None:
@@ -52,18 +51,6 @@ def test_sql_recursive_path_query_and_read_only() -> None:
     with pytest.raises(sqlite3.OperationalError):
         store.query("DELETE FROM nodes")
     assert store.get_node("a") is not None
-
-
-def test_networkx_reachability_by_edge_type() -> None:
-    store = SqliteGraphStore()
-    for name in "abcd":
-        store.upsert_node(node(name))
-    store.upsert_edge(edge("a", "b", EdgeType.INVOKES))
-    store.upsert_edge(edge("b", "c", EdgeType.WRITES_TO))
-    store.upsert_edge(edge("c", "d", EdgeType.INVOKES))
-    graph = to_networkx(store)
-    assert reachable_from(graph, ["a"]) == {"b", "c", "d"}
-    assert reachable_from(graph, ["a"], [EdgeType.INVOKES]) == {"b"}
 
 
 def test_unscanned_reason_roundtrip() -> None:

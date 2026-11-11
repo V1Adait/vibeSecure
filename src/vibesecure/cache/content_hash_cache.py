@@ -37,6 +37,12 @@ class ContentHashCache:
         # One connection shared by worker threads (parallel model calls), guarded by a lock.
         self._db = sqlite3.connect(str(cache_dir / "extraction-cache.db"), check_same_thread=False)
         self._lock = threading.Lock()
+        # Every put commits, and by default each commit waits for the disk (one sync per file analysed: minutes on a
+        # first scan of a large repo, most of all on Windows). A write-ahead log with relaxed syncing commits without
+        # waiting and still cannot corrupt the file; a power cut can only lose the newest entries, which is fine for a
+        # cache.
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS entries (content_hash TEXT NOT NULL, extractor TEXT NOT NULL,"
             " version TEXT NOT NULL, payload TEXT NOT NULL,"
@@ -57,6 +63,16 @@ class ContentHashCache:
                 "INSERT OR REPLACE INTO entries (content_hash, extractor, version, payload)"
                 " VALUES (?, ?, ?, ?)",
                 (content_hash, extractor, version, payload),
+            )
+            self._db.commit()
+
+    def put_many(self, rows: list[tuple[str, str, str, str]]) -> None:
+        """Many (content_hash, extractor, version, payload) entries in one transaction."""
+        if not rows:
+            return
+        with self._lock:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO entries (content_hash, extractor, version, payload) VALUES (?, ?, ?, ?)", rows
             )
             self._db.commit()
 

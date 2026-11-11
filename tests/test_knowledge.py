@@ -2,16 +2,13 @@
 
 import importlib
 from pathlib import Path
-from typing import get_args
 
 import pytest
 
 from vibesecure.l1.knowledge import KnowledgeError, default_knowledge_dir, load_knowledge
-from vibesecure.l1.labels import DEFINITIONS, Operation, SymbolLabelOut, label_symbols, LabelContext, summary
-from vibesecure.model.budget import Budget
+from vibesecure.l1.operations import OPERATIONS as _OPS
 
-OPERATIONS = frozenset(get_args(Operation))
-NEW_OPERATIONS = {"validate", "sanitise", "authorize", "rate_limit", "sandbox", "crypto", "spawn_task", "lock", "atomic_op"}
+OPERATIONS = frozenset(_OPS)
 
 
 def pack(tmp: Path, text: str) -> Path:
@@ -20,18 +17,6 @@ def pack(tmp: Path, text: str) -> Path:
 
 
 ENTRY = "version: 1\nentries:\n  - ecosystem: python-stdlib\n    symbols: [os.system]\n    operation: shell\n    why: runs a command\n"
-
-
-# ------------------------------------------------------------------------------------ the vocabulary
-
-
-def test_the_vocabulary_has_the_defence_and_concurrency_operations_each_defined() -> None:
-    assert NEW_OPERATIONS <= OPERATIONS and NEW_OPERATIONS <= set(DEFINITIONS)
-    assert "validation" not in DEFINITIONS["none"]  # validating is an operation now, not nothing
-    out = SymbolLabelOut(id="S1", operation="sanitise", returns_external_data=False, data_arguments=[], confidence=0.9, neutralises=["html"], failure="raises")
-    assert out.neutralises == ["html"] and out.failure == "raises"
-    old = SymbolLabelOut.model_validate({"id": "S1", "operation": "shell", "returns_external_data": False, "data_arguments": [], "confidence": 0.9})
-    assert old.failure == "unknown" and old.neutralises == []  # an answer recorded before these fields still validates
 
 
 # ------------------------------------------------------------------------------------ the shipped packs
@@ -135,51 +120,43 @@ def test_the_pack_folder_ships_in_the_wheel_layout() -> None:
     assert {p.name for p in default_knowledge_dir().glob("*.yaml")} >= {"python.yaml", "javascript.yaml"}
 
 
-# ------------------------------------------------------------------------------------ labelling with no model
+# ------------------------------------------------------------------------------------ in the map
 
 
-def test_a_scan_with_no_model_still_labels_what_the_packs_cover(tmp_path: Path) -> None:
-    from vibesecure.l0.coverage import list_files
-    from vibesecure.l1.inventory import build_inventory
-    from vibesecure.l1.resolve import build_code_graph
-
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "app.py").write_text(
-        "import os, pickle, subprocess\nimport requests\nimport leftpadx\n\n\ndef f(raw, cmd):\n"
-        "    subprocess.run(cmd, shell=True)\n    pickle.loads(raw)\n    requests.get(raw)\n    leftpadx.pad(raw)\n    os.getenv('A')\n",
-        encoding="utf-8",
-    )
-    files = list_files(root)
-    inventory = build_inventory(root, files)
-    graph = build_code_graph(root, files, inventory, tmp_path / "w")
-    result = label_symbols(graph, inventory, [], LabelContext(root=root, adapter=None, budget=Budget(), model="none"))
-    by_symbol = {k[1]: v for k, v in result.labels.items()}
-    assert by_symbol["subprocess.run"].operation == "shell" and by_symbol["subprocess.run"].source == "knowledge"
-    assert by_symbol["subprocess.run"].unsafe_args[0].arg == "shell" and by_symbol["subprocess.run"].confidence == 0.85  # drafted, not yet reviewed
-    assert by_symbol["_pickle.loads"].failure == "raises" and by_symbol["requests.get"].returns_external_data
-    assert "leftpadx.pad" not in by_symbol  # nothing in the pack: not guessed
-    assert result.from_knowledge == len(result.labels) == 4 and result.asked == 0
-    text = summary(result)
-    assert "4 from knowledge packs" in text and "no model" in text
+APP = """import os, pickle, subprocess
+import requests
+import leftpadx
 
 
-def test_pack_labels_become_static_graph_nodes_that_carry_the_facts(tmp_path: Path) -> None:
+def f(raw, cmd):
+    subprocess.run(cmd, shell=True)
+    pickle.loads(raw)
+    requests.get(raw)
+    leftpadx.pad(raw)
+    os.getenv('A')
+"""
+
+
+def test_a_scan_names_what_the_packs_cover_and_nothing_else(tmp_path: Path) -> None:
     from vibesecure.graph.sqlite_store import SqliteGraphStore
     from vibesecure.l0.coverage import list_files
-    from vibesecure.l1.pipeline import ModelSetup, run_l1
-    from vibesecure.schema.evidence import ResolvedBy
+    from vibesecure.l1.pipeline import run_l1
 
     root = tmp_path / "repo"
     root.mkdir()
-    (root / "app.py").write_text("import html, subprocess\n\n\ndef f(raw, cmd):\n    subprocess.run(cmd, shell=True)\n    return html.escape(raw)\n", encoding="utf-8")
+    (root / "app.py").write_text(APP, encoding="utf-8")
     store = SqliteGraphStore(tmp_path / "graph.db")
-    run_l1(root, list_files(root), store, None, models=ModelSetup(None, None, "m", "d", "no model"), fetch=None, work_dir=tmp_path / "w")
-    nodes = {n.attrs["operation"]: n for n in store.nodes() if "operation" in n.attrs}
-    shell, clean = nodes["shell"], nodes["sanitise"]
-    assert shell.resolved_by == ResolvedBy.STATIC and shell.attrs["labelled_by"] == "knowledge pack (drafted)"
-    unsafe = shell.attrs["unsafe_args"]
-    assert shell.attrs["failure"] == "returns_false" and isinstance(unsafe, list) and unsafe[0] == {
-        "arg": "shell", "when": "true", "values": [], "why": "the command is run through a shell, so any untrusted part of it can inject commands"}
-    assert clean.attrs["neutralises"] == ["html"] and clean.attrs["failure"] == "unknown"
+    l1 = run_l1(root, list_files(root), store, None, fetch=None)
+    found = {str(n.attrs["operation"]) for n in l1.operations.nodes}
+    assert {"shell", "deserialize", "http_request"} <= found
+    assert not any("leftpadx" in n.name for n in l1.operations.nodes)  # nothing in the pack: not guessed
+    shell = next(n for n in l1.operations.nodes if n.attrs["operation"] == "shell")
+    assert shell.evidence.file == "app.py" and shell.evidence.start_line == 7
     store.close()
+
+
+def test_parsing_plain_data_is_not_deserialisation() -> None:
+    text = "\n".join(p.read_text(encoding="utf-8") for p in default_knowledge_dir().glob("*.yaml"))
+    for symbol in ("json.loads", "yaml.safe_load", "JSON.parse"):
+        entry = next(block for block in text.split("  - ecosystem:") if symbol in block.split("operation:")[0])
+        assert "operation: none" in entry, symbol

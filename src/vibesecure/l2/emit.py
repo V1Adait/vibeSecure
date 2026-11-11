@@ -5,12 +5,38 @@ hash of check id, file and node identities (never a line number), and the check'
 verification flag are carried over. What the judge said is recorded on the finding.
 """
 
+from dataclasses import dataclass, field
+
 from pydantic import JsonValue
 
 from vibesecure.graph.store import GraphStore
-from vibesecure.l2.judge import Verdict
 from vibesecure.schema.evidence import Evidence
-from vibesecure.schema.finding import Finding, Layer, stable_finding_id
+from vibesecure.schema.catalogue import CheckSpec
+from vibesecure.schema.finding import Finding, Layer, Severity, stable_finding_id
+
+
+
+@dataclass(frozen=True)
+class Candidate:
+    check: CheckSpec
+    subject: str  # the node the finding is reported on
+    related: tuple[str, ...]
+    detail: str
+    severity: Severity
+    confidence: float
+    judge: bool
+    # What is known beyond the row (the review's claim, its state). Copied onto the finding.
+    extra: dict[str, JsonValue] = field(default_factory=dict, hash=False, compare=False)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    candidate: Candidate
+    verdict: str  # confirmed, mitigated, unclear, unjudged or not_needed
+    quote: str = ""
+    confidence: float = 0.0
+    why: str = ""
+
 
 # Confidence scaling for rows a model could not settle: kept as findings, never silently dropped.
 UNCLEAR_FACTOR = 0.8
@@ -50,7 +76,7 @@ def to_finding(store: GraphStore, v: Verdict) -> Finding | None:
     )  # fmt: skip
     return Finding(
         id=stable_finding_id(spec.id, evidence.file, node_ids), check_id=spec.id, layer=Layer.L2, severity=c.severity,
-        confidence=round(confidence, 3), title=spec.title, message=f"{spec.title}: {c.detail}", source_tool="vibesecure-l2",
+        confidence=round(confidence, 3), title=str(c.extra.get("title") or spec.title), message=f"{spec.title}: {c.detail}", source_tool="vibesecure-l2",
         evidence=evidence, node_ids=node_ids, fix_type=spec.fix_type, needs_verification=spec.needs_verification,
         category=spec.category or spec.lane, attrs=attrs,
     )  # fmt: skip

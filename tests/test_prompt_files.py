@@ -2,9 +2,7 @@ from pathlib import Path
 
 from vibesecure.graph.sqlite_store import SqliteGraphStore
 from vibesecure.l0.coverage import list_files
-from vibesecure.l1.harness.prompt_files import build_prompt_files, prompt_variables
-from vibesecure.l1.link import link_harness
-from vibesecure.l1.harness import HarnessResult
+from vibesecure.l1.prompt_files import build_prompt_files, prompt_variables
 from vibesecure.l1.operations import OperationGraph
 from vibesecure.schema.evidence import Evidence, ResolvedBy, SyntaxSpan
 from vibesecure.schema.graph import EdgeType, Node, NodeType
@@ -129,7 +127,7 @@ def test_prompt_files_are_stored_as_prompt_nodes(tmp_path: Path) -> None:
     result = run(root, ops(model_call("app.py")))
     store = SqliteGraphStore(tmp_path / "graph.db")
     store.upsert_node(model_call("app.py"))
-    harness = HarnessResult(nodes=result.nodes, edges=result.edges)
-    link_harness(store, harness)
+    for node in result.nodes:
+        store.upsert_node(node)
     stored = store.get_node("prompt-file:p.prompt")
     assert stored is not None and stored.type == NodeType.PROMPT and stored.attrs["found_by"] == "prompt file type"

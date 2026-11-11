@@ -52,6 +52,9 @@ def _same_problem(a: Finding, b: Finding) -> bool:
     )
 
 
+DISPUTE_GAP = 2  # levels between the highest and lowest scanner rating at which a finding is marked disputed
+
+
 def _merge(group: list[Finding]) -> Finding:
     primary = max(
         group,
@@ -69,6 +72,9 @@ def _merge(group: list[Finding]) -> Finding:
                 attrs[key] = True
         if attrs.get("commit") is None and f.attrs.get("commit"):
             attrs["commit"] = f.attrs["commit"]
+    ranks = [SEVERITY_RANK[s.severity] for s in sources]
+    if len(ranks) > 1 and max(ranks) - min(ranks) >= DISPUTE_GAP:
+        attrs["disputed"] = True  # the scanners differ by two levels or more: the highest wins, and the finding says it was contested
     return primary.model_copy(
         update={
             "severity": max((f.severity for f in group), key=lambda s: SEVERITY_RANK[s]),

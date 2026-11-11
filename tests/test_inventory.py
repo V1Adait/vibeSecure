@@ -215,3 +215,57 @@ def test_manifest_parsers() -> None:
 def test_is_test_path() -> None:
     assert is_test_path("tests/test_a.py") and is_test_path("src/a.test.ts") and is_test_path("conftest.py")
     assert not is_test_path("src/app.py")
+
+
+def test_worker_processes_give_the_same_inventory_as_one_process(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A large first scan analyses files in worker processes: the inventory must not depend on that."""
+    import vibesecure.l1.inventory as inv
+
+    files = {"pyproject.toml": PYPROJECT, "app.py": APP, "nb.ipynb": "not a notebook"}
+    files |= {f"pkg/m{i}.py": f"import yaml\nimport anthropic\nx{i} = yaml.safe_load('a: {i}')\n" for i in range(12)}
+    files |= {f"web/c{i}.ts": f"import {{ z }} from 'zod';\nexport const s{i} = z.string();\n" for i in range(6)}
+    repo = make_repo(tmp_path, files)
+    listed = list_files(repo)
+    serial = build_inventory(repo, listed)
+    monkeypatch.setattr(inv, "PARALLEL_MIN_FILES", 2)
+    monkeypatch.setattr(inv.os, "cpu_count", lambda: 4)
+    used: list[int] = []
+    real_pool = inv.ProcessPoolExecutor
+
+    def pool(max_workers: int):  # type: ignore[no-untyped-def]
+        used.append(max_workers)
+        return real_pool(max_workers=max_workers)
+
+    monkeypatch.setattr(inv, "ProcessPoolExecutor", pool)
+    parallel = build_inventory(repo, listed)
+    assert used == [3]  # the worker path really ran
+    assert parallel.model_dump_json() == serial.model_dump_json()
+
+
+def test_inventory_survives_worker_processes_that_cannot_start(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import vibesecure.l1.inventory as inv
+
+    repo = make_repo(tmp_path, {"pyproject.toml": PYPROJECT, "app.py": APP})
+    listed = list_files(repo)
+    serial = build_inventory(repo, listed)
+
+    def broken(max_workers: int):  # type: ignore[no-untyped-def]
+        raise OSError("no processes here")
+
+    monkeypatch.setattr(inv, "PARALLEL_MIN_FILES", 1)
+    monkeypatch.setattr(inv.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(inv, "ProcessPoolExecutor", broken)
+    assert build_inventory(repo, listed).model_dump_json() == serial.model_dump_json()
+
+
+def test_two_files_with_the_same_content_each_keep_their_own_imports(tmp_path: Path) -> None:
+    """The cache is keyed by content: a copy of a file must not have its imports filed under the original."""
+    code = "import yaml\ndata = yaml.safe_load('a: 1')\n"
+    repo = make_repo(tmp_path / "repo", {"pyproject.toml": PYPROJECT, "a.py": code, "b.py": code})
+    cache = ContentHashCache(tmp_path / "cache")
+    cold = build_inventory(repo, list_files(repo), cache)
+    warm = build_inventory(repo, list_files(repo), cache)
+    for inventory in (cold, warm):
+        assert {r.imp.file for r in inventory.imports if r.imp.specifier == "yaml"} == {"a.py", "b.py"}
+        assert {u.file for u in inventory.uses} >= {"a.py", "b.py"}
+    assert warm.model_dump_json() == cold.model_dump_json()

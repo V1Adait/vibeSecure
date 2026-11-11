@@ -67,6 +67,19 @@ def test_advisory_alias_overlap_on_same_package_merges() -> None:
     assert m.severity == Severity.CRITICAL and len(m.sources) == 2
 
 
+def test_scanners_two_levels_apart_mark_the_finding_disputed_and_one_level_apart_do_not() -> None:
+    def pair(low: Severity, high: Severity) -> dict:  # type: ignore[type-arg]
+        a = _f("osv-scanner", "PYSEC-2", high, 1, category="vulnerable-dependency", package="aiohttp", version="3.13.2", advisory_ids=["PYSEC-2"], aliases=["CVE-2"])
+        b = _f("grype", "GHSA-2", low, 1, category="vulnerable-dependency", package="aiohttp", version="3.13.2", advisory_ids=["GHSA-2"], aliases=["CVE-2"])
+        (m,) = normalise([a, b])
+        return {"severity": m.severity, "disputed": m.attrs.get("disputed")}
+
+    assert pair(Severity.LOW, Severity.CRITICAL) == {"severity": Severity.CRITICAL, "disputed": True}  # the highest still wins
+    assert pair(Severity.HIGH, Severity.CRITICAL)["disputed"] is None
+    only_one = normalise([_f("osv-scanner", "PYSEC-3", Severity.CRITICAL, 1, category="vulnerable-dependency", package="black", version="1", advisory_ids=["PYSEC-3"])])
+    assert only_one[0].attrs.get("disputed") is None  # one scanner cannot dispute itself
+
+
 def test_output_sorted_by_severity_then_location() -> None:
     out = normalise([_f("t", "low", Severity.LOW, 1, category=None), _f("t", "crit", Severity.CRITICAL, 9, category=None)])
     assert [f.severity for f in out] == [Severity.CRITICAL, Severity.LOW]
@@ -181,3 +194,33 @@ def test_coverage_ci_gap_when_no_actions_scanner_ran() -> None:
     runs = [ToolRun(tool="zizmor", status=ToolStatus.FAILED), ToolRun(tool="actionlint", status=ToolStatus.FAILED)]
     report = build_coverage([".github/workflows/ci.yml"], runs)
     assert report.gap_files[0].gaps == ["no GitHub Actions scanner ran"]
+
+
+_PRIORITY = (
+    "import os, sys\n"
+    "if sys.platform == 'win32':\n"
+    "    import ctypes\n"
+    "    k = ctypes.windll.kernel32\n"
+    "    k.GetCurrentProcess.restype = ctypes.c_void_p\n"
+    "    k.GetPriorityClass.argtypes = [ctypes.c_void_p]\n"
+    "    print('low' if k.GetPriorityClass(k.GetCurrentProcess()) == 0x4000 else 'normal')\n"
+    "else:\n"
+    "    print('low' if os.nice(0) >= 10 else 'normal')\n"
+)
+
+
+def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_path: Path) -> None:
+    """Scanners that run beside the map must not take the processor from it; anything else runs as before."""
+    from vibesecure.l0.runner import low_priority
+
+    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "normal"
+    with low_priority():
+        assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "low"
+    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "normal"
+
+
+def test_grype_is_not_in_the_default_scan_but_can_still_be_named() -> None:
+    from vibesecure.l0 import scan
+
+    assert "grype" not in scan.TOOLS and "osv-scanner" in scan.TOOLS  # decided 2026-11-10: its findings repeat OSV-Scanner's
+    assert "grype" in scan.OPTIONAL_TOOLS and set(scan._ORDER) == {*scan.TOOLS, *scan.OPTIONAL_TOOLS}

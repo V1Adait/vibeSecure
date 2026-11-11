@@ -27,6 +27,7 @@ class ToolRun(Frozen):
     status: ToolStatus
     detail: str | None = None
     duration_s: float = 0.0
+    setup_s: float = 0.0  # fetching and verifying the binary, the first time only: not scan time
     scanned_files: list[str] = []
     warnings: list[str] = []
     truncated: bool = False

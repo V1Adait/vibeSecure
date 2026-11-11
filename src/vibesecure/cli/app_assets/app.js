@@ -158,7 +158,6 @@
 
   // the scan of the project vibesecure was started in, else the newest scan
   function defaultRun() { return runs.filter(function (r) { return r.here; })[0] || runs[0]; }
-  var drawn = null;
 
   function toast(text) {
     var t = el('div', 'toast', text);
@@ -170,17 +169,17 @@
     var run = runs.filter(function (r) { return r.id === id; })[0] || defaultRun();
     if (!run) { message('No scans yet. Run vibesecure scan on a project, then open its graph here.'); return; }
     var host = el('div', 'fill');
-    host.appendChild(el('p', 'lede gloading', 'Drawing the map of ' + run.repo + '…'));
     main.replaceChildren(host);
-    api('/api/runs/' + run.id + '/map').then(function (data) {
-      if (route().name !== 'graph') return null;
-      return window.VSGraph.mount(host, data, {
-        runs: runs, runId: run.id,
-        fetchNode: function (id) { return api('/api/runs/' + run.id + '/node?id=' + encodeURIComponent(id)); },
-        onPick: function (rid) { location.hash = '#/graph/' + rid; },
-        onAsk: function (text) { send(run.id, '', text, '', function (err) { if (err) toast(friendly(err)); }); }
-      }).then(function (g) { drawn = g; });
-    }).catch(function () { if (route().name === 'graph') message('This scan has no graph to draw.'); });
+    api('/api/runs/' + run.id + '/graph-link').then(function (link) {
+      if (route().name !== 'graph') return;
+      var frame = document.createElement('iframe');
+      frame.title = 'Map of ' + run.repo;
+      // another origin (the app's other loopback name), so the page cannot reach this app; it keeps its storage
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
+      frame.src = link.url;
+      host.appendChild(frame);
+    }).catch(function () { if (route().name === 'graph') message('This scan has no map to show.'); });
   }
 
   function load(run) {
@@ -368,9 +367,7 @@
   }
 
   function friendly(err) {
-    if (err.code === 'no_key') return 'No API key was found. Set OPENROUTER_API_KEY where vibesecure runs, or pick your coding agent in Settings.';
     if (err.code === 'no_agent') return 'Claude Code was not found on this machine. Pick another way to answer in Settings.';
-    if (err.code === 'cap') return 'The chat cap has been reached. Raise it in Settings.';
     return err.message || 'Something went wrong.';
   }
 
@@ -506,8 +503,7 @@
       }
       var options = [
         ['launch', 'Ask Claude Code', avail.launch, 'Claude Code was not found on this machine'],
-        ['agent', 'Wait for my own agent', true, ''],
-        ['key', 'Use my API key', avail.key, 'No OPENROUTER_API_KEY is set where vibesecure runs']
+        ['agent', 'Wait for my own agent', true, '']
       ];
       options.forEach(function (o) {
         if (o[0] === chat.route) return;
@@ -523,7 +519,7 @@
     }
 
     if (!cid) { thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo)); return; }
-    api('/api/settings').then(function (s) { avail = { key: !!s.key_available, launch: !!s.launch_available }; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
+    api('/api/settings').then(function (s) { avail = { launch: !!s.launch_available }; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
   }
 
   // ---- memory: notes kept across conversations, and suggestions waiting for approval ----
@@ -601,24 +597,18 @@
       if (route().name !== 'settings') return;
       var page = el('div', 'page');
       page.appendChild(el('h1', '', 'Settings'));
-      page.appendChild(el('p', 'lede', 'Caps are in US dollars and apply to model calls only. Nothing passes a cap; when one is reached, the rest is skipped and reported.'));
+      page.appendChild(el('p', 'lede', 'VibeSecure calls no model itself: questions go to your own coding agent.'));
       var card = el('div', 'card');
-
-      var scan = el('input', 'search'); scan.type = 'number'; scan.min = '0'; scan.max = String(s.max_cap_usd); scan.step = '0.25'; scan.value = String(s.scan_cap_usd);
-      card.appendChild(field('Scan cap', 'For one scan. Default 2.00, at most ' + s.max_cap_usd.toFixed(2) + '. Also set per scan with --max-cost.', scan));
-      var chat = el('input', 'search'); chat.type = 'number'; chat.min = '0'; chat.max = String(s.max_cap_usd); chat.step = '0.25'; chat.value = String(s.chat_cap_usd);
-      card.appendChild(field('Chat cap', 'For conversations answered with your API key, counted from when the app was opened. Your coding agent route costs nothing here.', chat));
 
       var route_ = el('div', 'field');
       route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));
       var choice = s.chat_route;
       [['launch', 'Claude Code, started for you', s.launch_available ? 'VibeSecure starts Claude Code (read-only, inside the scan folder) and streams its answer. No waiting, and it uses your Claude plan.' : 'Claude Code was not found on this machine.'],
-       ['agent', 'Your coding agent, when you tell it', 'The default. Your question waits for your agent to pick it up. Tell it once: keep answering VibeSecure chat.'],
-       ['key', 'Your API key (OpenRouter)', s.key_available ? 'Streams the answer and spends from the chat cap.' : 'No OPENROUTER_API_KEY is set where vibesecure runs. Start it with: uv run --env-file .env vibesecure app']]
+       ['agent', 'Your coding agent, when you tell it', 'The default. Your question waits for your agent to pick it up. Tell it once: keep answering VibeSecure chat.']]
         .forEach(function (o) {
           var lab = el('label', 'radio');
           var r = el('input'); r.type = 'radio'; r.name = 'route'; r.value = o[0]; r.checked = choice === o[0];
-          if ((o[0] === 'key' && !s.key_available) || (o[0] === 'launch' && !s.launch_available)) r.disabled = true;
+          if (o[0] === 'launch' && !s.launch_available) r.disabled = true;
           r.addEventListener('change', function () { choice = o[0]; });
           lab.appendChild(r);
           var t = el('span'); t.appendChild(el('span', '', o[1])); t.appendChild(el('span', 'small muted block', o[2]));
@@ -630,8 +620,7 @@
       var save = el('button', 'btn', 'Save'); save.type = 'button';
       var status = el('span', 'small muted'); status.style.marginLeft = '12px';
       save.addEventListener('click', function () {
-        putSettings({ scan_cap_usd: Number(scan.value), chat_cap_usd: Number(chat.value), chat_route: choice }).then(function (n) {
-          scan.value = String(n.scan_cap_usd); chat.value = String(n.chat_cap_usd);
+        putSettings({ chat_route: choice }).then(function () {
           status.textContent = 'Saved.';
         }, function () { status.textContent = 'Could not save. Reopen the address vibesecure printed.'; });
       });
@@ -646,7 +635,6 @@
   function show() {
     var r = route();
     stopLive();
-    if (drawn) { drawn.destroy(); drawn = null; }
     renderSidebar();
     if (r.name === 'chat') chatView(r.id, r.sub);
     else if (r.name === 'settings') settingsPage();

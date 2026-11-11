@@ -23,7 +23,6 @@ from urllib.parse import parse_qs, urlparse
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
-from vibesecure.model.budget import MAX_CAP_USD, Budget
 from vibesecure.report.html import HTML_FILE
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
@@ -31,7 +30,7 @@ from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 FILES = {
     "summary": (SUMMARY_FILE, "application/json"),
     "report": (REPORT_FILE, "application/json"),
-    "view": ("security-view.json", "application/json"),
+    "map": ("map.json", "application/json"),
     "pending": ("pending.json", "application/json"),
     "graph": (HTML_FILE, "text/html; charset=utf-8"),
 }
@@ -42,12 +41,9 @@ STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
-    "/graph.js": ("graph.js", "text/javascript; charset=utf-8"),
 }
-# the graph page's d3 modules are the scan report's own approved copy (report/assets/d3.bundle.js), not a second one
-D3_BUNDLE = Path(__file__).parent.parent / "report" / "assets" / "d3.bundle.js"
 # the app loads nothing from outside itself; the scan's own graph page is framed from here, sandboxed
-APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 8192  # settings are three small fields; a question is at most 4,000 characters
@@ -62,12 +58,9 @@ class AppServer(ThreadingHTTPServer):
         self.cache_dir = cache_dir
         self._lock = threading.Lock()
         self._streaming: set[str] = set()
-        self._chat_budget: Budget | None = None
-        self.map_lock = threading.Lock()
-        self.map_cache: dict[tuple[str, int], bytes] = {}
 
     def begin_stream(self, cid: str) -> bool:
-        """One answer at a time per conversation, or a second tab would pay twice for the same question."""
+        """One answer at a time per conversation, or a second tab would start the agent twice for the same question."""
         with self._lock:
             if cid in self._streaming:
                 return False
@@ -77,16 +70,6 @@ class AppServer(ThreadingHTTPServer):
     def end_stream(self, cid: str) -> None:
         with self._lock:
             self._streaming.discard(cid)
-
-    def chat_budget(self, cap: float) -> Budget:
-        """The chat's own spend, for as long as the app is open. Changing the cap keeps what was already spent."""
-        with self._lock:
-            if self._chat_budget is None or self._chat_budget.hard_cap_usd != min(cap, MAX_CAP_USD):
-                fresh = Budget(max_cost_usd=cap, hard_cap_usd=cap)
-                if self._chat_budget is not None:
-                    fresh.cost_usd = self._chat_budget.cost_usd
-                self._chat_budget = fresh
-            return self._chat_budget
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -134,9 +117,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.UNAUTHORIZED, {"error": "open the address vibesecure printed, it carries the access token"})
             return
         parts = [p for p in url.path.split("/") if p]
-        if url.path == "/d3.bundle.js":
-            self._send(HTTPStatus.OK, D3_BUNDLE.read_bytes(), "text/javascript; charset=utf-8", cookie)
-        elif url.path in STATIC:
+        if url.path in STATIC:
             name, content_type = STATIC[url.path]
             self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
         elif parts == ["api", "settings"]:
@@ -147,10 +128,8 @@ class _Handler(BaseHTTPRequestHandler):
             here = str(Path.cwd().resolve()).lower()  # the project vibesecure was started in: its graph opens first
             listed = [{**r, "here": str(Path(str(r.get("target", ""))).resolve()).lower() == here} for r in runs.list_runs(self.server.cache_dir)]
             self._send(HTTPStatus.OK, json.dumps(listed).encode("utf-8"), "application/json", cookie)
-        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "map":
-            self._map(parts[2], cookie)
-        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "node":
-            self._node(parts[2], parse_qs(url.query).get("id", [""])[0], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "graph-link":
+            self._graph_link(parts[2], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
@@ -159,8 +138,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def _settings(self) -> dict[str, Any]:
-        # whether a key exists is shown so the page can grey out the key route; its value never leaves the process
-        return {**load_settings(self._cache_dir()), "key_available": bool(os.environ.get("OPENROUTER_API_KEY")), "launch_available": agent_runner.available("claude-code"), "max_cap_usd": MAX_CAP_USD}
+        return {**load_settings(self._cache_dir()), "launch_available": agent_runner.available("claude-code")}
 
     def _cache_dir(self) -> Path:
         return self.server.cache_dir or default_cache_dir()
@@ -216,12 +194,9 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                # the page may pick the route for one question ("use my key instead"); Settings holds the default
+                # the page may pick the route for one question; Settings holds the default
                 asked = body.get("route")
                 route = asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
-                if route == "key" and not os.environ.get("OPENROUTER_API_KEY"):
-                    self._json(HTTPStatus.CONFLICT, {"error": "no_key"})
-                    return
                 if route == "launch" and not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
                     return
@@ -283,47 +258,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _stream(self, out_dir: Path, cid: str) -> None:
         chat = chats.get(out_dir, cid, self.server.cache_dir)
         waiting, route = chats.next_waiting(chat), chat.get("route")
-        if waiting is None or route not in ("key", "launch") or not self.server.begin_stream(cid):
+        if waiting is None or route != "launch" or not self.server.begin_stream(cid):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
             return
         try:
-            if route == "launch":
-                self._stream_launch(out_dir, cid, chat, waiting)
-                return
-            from vibesecure.cli import chat_memory, chat_model  # imported here: the provider SDK loads only when a key route answers
-            from vibesecure.l1.pipeline import DEFAULT_EXTRACTION_MODEL
-            from vibesecure.model.adapter import ModelUnavailable, OpenRouterAdapter
-
-            self._sse_headers()
-            try:
-                adapter = OpenRouterAdapter()
-            except ModelUnavailable:
-                self._event({"error": "no_key"})
-                return
-            model = os.environ.get("VIBESECURE_MODEL", DEFAULT_EXTRACTION_MODEL)
-            budget = self.server.chat_budget(float(load_settings(self._cache_dir())["chat_cap_usd"]))
-            trace: dict[str, Any] = {}
-            summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)  # what the model gets instead of the older messages
-            covered = summary["upto_message_id"] if summary else 0
-            earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
-            events = chat_model.answer(out_dir, adapter, budget, model, str(waiting["text"]), earlier, trace, summary["text"] if summary else "", memory.notes_text(self.server.cache_dir))
-            try:
-                for event in events:
-                    if "done" in event:
-                        done = chats.reply(out_dir, cid, event["done"] or "(no answer)", "model", self.server.cache_dir)
-                        trace["message_id"] = done["messages"][-1]["id"]
-                    self._event(event)
-            except (BrokenPipeError, ConnectionError):
-                pass  # the page went away; the question stays open and can be asked again or cancelled
-            finally:
-                events.close()  # settles the budget hold and finishes the trace now, even when the page went away
-                answered = trace.get("outcome") == "answered"
-                if trace:  # every call is traced, whatever happened to it
-                    trace.setdefault("message_id", waiting["id"])
-                    chats.record_call(out_dir, cid, "answer", "key", str(trace.pop("started")), str(trace.pop("outcome")), self.server.cache_dir, **trace)
-            if answered:  # after the answer is out, so nobody waits; a failure only means a missed suggestion or trimming covers the next question
-                chat_memory.propose_if_cued(out_dir, cid, adapter, budget, model, self.server.cache_dir)
-                chat_model.summarise_if_due(out_dir, cid, adapter, budget, model, self.server.cache_dir)
+            self._stream_launch(out_dir, cid, chat, waiting)
         finally:
             self.server.end_stream(cid)
 
@@ -335,7 +274,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _stream_launch(self, out_dir: Path, cid: str, chat: dict[str, Any], waiting: dict[str, Any]) -> None:
         """The launch route: the person's own coding agent is started, read-only, inside the scan folder, and its answer is streamed.
-        It spends nothing from the chat cap (the agent's own plan pays), so the call is traced with the cost the agent reports."""
+        The agent's own plan pays, so the call is traced with the cost the agent reports."""
         from vibesecure.cli import agent_runner, chat_model
 
         self._sse_headers()
@@ -371,40 +310,6 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return origin is not None and origin != f"http://{self.headers.get('Host')}"
 
-    def _map(self, rid: str, cookie: dict[str, str]) -> None:
-        """The scan's graph as a bounded slice for drawing (report/graph_map.py), kept in memory per scan file version."""
-        out_dir = self._run_dir(rid)
-        db = out_dir / "graph.db" if out_dir else None
-        if db is None or not db.is_file():
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no graph"})
-            return
-        key = (rid, db.stat().st_mtime_ns)
-        with self.server.map_lock:
-            body = self.server.map_cache.get(key)
-            if body is None:
-                from vibesecure.report.graph_map import build_map  # imported here: only the graph view needs it
-
-                body = json.dumps(build_map(db)).encode("utf-8")
-                self.server.map_cache = {key: body}  # one scan at a time: a big graph is a few hundred KB
-        self._send(HTTPStatus.OK, body, "application/json", cookie)
-
-    def _node(self, rid: str, node_id: str, cookie: dict[str, str]) -> None:
-        """One node of the graph for the detail card (report/graph_map.py): title, place, code, neighbours, findings."""
-        out_dir = self._run_dir(rid)
-        db = out_dir / "graph.db" if out_dir else None
-        run = runs.find_run(rid, self.server.cache_dir)
-        if db is None or not db.is_file() or not node_id or len(node_id) > 1000:
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
-            return
-        from vibesecure.report.graph_map import node_detail
-
-        target = Path(str(run["target"])) if run and run.get("target") else None
-        detail = node_detail(db, node_id, target if target and target.is_dir() else None)
-        if detail is None:
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no such node"})
-            return
-        self._send(HTTPStatus.OK, json.dumps(detail).encode("utf-8"), "application/json", cookie)
-
     def _run_file(self, rid: str, key: str, cookie: dict[str, str]) -> None:
         run = runs.find_run(rid, self.server.cache_dir)
         name, content_type = FILES[key]
@@ -412,8 +317,20 @@ class _Handler(BaseHTTPRequestHandler):
         if path is None or not path.is_file():
             self._json(HTTPStatus.NOT_FOUND, {"error": "that run or file does not exist"})
             return
-        extra = {"Content-Security-Policy": "sandbox allow-scripts"} if key == "graph" else {}  # the scan's page runs without access to this app
-        self._send(HTTPStatus.OK, path.read_bytes(), content_type, {**cookie, **extra})
+        self._send(HTTPStatus.OK, path.read_bytes(), content_type, cookie)  # the page carries its own policy: no network, no outside script
+
+    def _graph_link(self, rid: str, cookie: dict[str, str]) -> None:
+        """Where the scan's map page is framed from: the same server under the other loopback name (`localhost` for
+        `127.0.0.1` and back). That is a different origin, so the page cannot reach this app's page or its cookie, and it
+        still keeps what a sandbox would take away (storage, history). The access token rides in the address."""
+        run = runs.find_run(rid, self.server.cache_dir)
+        if run is None or not (Path(str(run["path"])) / FILES["graph"][0]).is_file():
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no map page"})
+            return
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        other = "localhost" if host == "127.0.0.1" else "127.0.0.1"
+        port = self.server.server_address[1]
+        self._send(HTTPStatus.OK, json.dumps({"url": f"http://{other}:{port}/api/runs/{rid}/graph?t={self.server.token}"}).encode("utf-8"), "application/json", cookie)
 
 
 def serve(port: int = 0, open_browser: bool = True, cache_dir: Path | None = None) -> int:
