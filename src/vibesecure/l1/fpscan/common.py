@@ -20,7 +20,7 @@ Ported to Python from floorplan (https://github.com/haydenschmitty/floorplan), s
     DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
     OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Left out here (not part of the scan): globs (used by `build`, a later step), argument parsing, the
+Globs (`compile_glob`) are used by `build`. Left out here: argument parsing, the
 map-folder helpers and unattended mode. The scan never writes into the scanned repo.
 """
 
@@ -429,3 +429,97 @@ def fmt_num(n: int) -> str:
     if n >= 1000:
         return f"{n / 1000:.1f}k"
     return str(n)
+
+
+# ---------- globs ----------
+
+_GLOB_CHARS = re.compile(r"[*?{\[]")
+_NEXT_SEG = re.compile(r"^\[\[?(\.\.\.)?[A-Za-z_$][\w$-]*\]\]?\Z", re.A)
+
+
+def glob_to_regexp(glob: str) -> re.Pattern[str]:
+    g = to_posix(glob)
+    g = re.sub(r"^\./", "", g)
+    g = re.sub(r"/$", "", g)
+    out = ""
+    braces = 0
+    i = 0
+    n = len(g)
+    while i < n:
+        c = g[i]
+        if c == "*":
+            if g[i + 1 : i + 2] == "*":
+                at_start = i == 0 or g[i - 1] == "/"
+                at_end = i + 2 == n or g[i + 2] == "/"
+                if at_start and at_end:
+                    if i + 2 == n:
+                        out += ".*"
+                        i += 2
+                    else:
+                        out += "(?:.*/)?"
+                        i += 3
+                    continue
+                out += ".*"
+                i += 2
+                continue
+            out += "[^/]*"
+            i += 1
+            continue
+        if c == "?":
+            out += "[^/]"
+            i += 1
+            continue
+        if c == "{":
+            braces += 1
+            out += "(?:"
+            i += 1
+            continue
+        if c == "}" and braces:
+            braces -= 1
+            out += ")"
+            i += 1
+            continue
+        if c == "," and braces:
+            out += "|"
+            i += 1
+            continue
+        # a whole segment like [id], [...slug] or [[...slug]] is a folder name (Next.js, SvelteKit), not a character class
+        if c == "[" and (i == 0 or g[i - 1] == "/"):
+            slash = g.find("/", i)
+            end = n if slash < 0 else slash
+            seg = g[i:end]
+            if _NEXT_SEG.match(seg):
+                out += re.sub(r"[.\[\]$\\]", lambda m: "\\" + m.group(0), seg)
+                i = end
+                continue
+        if c == "[":
+            j = g.find("]", i + 1)
+            if j > i:
+                inner = re.sub(r"^!", "^", g[i + 1 : j]).replace("\\", "\\\\")
+                out += "[" + inner + "]"
+                i = j + 1
+                continue
+        out += re.sub(r"[.+^$()|\\\]]", lambda m: "\\" + m.group(0), c)
+        i += 1
+    return re.compile("^" + out + r"\Z")
+
+
+class Glob:
+    """A compiled glob: `.test(path)`, `.glob` (as written) and `.specificity` (longer literal prefix wins)."""
+
+    def __init__(self, glob: str, specificity: int, test: Callable[[str], bool]) -> None:
+        self.glob = glob
+        self.specificity = specificity
+        self.test = test
+
+
+def compile_glob(glob: str) -> Glob:
+    """Compile a glob. A pattern with no wildcards also matches everything under it as a directory."""
+    g = re.sub(r"/$", "", re.sub(r"^\./", "", to_posix(glob)))
+    literal_prefix = _GLOB_CHARS.split(g)[0]
+    if not _GLOB_CHARS.search(g):
+        return Glob(glob, len(g), lambda p: p == g or p.startswith(g + "/"))
+    # A glob that names directories (src/components/{a,b}) also matches everything beneath them.
+    r = glob_to_regexp(g)
+    under = glob_to_regexp(g + "/**")
+    return Glob(glob, len(literal_prefix), lambda p: bool(r.match(p)) or bool(under.match(p)))
