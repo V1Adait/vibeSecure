@@ -265,6 +265,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")
     app_parser.add_argument("--port", type=int, default=0, help="port to listen on (default: any free port)")
     app_parser.add_argument("--no-open", action="store_true", help="print the address but do not open the browser")
+    map_parser = sub.add_parser("map", help="draw the map of a repository with your coding agent: `map start` writes the first task, `map step` checks the answers and says what is next")
+    map_sub = map_parser.add_subparsers(dest="map_command", required=True)
+    map_start = map_sub.add_parser("start", help="scan a repository (read-only) and write the task for the architecture (JSON)")
+    map_start.add_argument("path", type=Path)
+    map_start.add_argument("--out", type=Path, default=None, help="where the map's files go (default: your cache folder; never inside the repository)")
+    map_step = map_sub.add_parser("step", help="check the answers of the last round and print the next batches, or write graph.html when done (JSON)")
+    map_step.add_argument("out", type=Path)
     mcp_parser = sub.add_parser("mcp", help="serve the review queue to your coding agent over stdio (no network)")
     mcp_parser.add_argument("--out", type=Path, default=default_out, help="the scan's output directory")
     args = parser.parse_args(argv)
@@ -278,6 +285,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return serve_app(args.port, open_browser=not args.no_open)
     if args.command == "review":
         return review(args)
+    if args.command == "map":
+        from vibesecure.l1.fpscan.pipeline import start as map_start_run
+        from vibesecure.l1.fpscan.pipeline import step as map_step_run
+
+        if args.map_command == "start":
+            target = args.path.resolve()
+            out = (args.out or default_cache_dir() / "maps" / target.name).resolve()
+            if out == target or target in out.parents:
+                print(f"refusing to write inside the scanned repository: {out}", file=sys.stderr)
+                return 2
+            print(json.dumps(map_start_run(str(target), str(out)), indent=1))
+            return 0
+        result = map_step_run(str(args.out))
+        print(json.dumps(result, indent=1))
+        return 0 if result["next"] in ("done", "author", "describe") else 1
     if args.command == "graph":
         return show_graph(args.out, open_page=args.open_page)
     return scan(args.path, args.out, sql_parser=not args.no_sql_parser)
