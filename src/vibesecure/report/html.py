@@ -92,7 +92,11 @@ CIRCLE_CSS = """
 
 def build_html(view: dict[str, Any], name: str) -> str:
     """`view`: the map with findings and review state laid on it (report/map_view.py). `name`: the scanned folder's name."""
-    graph = build_graph(view)
+    return page_from_graph(build_graph(view), name)
+
+
+def page_from_graph(graph: dict[str, Any], name: str) -> str:
+    """The page for a graph already in floorplan's format (`l1/fpscan/build.py` makes one). `name`: the scanned folder's name."""
     ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js", "20-health.js", "40-tour.js"))
     mark = _mark()
     page = _text("viewer.html")
@@ -117,6 +121,11 @@ def build_html(view: dict[str, Any], name: str) -> str:
         page = page.replace(old, new)
     head = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n<style>{HIDE}{CIRCLE_CSS}</style>\n'
     return page.replace("<head>\n", "<head>\n" + head, 1)
+
+
+def write_graph_html(path: Path, graph: dict[str, Any], name: str) -> Path:
+    path.write_text(page_from_graph(graph, name), encoding="utf-8")
+    return path
 
 
 def write_html(path: Path, view: dict[str, Any], name: str) -> Path:
