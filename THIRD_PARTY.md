@@ -7,7 +7,7 @@ Three things are copied from floorplan. First, the whole viewer page: `src/vibes
 `report/html.py` (circles instead of cards, a white default theme, the question bar hidden, our logo). Second, `src/vibesecure/l1/httpcalls.py` is a Python port of the HTTP call extraction and call-to-route matching in floorplan
 (`scripts/lib/extract.mjs` and `scripts/lib/routes.mjs`, https://github.com/haydenschmitty/floorplan). Third, `src/vibesecure/l1/fpscan/` is a Python port of floorplan's scan (`scripts/scan.mjs` and `scripts/lib/common.mjs`,
 `extract.mjs`, `resolve.mjs`, `routes.mjs`) and of its build (`scripts/build.mjs`, `lib/names.mjs`, and the glob code in `lib/common.mjs`):
-one file per original, each with the full MIT notice in its header, steps 1 and 2 of docs/plan-floorplan-engine.md. The rest of the map
+one file per original, each with the full MIT notice in its header, steps 1 and 2 of docs/plan-floorplan-engine.md. Step 4 adds `l1/fpscan/author.py` (a port of the summary scan.mjs prints, and a task adapted from SKILL.md steps 3 and 4) and copies floorplan's `references/schema.md` and `references/choosing-boundaries.md` unchanged, with its LICENSE, into `l1/fpscan/assets/`. The rest of the map
 (l1/floorplan.py and the page) reimplements floorplan's idea (parts inside parts, connections, ways in, guided flows)
 and copies no code.
 
