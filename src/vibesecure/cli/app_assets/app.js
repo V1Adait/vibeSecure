@@ -16,7 +16,7 @@
   }
   function api(path) {
     return fetch(path, { credentials: 'same-origin' }).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { var e = new Error(String(r.status)); e.code = b.error; throw e; });
       return r.json();
     });
   }
@@ -179,7 +179,10 @@
       frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
       frame.src = link.url;
       host.appendChild(frame);
-    }).catch(function () { if (route().name === 'graph') message('This scan has no map to show.'); });
+    }).catch(function (e) {
+      if (route().name !== 'graph') return;
+      message(e && e.code === 'stale_page' ? 'This scan was made by an older version, so its map is out of date. Run vibesecure scan on the project again to draw the new one.' : 'This scan has no map to show.');
+    });
   }
 
   function load(run) {

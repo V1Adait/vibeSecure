@@ -23,6 +23,9 @@ from vibesecure.report.floorplan_graph import build_graph
 
 HTML_FILE = "graph.html"
 ASSETS = ("assets", "floorplan")
+# stamped in the first bytes of every page we write, so the app can tell a page of this kind from an older engine's
+PAGE_MARK_NAME = "vibesecure-page"
+PAGE_MARK = "floorplan-1"
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
 # what vibeSecure hides from floorplan's page: its question bar needs floorplan's own server (the app has its own chat)
 HIDE = "#ask, #ask-form, #ask-sheet { display: none !important; }"
@@ -119,7 +122,7 @@ def page_from_graph(graph: dict[str, Any], name: str) -> str:
         if old not in page:
             raise ValueError(f"floorplan's viewer changed: cannot draw circles ({old[:60]!r} not found)")
         page = page.replace(old, new)
-    head = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n<style>{HIDE}{CIRCLE_CSS}</style>\n'
+    head = f'<meta name="{PAGE_MARK_NAME}" content="{PAGE_MARK}">\n<meta http-equiv="Content-Security-Policy" content="{CSP}">\n<style>{HIDE}{CIRCLE_CSS}</style>\n'
     return page.replace("<head>\n", "<head>\n" + head, 1)
 
 

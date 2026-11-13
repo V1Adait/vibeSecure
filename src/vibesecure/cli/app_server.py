@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlparse
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
-from vibesecure.report.html import HTML_FILE
+from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
 # the key the browser asks for -> (file name in the scan folder, content type)
@@ -326,6 +326,11 @@ class _Handler(BaseHTTPRequestHandler):
         run = runs.find_run(rid, self.server.cache_dir)
         if run is None or not (Path(str(run["path"])) / FILES["graph"][0]).is_file():
             self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no map page"})
+            return
+        with (Path(str(run["path"])) / FILES["graph"][0]).open("rb") as f:
+            head = f.read(2048)
+        if f'name="{PAGE_MARK_NAME}" content="{PAGE_MARK}"'.encode() not in head:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "stale_page"})  # written by an older engine: the app shows "rescan" instead of it
             return
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         other = "localhost" if host == "127.0.0.1" else "127.0.0.1"

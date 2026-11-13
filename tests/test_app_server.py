@@ -9,6 +9,7 @@ import pytest
 
 from vibesecure.cli import runs
 from vibesecure.cli.app_server import COOKIE, AppServer
+from vibesecure.report.html import PAGE_MARK, PAGE_MARK_NAME
 
 
 def make_scan(root: Path, name: str = "out") -> Path:
@@ -212,6 +213,8 @@ def test_the_app_serves_the_scans_map_page_sandboxed_and_marks_the_project_it_wa
     (out / "graph.html").write_text("<html>map</html>", encoding="utf-8")
     status, body, _ = get(srv, f"/api/runs/{rid}/graph", cookie)
     assert status == 200 and body == b"<html>map</html>"
+    assert get(srv, f"/api/runs/{rid}/graph-link", cookie)[0] == 404  # a page without our mark is an older engine's: no frame, the app says to rescan
+    (out / "graph.html").write_text(f'<!doctype html><head><meta name="{PAGE_MARK_NAME}" content="{PAGE_MARK}"></head>map', encoding="utf-8")
     status, link, _ = get(srv, f"/api/runs/{rid}/graph-link", cookie)
     url = json.loads(link)["url"]  # framed from the other loopback name: another origin, with the token in the address
     assert status == 200 and url.startswith("http://localhost:") and url.endswith(f"/api/runs/{rid}/graph?t=secret-token")
