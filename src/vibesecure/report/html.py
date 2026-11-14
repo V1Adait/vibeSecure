@@ -74,22 +74,29 @@ def _fonts() -> str:
 # floorplan draws a card for every part; vibeSecure draws a circle. Each edit is exact text from viewer.html, so a viewer that changed fails loudly.
 CIRCLES: tuple[tuple[str, str], ...] = (
     ("const SIZES = { node: [300, 128], dir: [272, 110], file: [284, 110], module: [284, 110], route: [300, 128], symbol: [260, 100] };",
-     "const SIZES = { node: [214, 214], dir: [190, 190], file: [176, 176], module: [176, 176], route: [196, 196], symbol: [160, 160] };"),
+     "const SIZES = { node: [132, 132], dir: [120, 120], file: [112, 112], module: [112, 112], route: [124, 124], symbol: [104, 104] };"),
     ("children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28),",
-     "const cw = ext ? 124 : Math.max(w, 150 + Math.min(60, (deg.get(item) || 0) * 4)); children.push({ id: item, width: cw, height: cw,"),
+     "const cw = ext ? 88 : Math.max(w, 96 + Math.min(40, (deg.get(item) || 0) * 3)); children.push({ id: item, width: cw, height: cw + 54,"),
     ("    const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];",
-     """    const onCircle = (pt, id) => { const c = res.children.find((x) => x.id === id); if (!c) return pt; const cx = c.x + c.width / 2, cy = c.y + c.height / 2, r = c.width / 2, dy = pt.y - cy;
+     """    const onCircle = (pt, id) => { const c = res.children.find((x) => x.id === id); if (!c) return pt; const cx = c.x + c.width / 2, cy = c.y + c.width / 2, r = c.width / 2, dy = pt.y - cy;
       if (Math.abs(dy) >= r || Math.abs(pt.x - cx) < r * 0.6) return pt; const dx = Math.sqrt(r * r - dy * dy); return { x: pt.x < cx ? cx - dx : cx + dx, y: pt.y }; };
     s.startPoint = onCircle(s.startPoint, e.a); s.endPoint = onCircle(s.endPoint, e.b);
     const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];"""),
 )  # fmt: skip
 CIRCLE_CSS = """
-.card:not(.connector) { border-radius: 50%; padding: 14% 12%; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+/* a part is a circle (the content layer: a plain, solid surface, no glass) and its name sits under it at a readable size */
+.card:not(.connector) { height: auto; aspect-ratio: 1 / 1; overflow: visible; border-radius: 50%; padding: 10%; align-items: center; justify-content: center; text-align: center; gap: 6px; }
 .card:not(.connector) .head { flex-direction: column; gap: 6px; }
-.card:not(.connector) .title { white-space: normal; text-align: center; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+.card:not(.connector) .title { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 150%; flex: none;
+  font-size: 14px; line-height: 1.25; font-weight: 600; text-align: center; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+svg.lod-low .card:not(.connector) .title { font-size: 30px; }
+svg.lod-mid .card:not(.connector) .title { font-size: 18px; }
 .card:not(.connector) .desc { display: none; }
 .card:not(.connector) .foot, .card:not(.connector) .anote { justify-content: center; }
 .card.external { border-radius: 50%; }
+/* what is not on the path you picked stays readable: names keep 4.5:1 (floorplan fades them to 28%) */
+svg.dim .node:not(.hl) .card:not(.connector) > * { opacity: .62; }
 """
 
 
