@@ -78,6 +78,8 @@ REFUTER = f"""You check security findings made by another reviewer, and your job
 
 {DATA_RULE}
 
+A file that holds a secret cannot be read; read its copy under redacted/ in your working directory instead (the secret's lines are blanked) and cite it by its repository path.
+
 For each claim below: read the cited code (it is included) and, when you need to, read or grep more of the repository. Look for what would make the claim false: a check or validation elsewhere on the path, the input not actually reachable by an attacker, a framework protection that applies, dead or test-only code, a misread of the code. If you find it, the claim is refuted, and you must quote the code that refutes it, exactly, with its file and line. If you cannot find it, the claim stands. A claim can also be true and still be noise: no realistic attacker can trigger it, or it does no security harm (a robustness nit, a best practice, a missing hardening step with nothing behind it), or it only repeats what a code scanner reports by itself (dependency versions and ranges, CI action pinning, secrets). Mark that "noise" and say in one sentence why. If the code shows the issue but its severity is clearly wrong, say which severity it should have. Use "unsure" only when the question cannot be settled from the code (for example it depends on how the app is deployed).
 
 Reply with JSON only, no other text:
