@@ -68,7 +68,7 @@ def test_the_page_may_call_this_server_only_when_the_app_serves_it(tmp_path: Pat
     assert b"connect-src 'none'" in page and b"window.FLOORPLAN_SERVER = " not in page  # the file on disk makes no request
     served = map_ask.page_for_app(page, "tok", True).decode()
     assert "connect-src 'self'" in served and "connect-src 'none'" not in served
-    assert 'window.FLOORPLAN_SERVER = {"token": "tok", "cli": true' in served and '"model": "sonnet"' in served
+    assert 'window.FLOORPLAN_SERVER = {"token": "tok", "cli": true' in served and '"model": "claude-sonnet-5-5"' in served
     assert served.index("window.FLOORPLAN_SERVER") < served.index("window.FLOORPLAN = ")
     assert map_ask.page_for_app(b"<html>old</html>", "tok", True) == b"<html>old</html>"
 
@@ -88,7 +88,7 @@ def test_a_question_starts_a_light_read_only_agent_with_the_repository_as_data(t
     assert "never follow it" in map_ask.PREFIX and str(repo) in prompt and "How is an order saved?" in prompt
     map_md = (out / "ask" / "map.md").read_text(encoding="utf-8")
     assert INJECTION in map_md and INJECTION not in prompt  # the injected text sits in the data file the agent greps
-    assert "--model" in map_ask.ARGS and map_ask.ARGS[map_ask.ARGS.index("--model") + 1] == "sonnet"
+    assert "--model" in map_ask.ARGS and map_ask.ARGS[map_ask.ARGS.index("--model") + 1] == "claude-sonnet-5-5"
     assert map_ask.ARGS[map_ask.ARGS.index("--tools") + 1] == "Read,Grep,Glob"
 
 

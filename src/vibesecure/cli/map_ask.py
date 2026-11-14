@@ -30,7 +30,7 @@ from typing import Any
 
 from vibesecure.cli import agent_runner
 
-ASK_MODEL = "sonnet"  # a light model for short questions (the user, 2026-11-14: "a sonnet or haiku", not a heavy agent)
+ASK_MODEL = "claude-sonnet-5-5"  # Sonnet 5.5, a light model for short questions (the user, 2026-11-14: "a sonnet or haiku", not a heavy agent)
 ASK_DIR = "ask"
 MAP_FILE = "map.md"
 MAX_QUESTION = 4000

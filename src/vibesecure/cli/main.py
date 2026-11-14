@@ -16,7 +16,7 @@ from vibesecure.l0.coverage import list_files
 from vibesecure.l0.scan import L0Result, run_l0
 from vibesecure.l0.scope import split_scope
 from vibesecure.l0.types import RAN
-from vibesecure.report.html import HTML_FILE
+from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, write_outputs, write_page
 from vibesecure.report.terminal import format_verdict
 from vibesecure.report.verdict import combined_verdict
@@ -60,9 +60,13 @@ def exit_code(l0_complete: bool, l0_findings: int) -> int:
     return EXIT_INCOMPLETE if not l0_complete else EXIT_CLEAN
 
 
-def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetcher = download, rules_dir: Path | None = None) -> int:
-    """The code scanners, and the first task of the map for the user's coding agent (the map itself is drawn by the agent
-    with `vibesecure map step`; plan step 9, decided 2026-11-14: there is no code-only map)."""
+def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetcher = download, rules_dir: Path | None = None, draw_map: bool = True) -> int:
+    """The code scanners, and the map drawn by the user's own Claude Code (cli/map_runner.py), side by side. Without Claude
+    Code, or with `draw_map` off, the map's first task is left for the user's agent (`vibesecure map step`); there is no
+    code-only map (plan step 9, 2026-11-14)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from vibesecure.cli import agent_runner, map_runner
     from vibesecure.l1.fpscan.pipeline import start as map_start
 
     target = target.resolve()
@@ -78,10 +82,15 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
     files = list_files(target)
     # the map's first task first (seconds), so the agent can start on it while the scanners run
     print(f"Scanning {len(files)} files: the map's first task, then the code scanners...", file=sys.stderr, flush=True)
-    task = map_start(str(target), str(out_dir))
+    headless = draw_map and agent_runner.available("claude-code")
+    task = map_start(str(target), str(out_dir), headless=headless)
+    _drop_old_page(out_dir)
     (out_dir / "map-task.json").write_text(json.dumps(task, indent=1), encoding="utf-8")
     started = perf_counter()
-    result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+    with ThreadPoolExecutor(max_workers=1) as pool:  # the scanners and the map side by side
+        scanners = pool.submit(run_l0, target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+        drawn = map_runner.draw(out_dir) if headless else task
+        result = scanners.result()
     l0_seconds = perf_counter() - started
     # One definition of "in scope" (l0/scope.py): findings about the docs site are kept, tagged, and counted apart.
     kept, hidden = split_scope(result.findings, {})
@@ -92,11 +101,29 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
     written = write_outputs(out_dir, target, verdict, result, l0_seconds=l0_seconds, hidden=hidden)
     record_run(out_dir, target, verdict.status, verdict.text, verdict.counts, cache_dir)
     print(format_verdict(verdict, [str(p) for p in written]))
-    print(
-        f"\nMap: drawn by your coding agent, as in floorplan. Give it this, in the folder of this scan: {out_dir / 'map-task.json'}\n"
-        f"  (one subagent per batch with its `minion_prompt`, then `vibesecure map step {out_dir}` until it says done; the page is then {out_dir / HTML_FILE})"
-    )
+    print(_map_line(drawn, out_dir))
     return exit_code(result.complete, len(result.project_findings))
+
+
+def _map_line(task: dict[str, object], out_dir: Path) -> str:
+    if task.get("next") == "done":
+        return f"\nMap: {task.get('page')} ({task.get('files')} files; `vibesecure app` shows it)"
+    if task.get("next") == "stopped":
+        return f"\nMap: not finished ({str(task.get('reason') or '')[:300]}). `vibesecure map run {out_dir}` tries again."
+    return (f"\nMap: drawn by your coding agent. `vibesecure map run {out_dir}` runs Claude Code for it; or give your agent "
+            f"{out_dir / 'map-task.json'} (one subagent per batch, then `vibesecure map step {out_dir}` until it says done).")
+
+
+def _drop_old_page(out_dir: Path) -> None:
+    """A page an older engine left in this output folder is removed, so the app says how to finish the new map instead of
+    showing (or calling stale) the old one. Only our own file in our own folder; anything else is left alone."""
+    page = out_dir / HTML_FILE
+    try:
+        head = page.read_bytes()[:2048]
+    except OSError:
+        return
+    if f'name="{PAGE_MARK_NAME}" content="{PAGE_MARK}"'.encode() not in head and f'name="{PAGE_MARK_NAME}"'.encode() in head:
+        page.unlink()
 
 
 def show_graph(out_dir: Path, open_page: bool = False) -> int:
@@ -144,6 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser = sub.add_parser("scan", help="scan a repository (read-only)")
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_out)
+    scan_parser.add_argument("--no-map", action="store_true", help="do not start Claude Code to draw the map (its first task is still written)")
     graph_parser = sub.add_parser("graph", help="write graph.html (the map as bubbles) for a finished scan")
     graph_parser.add_argument("out", type=Path, nargs="?", default=default_out, help="the scan's output directory")
     graph_parser.add_argument("--open", action="store_true", dest="open_page", help="open the page in the browser")
@@ -161,6 +189,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     map_start = map_sub.add_parser("start", help="scan a repository (read-only) and write the task for the architecture (JSON)")
     map_start.add_argument("path", type=Path)
     map_start.add_argument("--out", type=Path, default=None, help="where the map's files go (default: your cache folder; never inside the repository)")
+    map_run = map_sub.add_parser("run", help="draw the map of a scan with your Claude Code, to the end: runs each task and `map step` until done")
+    map_run.add_argument("out", type=Path)
     map_step = map_sub.add_parser("step", help="check the answers of the last round and print the next batches, or write graph.html when done (JSON)")
     map_step.add_argument("out", type=Path)
     mcp_parser = sub.add_parser("mcp", help="serve the app's chat questions to your coding agent over stdio (no network)")
@@ -188,12 +218,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
             print(json.dumps(map_start_run(str(target), str(out)), indent=1))
             return 0
+        if args.map_command == "run":
+            from vibesecure.cli import map_runner
+
+            done = map_runner.draw(args.out)
+            print(_map_line(done, args.out.resolve()))
+            return 0 if done.get("next") == "done" else 1
         result = map_step_run(str(args.out))
         print(json.dumps(result, indent=1))
         return 0 if result["next"] in ("done", "author", "describe") else 1
     if args.command == "graph":
         return show_graph(args.out, open_page=args.open_page)
-    return scan(args.path, args.out)
+    return scan(args.path, args.out, draw_map=not args.no_map)
 
 
 if __name__ == "__main__":
