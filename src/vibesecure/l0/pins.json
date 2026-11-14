@@ -119,42 +119,6 @@
       }
     }
   },
-  "grype": {
-    "version": "0.120.1",
-    "license": "Apache-2.0",
-    "platforms": {
-      "windows-x86_64": {
-        "url": "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_windows_amd64.zip",
-        "sha256": "32e3c811f31822d17592908bafdc6288aaaca3d52583c479167a8dc8399ed65d",
-        "archive": "zip",
-        "binary": "grype.exe"
-      },
-      "linux-x86_64": {
-        "url": "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_linux_amd64.tar.gz",
-        "sha256": "0a9ee97ef5ae2ee953b0a80098105052e846cdbe319a57d808b519c33cd1343d",
-        "archive": "tar.gz",
-        "binary": "grype"
-      },
-      "linux-aarch64": {
-        "url": "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_linux_arm64.tar.gz",
-        "sha256": "29f47391dc283aa79fcc38e65224cd61f64dec0ecfd0db7074128ebf8ff23514",
-        "archive": "tar.gz",
-        "binary": "grype"
-      },
-      "darwin-x86_64": {
-        "url": "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_darwin_amd64.tar.gz",
-        "sha256": "5313004ccbc524c8757521dc3913f1edf4309f56bef06a2fb2d0c0eeade7cc62",
-        "archive": "tar.gz",
-        "binary": "grype"
-      },
-      "darwin-aarch64": {
-        "url": "https://github.com/anchore/grype/releases/download/v0.120.1/grype_0.120.1_darwin_arm64.tar.gz",
-        "sha256": "cf97957fa467d25575ec2cc3228289f391ea51cf88b9cffc5f83dc03d4cbc732",
-        "archive": "tar.gz",
-        "binary": "grype"
-      }
-    }
-  },
   "trivy": {
     "version": "0.76.0",
     "license": "Apache-2.0",

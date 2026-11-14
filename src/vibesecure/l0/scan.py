@@ -19,9 +19,7 @@ from vibesecure.l0.binaries import (
 from vibesecure.l0.actionlint import run_actionlint
 from vibesecure.l0.bandit import bandit_version, run_bandit
 from vibesecure.l0.coverage import CoverageReport, build_coverage, classify, list_files, package_bin_files
-from vibesecure.l0.dependencies import DependencyFact, run_trivy_sbom
 from vibesecure.l0.gitleaks import run_gitleaks
-from vibesecure.l0.grype import run_grype
 from vibesecure.l0.normaliser import normalise
 from vibesecure.l0.opengrep import run_opengrep
 from vibesecure.l0.osv_scanner import run_osv_scanner
@@ -35,10 +33,8 @@ from vibesecure.schema.evidence import Frozen
 from vibesecure.schema.finding import Finding
 
 TOOLS = ("opengrep", "bandit", "gitleaks", "osv-scanner", "trivy", "zizmor", "actionlint")
-# Not run by default (decided 2026-11-10): on the benchmark repos every Grype finding was also an OSV-Scanner finding,
-# and its database is most of a first scan's download (3.2 GB). Still runs when named in `only`.
-OPTIONAL_TOOLS = ("grype",)
-_ORDER = ("opengrep", "bandit", "gitleaks", "osv-scanner", "grype", "trivy", "zizmor", "actionlint")  # report order
+# Grype was dropped on 2026-11-14 (off by default since 2026-11-10: its findings repeated OSV-Scanner's).
+_ORDER = TOOLS  # report order
 # Scanners shipped as Python dependencies of vibesecure: nothing to download or verify at run time.
 PACKAGED = {"bandit": bandit_version}
 
@@ -47,8 +43,6 @@ class L0Result(Frozen):
     findings: list[Finding]
     runs: list[ToolRun]
     coverage: CoverageReport
-    dependencies: list[DependencyFact] = []  # the locked dependency tree (Trivy), for L1
-    dependency_note: str = ""  # why there is no dependency tree, when there is none
     raw: list[Finding] = Field(default_factory=list, exclude=True)  # before normalising: lets `combine` normalise two parts together
 
     @property
@@ -130,7 +124,6 @@ def run_l0(
         "bandit": lambda b, v: run_bandit(v, target, python_files, work_dir / "bandit", timeout),
         "gitleaks": lambda b, v: run_gitleaks(b, v, target, work_dir, timeout),
         "osv-scanner": lambda b, v: run_osv_scanner(b, v, target, work_dir, timeout),
-        "grype": lambda b, v: run_grype(b, v, target, work_dir, cache_dir, timeout),
         "trivy": lambda b, v: run_trivy(b, v, target, work_dir, cache_dir, timeout),
         "zizmor": lambda b, v: run_zizmor(b, v, target, ci_files, work_dir, timeout),
         "actionlint": lambda b, v: run_actionlint(b, v, target, workflows, work_dir, timeout),
@@ -161,24 +154,11 @@ def run_l0(
         outcomes = list(pool.map(one, tools))
     runs = [run for run, _ in outcomes]
     raw = [f for _, found in outcomes for f in found]
-    # The dependency tree comes from one more Trivy run, after the others so the binary is in place.
-    deps: list[DependencyFact] = []
-    note = "trivy did not run, so the dependency tree was not read"
-    if next((r for r in runs if r.tool == "trivy"), None) is not None and next(r for r in runs if r.tool == "trivy").status in RAN:
-        try:
-            with low_priority() if background else nullcontext():
-                deps, note = run_trivy_sbom(ensure_binary("trivy", cache_dir, fetch=fetch, pins=pins), target, work_dir / "trivy-sbom", cache_dir, timeout)
-        except (BinaryError, OSError) as exc:
-            note = f"the dependency tree was not read: {exc}"
 
-    if "trivy" not in tools:
-        note = ""  # not asked for in this part of the run: `combine` takes the note from the part that ran Trivy
     return L0Result(
         findings=[_mark_vendored(f, kept) for f in normalise(raw)],
         runs=runs,
         coverage=build_coverage(files, runs, kept),
-        dependencies=deps,
-        dependency_note=note,
         raw=raw,
     )
 
@@ -195,7 +175,5 @@ def combine(target: Path, first: L0Result, second: L0Result) -> L0Result:
         findings=[_mark_vendored(f, kept) for f in normalise([*first.raw, *second.raw])],
         runs=runs,
         coverage=build_coverage(files, runs, kept),
-        dependencies=[*first.dependencies, *second.dependencies],
-        dependency_note=second.dependency_note or first.dependency_note,
         raw=[*first.raw, *second.raw],
     )

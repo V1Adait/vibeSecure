@@ -1,4 +1,4 @@
-"""Grype, Trivy, zizmor and actionlint parsers, against REAL recorded output (tests/data/recorded).
+"""Trivy, zizmor and actionlint parsers, against REAL recorded output (tests/data/recorded).
 
 The recordings were made on a copy of fixtures/multilang-vulnerable in <scratch>/target2, with
 the tools run from <scratch>/work2.
@@ -10,7 +10,6 @@ from typing import Any
 
 from vibesecure.l0.actionlint import parse_actionlint
 from vibesecure.l0.common import line_span
-from vibesecure.l0.grype import parse_grype
 from vibesecure.l0.normaliser import normalise
 from vibesecure.l0.osv_scanner import parse_osv
 from vibesecure.l0.trivy import parse_trivy
@@ -26,33 +25,8 @@ def load(name: str) -> Any:
 
 
 def target_root() -> str:
-    root: str = load("grype.json")["source"]["target"]
+    root: str = load("trivy.json")["ArtifactName"]
     return root
-
-
-def test_grype_recorded_output() -> None:
-    parsed = parse_grype(load("grype.json"), target_root())
-    assert len(parsed.findings) == 48
-    assert parsed.scanned_files == ["requirements.txt"]
-    assert {f.attrs["package"] for f in parsed.findings} == {"django", "requests"}
-    first = parsed.findings[0]
-    assert first.evidence.file == "requirements.txt"
-    assert first.fix_type == "mechanical"
-    hmr = next(f for f in parsed.findings if f.sources[0].rule_id == "GHSA-hmr4-m2h5-33qx")
-    assert hmr.severity == Severity.CRITICAL
-    assert "CVE-2020-7471" in hmr.attrs["aliases"]  # type: ignore[operator]
-
-
-def test_grype_and_osv_merge_on_shared_advisory() -> None:
-    osv_root: str = load("osv.json")["results"][0]["source"]["path"].rsplit("/", 1)[0]
-    osv = parse_osv(load("osv.json"), osv_root).findings
-    grype = parse_grype(load("grype.json"), target_root()).findings
-    merged = normalise(osv + grype)
-    both = [f for f in merged if {s.tool for s in f.sources} == {"osv-scanner", "grype"}]
-    assert both, "no OSV/Grype pair was merged on a shared advisory"
-    assert len(merged) < len(osv) + len(grype)
-    hmr = next(f for f in merged if "GHSA-hmr4-m2h5-33qx" in str(f.attrs.get("advisory_ids")))
-    assert {s.tool for s in hmr.sources} == {"osv-scanner", "grype"}
 
 
 def test_trivy_recorded_output() -> None:

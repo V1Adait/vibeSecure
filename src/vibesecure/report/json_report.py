@@ -45,7 +45,6 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, hidden: list[
             "languages": [{"language": c.language, "files": c.files, "analysed": c.analysed} for c in l0.coverage.languages],
             "files_not_analysed": len(l0.coverage.gap_files),
         },
-        "dependency_note": l0.dependency_note,
         "outputs": {"map": MAP_GRAPH_FILE, "graph_page": HTML_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},
     }  # fmt: skip
 

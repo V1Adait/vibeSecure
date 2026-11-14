@@ -110,7 +110,7 @@ def test_download_failure_propagates(tmp_path: Path) -> None:
 def test_real_pin_file_is_well_formed() -> None:
     pins = load_pins()
     assert set(pins) == {
-        "opengrep", "gitleaks", "osv-scanner", "grype", "trivy", "zizmor", "actionlint"
+        "opengrep", "gitleaks", "osv-scanner", "trivy", "zizmor", "actionlint"
     }
     for tool, pin in pins.items():
         assert pin.platforms, tool

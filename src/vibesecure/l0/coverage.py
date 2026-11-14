@@ -165,7 +165,7 @@ def _UNLOCKED_OK(path: str, scanned: dict[str, set[str]]) -> bool:
     pure = PurePosixPath(path)
     if pure.name.casefold() not in _UNLOCKED:
         return False
-    read = scanned.get("osv-scanner", set()) | scanned.get("grype", set())
+    read = scanned.get("osv-scanner", set())
     return any(
         PurePosixPath(other).parent == pure.parent and other != path
         for other in read
@@ -198,13 +198,13 @@ def build_coverage(files: list[str], runs: list[ToolRun], kept: frozenset[str] =
                     "(gitignore, size limit)"
                 )
         elif kind == "manifest":
-            readers = [t for t in ("osv-scanner", "grype") if path in scanned.get(t, set())]
+            readers = [t for t in ("osv-scanner",) if path in scanned.get(t, set())]
             examined += readers
             sibling = _UNLOCKED_OK(path, scanned)
-            if not ran & {"osv-scanner", "grype"}:
+            if "osv-scanner" not in ran:
                 gaps.append("no dependency scanner ran: dependencies not checked")
             elif not readers and not sibling:
-                gaps.append("dependency manifest not read by osv-scanner or grype")
+                gaps.append("dependency manifest not read by osv-scanner")
         elif kind == "ci":
             readers = [t for t in ("zizmor", "actionlint") if path in scanned.get(t, set())]
             examined += readers

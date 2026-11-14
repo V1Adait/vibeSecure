@@ -219,8 +219,7 @@ def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_pat
     assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "normal"
 
 
-def test_grype_is_not_in_the_default_scan_but_can_still_be_named() -> None:
+def test_grype_is_gone_and_osv_scanner_reads_the_dependencies() -> None:
     from vibesecure.l0 import scan
 
-    assert "grype" not in scan.TOOLS and "osv-scanner" in scan.TOOLS  # decided 2026-11-10: its findings repeat OSV-Scanner's
-    assert "grype" in scan.OPTIONAL_TOOLS and set(scan._ORDER) == {*scan.TOOLS, *scan.OPTIONAL_TOOLS}
+    assert "grype" not in scan._ORDER and "osv-scanner" in scan.TOOLS  # dropped 2026-11-14: its findings repeated OSV-Scanner's

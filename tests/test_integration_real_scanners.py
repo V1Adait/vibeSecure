@@ -72,7 +72,7 @@ def test_multilang_fixture_findings_and_coverage(tmp_path: Path) -> None:
         "trivy.DS-0002",
         "trivy.AWS-0107",
     } <= checks
-    for tool in ("grype", "trivy", "zizmor", "actionlint"):
+    for tool in ("trivy", "zizmor", "actionlint"):
         assert _status(result, tool) == ToolStatus.OK, tool
     # zizmor and actionlint both report the template injection: it must appear once.
     injections = [f for f in result.findings if f.category == "ci-injection"]
