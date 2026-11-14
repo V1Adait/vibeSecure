@@ -45,33 +45,3 @@ def test_two_parts_of_a_run_combine_as_one_run(tmp_path: Path) -> None:
     assert [r.tool for r in both.runs] == ["opengrep", "bandit", "gitleaks"]  # the usual tool order, whatever ran first
     assert {f.source_tool for f in both.findings} >= {"gitleaks"} and len(both.raw) == 3
     assert both.complete
-
-
-def test_the_map_is_written_before_the_background_scanners_finish_and_their_findings_join_the_graph(tmp_path: Path, monkeypatch: Any) -> None:
-    root, out = repo(tmp_path), tmp_path / "out"
-    release = threading.Event()
-    calls: list[tuple[str, ...]] = []
-
-    def fake_l0(target: Path, work: Path, cache: Path, rules_dir: Any = None, fetch: Any = None, only: Any = None, background: bool = False) -> L0Result:
-        calls.append(tuple(only or ()))
-        if only == ("gitleaks",):
-            return part(root, ["gitleaks"], [])
-        # The background part: held until the map has been written. If the map waited for it, this would never return.
-        assert release.wait(120), "the background scanners were waited for before the map was written"
-        return part(root, [t for t in cli.L0_TOOLS if t != "gitleaks"], [finding("opengrep", "command-injection")])
-
-    real_write = cli.write_pending
-
-    def write_then_release(*args: Any, **kwargs: Any) -> Path:
-        path = real_write(*args, **kwargs)
-        release.set()  # the agent's items exist: the background part may now finish
-        return path
-
-    monkeypatch.setattr(cli, "run_l0", fake_l0)
-    monkeypatch.setattr(cli, "write_pending", write_then_release)
-    cli.scan(root, out, cache_dir=tmp_path / "cache", metadata_fetch=None)
-    assert calls[0] == ("gitleaks",) and "gitleaks" not in calls[1]  # Gitleaks first and alone, the rest without it
-    store = SqliteGraphStore(out / "graph.db")
-    attached = [fid for n in store.nodes() for fid in store.findings_for_node(n.id)]
-    assert attached and all(store.get_finding(fid) is not None for fid in attached)  # the background finding is in the graph
-    store.close()

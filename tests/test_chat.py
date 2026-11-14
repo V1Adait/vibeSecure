@@ -1,5 +1,4 @@
 import json
-import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -18,15 +17,9 @@ def make_scan(root: Path) -> Path:
         {"id": "f3", "check_id": "c.low", "severity": "low", "title": "Debug on", "message": "Debug flag.", "evidence": {"file": "app/main.py", "start_line": 1}, "source_tool": "vibesecure"},
     ]
     (out / "report.json").write_text(json.dumps({"verdict": {"status": "issues_found", "counts": {"high": 1}}, "findings": findings}), encoding="utf-8")
-    con = sqlite3.connect(out / "graph.db")
-    con.executescript(
-        "CREATE TABLE nodes (id TEXT PRIMARY KEY, type TEXT, name TEXT, data TEXT);"
-        "CREATE TABLE edges (source TEXT, target TEXT, type TEXT, data TEXT);"
-        "INSERT INTO nodes VALUES ('n1','route','GET /orders/{id}','{}'), ('n2','datastore','orders_table','{}');"
-        "INSERT INTO edges VALUES ('n1','n2','reads','{}');"
-    )
-    con.commit()
-    con.close()
+    graph = {"nodes": [{"id": "api", "kind": "module", "label": "Orders API", "summary": "GET /orders/{id}"}, {"id": "db", "kind": "datastore", "label": "orders_table"}],
+             "files": [], "links": [{"a": "n:api", "b": "n:db", "k": "reads", "w": 1}]}  # fmt: skip
+    (out / "graph.json").write_text(json.dumps(graph), encoding="utf-8")
     return out
 
 
@@ -114,12 +107,9 @@ def test_lookups_are_read_only_capped_and_never_pass_on_a_secret_scanners_text(t
     assert "SECRETVALUE" not in json.dumps(found) and found[0]["file"] == "config.py"
     assert [f["id"] for f in chat_context.findings(out, query="orders")] == ["f1"]
     hit = chat_context.node(out, "orders")
-    assert {n["id"] for n in hit["nodes"]} == {"n1", "n2"} and hit["edges"][0]["type"] == "reads"
-    assert chat_context.node(out, "x'; DROP TABLE nodes; --") == {"nodes": [], "edges": []}  # a value, never SQL
-    assert chat_context.node(out, "%")["nodes"] == []  # wildcards are escaped
-    con = sqlite3.connect(out / "graph.db")
-    assert con.execute("SELECT count(*) FROM nodes").fetchone()[0] == 2
-    con.close()
+    assert {n["id"] for n in hit["nodes"]} == {"n:api", "n:db"} and hit["edges"][0]["type"] == "reads"
+    assert chat_context.node(out, "x'; DROP TABLE nodes; --") == {"nodes": [], "edges": []}  # plain text matching, nothing runs
+    assert chat_context.node(out, "%")["nodes"] == []  # no wildcards
 
 
 def test_the_trim_drops_extra_scan_facts_first_then_the_oldest_pairs_and_never_the_question(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

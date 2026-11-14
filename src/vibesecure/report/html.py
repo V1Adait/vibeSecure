@@ -2,8 +2,8 @@
 
 The page is floorplan's viewer (https://github.com/haydenschmitty/floorplan, MIT, Copyright (c) 2026 Hayden Smith),
 copied into report/assets/floorplan/ with its layout engine (elkjs, EPL-2.0, unmodified) and fonts (Inter and
-JetBrains Mono, OFL); licences are in THIRD_PARTY.md. Our map is turned into floorplan's graph format first
-(report/floorplan_graph.py).
+JetBrains Mono, OFL); licences are in THIRD_PARTY.md. It is filled with the graph.json of `vibesecure map`
+(l1/fpscan/build.py), which is in floorplan's own format.
 
 No server and no network: the viewer, the layout engine, the fonts and the data are all inside the file. The data comes
 from a repository we do not trust, so it is embedded as JSON with `<`, `>` and `&` escaped (it can never close the
@@ -19,13 +19,12 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from vibesecure.report.floorplan_graph import build_graph
-
 HTML_FILE = "graph.html"
 ASSETS = ("assets", "floorplan")
-# stamped in the first bytes of every page we write, so the app can tell a page of this kind from an older engine's
+# stamped in the first bytes of every page we write, so the app can tell a page of this kind from an older engine's.
+# floorplan-2: drawn from the agent-written map (plan step 9); floorplan-1 pages came from the old code-only map.
 PAGE_MARK_NAME = "vibesecure-page"
-PAGE_MARK = "floorplan-1"
+PAGE_MARK = "floorplan-2"
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
 # what vibeSecure hides from floorplan's page: its bottom question bar. assets/ask.js moves the question field into the top
 # capsule and the answer into its own section first, so only the empty bar and floorplan's advice about its own server are hidden.
@@ -203,11 +202,6 @@ svg.lod-low .card:not(.connector) .desc, .card:not(.connector) .desc.empty { dis
 """
 
 
-def build_html(view: dict[str, Any], name: str) -> str:
-    """`view`: the map with findings and review state laid on it (report/map_view.py). `name`: the scanned folder's name."""
-    return page_from_graph(build_graph(view), name)
-
-
 def page_from_graph(graph: dict[str, Any], name: str) -> str:
     """The page for a graph already in floorplan's format (`l1/fpscan/build.py` makes one). `name`: the scanned folder's name."""
     ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js",))  # 20-health.js stays in the folder, unused: findings belong to the reviewer section
@@ -250,9 +244,4 @@ def page_from_graph(graph: dict[str, Any], name: str) -> str:
 
 def write_graph_html(path: Path, graph: dict[str, Any], name: str) -> Path:
     path.write_text(page_from_graph(graph, name), encoding="utf-8")
-    return path
-
-
-def write_html(path: Path, view: dict[str, Any], name: str) -> Path:
-    path.write_text(build_html(view, name), encoding="utf-8")
     return path

@@ -29,7 +29,7 @@ def _no_network(url: str, dest: Path) -> None:
 def test_scan_refuses_output_inside_target(tmp_path: Path) -> None:
     target = tmp_path / "repo"
     target.mkdir()
-    code = scan(target, target / ".out", cache_dir=tmp_path / "cache", fetch=_no_network, metadata_fetch=None)
+    code = scan(target, target / ".out", cache_dir=tmp_path / "cache", fetch=_no_network)
     assert code == EXIT_USAGE
     assert not (target / ".out").exists()
 
@@ -39,12 +39,12 @@ def test_scan_writes_only_to_out_dir_and_reports_incomplete(tmp_path: Path) -> N
     target.mkdir()
     (target / "a.txt").write_text("x")
     out = tmp_path / "out"
-    code = scan(target, out, cache_dir=tmp_path / "cache", fetch=_no_network, metadata_fetch=None)
+    code = scan(target, out, cache_dir=tmp_path / "cache", fetch=_no_network)
     assert code == EXIT_INCOMPLETE  # no tool could run, so the scan must not look clean
-    assert (out / "graph.db").exists()
+    assert (out / "report.json").exists() and (out / ".cache" / "scan.json").exists() and (out / "map-task.json").exists()  # the map's first task is written
     assert [p.name for p in target.iterdir()] == ["a.txt"]
 
 
 def test_scan_rejects_missing_target(tmp_path: Path) -> None:
-    code = scan(tmp_path / "nope", tmp_path / "o", cache_dir=tmp_path / "c", fetch=_no_network, metadata_fetch=None)
+    code = scan(tmp_path / "nope", tmp_path / "o", cache_dir=tmp_path / "c", fetch=_no_network)
     assert code == EXIT_USAGE

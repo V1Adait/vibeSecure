@@ -428,7 +428,7 @@ class _Handler(BaseHTTPRequestHandler):
         still keeps what a sandbox would take away (storage, history). The access token rides in the address."""
         run = runs.find_run(rid, self.server.cache_dir)
         if run is None or not (Path(str(run["path"])) / FILES["graph"][0]).is_file():
-            self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no map page"})
+            self._json(HTTPStatus.NOT_FOUND, {"error": "map_not_drawn"})  # the coding agent has not finished the map yet
             return
         with (Path(str(run["path"])) / FILES["graph"][0]).open("rb") as f:
             head = f.read(2048)

@@ -1,11 +1,10 @@
 """What a conversation may read from a finished scan: a fixed set of read-only lookups, never model-written SQL.
 
-Every query is parameterised, the graph is opened read-only, and results are capped in size. What comes back is
+Lookups are fixed functions over the scan's files, and results are capped in size. What comes back is
 repo content (finding text, file names, node names) and is untrusted: callers fence it as data before a model sees it.
 """
 
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -68,31 +67,17 @@ def findings(out_dir: Path, severity: str | None = None, query: str | None = Non
 
 
 def node(out_dir: Path, query: str) -> dict[str, Any]:
-    """Graph nodes whose id or name contains `query`, each with its first edges. Reads graph.db read-only."""
-    db_file = out_dir / "graph.db"
-    if not db_file.is_file() or not query.strip():
+    """Parts and files of the map (graph.json) whose id or name contains `query`, each with its first connections."""
+    graph = _load(out_dir, "graph.json")
+    q = query.strip().lower()
+    if not graph or not q:
         return {"nodes": [], "edges": []}
-    like = "%" + query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    con = sqlite3.connect(f"{db_file.as_uri()}?mode=ro", uri=True)
-    try:
-        nodes = con.execute(
-            "SELECT id, type, name FROM nodes WHERE name LIKE ? ESCAPE '\\' OR id LIKE ? ESCAPE '\\' LIMIT ?", (like, like, MAX_NODES)
-        ).fetchall()
-        ids = [n[0] for n in nodes]
-        marks = ",".join("?" * len(ids))
-        edges = (
-            con.execute(
-                f"SELECT source, type, target FROM edges WHERE source IN ({marks}) OR target IN ({marks}) LIMIT ?",  # noqa: S608 (placeholders only)
-                (*ids, *ids, MAX_EDGES),
-            ).fetchall()
-            if ids
-            else []
-        )
-    except sqlite3.Error:
-        return {"nodes": [], "edges": []}
-    finally:
-        con.close()
+    items = [(f"n:{n.get('id')}", str(n.get("kind") or "part"), str(n.get("label") or ""), str(n.get("summary") or "")) for n in graph.get("nodes") or [] if isinstance(n, dict)]
+    items += [(f"f:{f.get('p')}", "file", str(f.get("name") or f.get("p") or ""), str(f.get("d") or "")) for f in graph.get("files") or [] if isinstance(f, dict)]
+    hits = [i for i in items if q in i[0].lower() or q in i[2].lower()][:MAX_NODES]
+    ids = {i[0] for i in hits}
+    edges = [e for e in graph.get("links") or [] if isinstance(e, dict) and (str(e.get("a")) in ids or str(e.get("b")) in ids)][:MAX_EDGES]
     return {
-        "nodes": [{"id": _cut(i), "type": t, "name": _cut(n)} for i, t, n in nodes],
-        "edges": [{"from": _cut(s), "type": t, "to": _cut(d)} for s, t, d in edges],
+        "nodes": [{"id": _cut(i), "type": t, "name": _cut(n), "description": _cut(d)} for i, t, n, d in hits],
+        "edges": [{"from": _cut(e.get("a")), "type": str(e.get("k") or "uses"), "to": _cut(e.get("b"))} for e in edges],
     }

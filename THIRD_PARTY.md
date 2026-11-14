@@ -2,14 +2,11 @@
 
 ## floorplan (MIT)
 
-Three things are copied from floorplan. First, the whole viewer page: `src/vibesecure/report/assets/floorplan/viewer.html`,
+Two things are copied from floorplan. First, the whole viewer page: `src/vibesecure/report/assets/floorplan/viewer.html`,
 `graph-query.js` and `ui/` (05-theme, 10-glossary, 20-health, 40-tour; the tour file is kept but no longer loaded, vibeSecure's own report/assets/intro.js replaces it), unchanged except for the exact text edits listed in
-`report/html.py` (circles instead of cards, a white default theme, the question bar moved into the search capsule by our own report/assets/ask.js, our logo). Second, `src/vibesecure/l1/httpcalls.py` is a Python port of the HTTP call extraction and call-to-route matching in floorplan
-(`scripts/lib/extract.mjs` and `scripts/lib/routes.mjs`, https://github.com/haydenschmitty/floorplan). Third, `src/vibesecure/l1/fpscan/` is a Python port of floorplan's scan (`scripts/scan.mjs` and `scripts/lib/common.mjs`,
+`report/html.py` (circles instead of cards, a white default theme, the question bar moved into the search capsule by our own report/assets/ask.js, our logo). Second (https://github.com/haydenschmitty/floorplan), `src/vibesecure/l1/fpscan/` is a Python port of floorplan's scan (`scripts/scan.mjs` and `scripts/lib/common.mjs`,
 `extract.mjs`, `resolve.mjs`, `routes.mjs`) and of its build (`scripts/build.mjs`, `lib/names.mjs`, and the glob code in `lib/common.mjs`):
-one file per original, each with the full MIT notice in its header, steps 1 and 2 of docs/plan-floorplan-engine.md. Step 4 adds `l1/fpscan/author.py` (a port of the summary scan.mjs prints, and a task adapted from SKILL.md steps 3 and 4) and copies floorplan's `references/schema.md` and `references/choosing-boundaries.md` unchanged, with its LICENSE, into `l1/fpscan/assets/`. Step 5 adds `l1/fpscan/describe.py` (a port of `scripts/describe.mjs`) and copies floorplan's `references/writing-descriptions.md` unchanged into the same folder. The rest of the map
-(l1/floorplan.py and the page) reimplements floorplan's idea (parts inside parts, connections, ways in, guided flows)
-and copies no code. `src/vibesecure/cli/map_ask.py` follows the ask protocol of floorplan's `serve.mjs` (routes, token header, server-sent events and failure codes, so its page works unchanged) and adapts the answer instructions of `floorplanAskInstructions` in `graph-query.js`; the file names its source.
+one file per original, each with the full MIT notice in its header, steps 1 and 2 of docs/plan-floorplan-engine.md. Step 4 adds `l1/fpscan/author.py` (a port of the summary scan.mjs prints, and a task adapted from SKILL.md steps 3 and 4) and copies floorplan's `references/schema.md` and `references/choosing-boundaries.md` unchanged, with its LICENSE, into `l1/fpscan/assets/`. Step 5 adds `l1/fpscan/describe.py` (a port of `scripts/describe.mjs`) and copies floorplan's `references/writing-descriptions.md` unchanged into the same folder. (The old code-only map, l1/floorplan.py and l1/httpcalls.py, was deleted in plan step 9.) `src/vibesecure/cli/map_ask.py` follows the ask protocol of floorplan's `serve.mjs` (routes, token header, server-sent events and failure codes, so its page works unchanged) and adapts the answer instructions of `floorplanAskInstructions` in `graph-query.js`; the file names its source.
 
 ```
 MIT License

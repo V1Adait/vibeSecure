@@ -2,7 +2,6 @@ import pytest
 from pydantic import ValidationError
 
 from tests.helpers import evidence, finding
-from vibesecure.schema.catalogue import CheckSpec
 from vibesecure.schema.evidence import Evidence
 from vibesecure.schema.finding import Finding, FixType, Severity
 
@@ -55,9 +54,3 @@ def test_evidence_line_order() -> None:
         Evidence(file="f", start_line=5, end_line=2, extraction_method="x")
     assert evidence().end_line >= evidence().start_line
 
-
-def test_catalogue_requires_fix_type() -> None:
-    base = {"id": "c", "title": "t", "lane": "app", "severity": Severity.HIGH, "query": "SELECT 1"}
-    with pytest.raises(ValidationError):
-        CheckSpec.model_validate(base)
-    assert CheckSpec.model_validate({**base, "fix_type": FixType.GUIDANCE}).fix_type == "guidance"

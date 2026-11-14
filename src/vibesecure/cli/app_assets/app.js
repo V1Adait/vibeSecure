@@ -181,6 +181,12 @@
       host.appendChild(frame);
     }).catch(function (e) {
       if (route().name !== 'graph') return;
+      if (e && e.code === 'map_not_drawn') {
+        // the map is drawn by the person's coding agent after the scan; until it is done, say how to finish it
+        message('Your coding agent draws this map. In Claude Code, ask it to follow the task in map-task.json, then run:');
+        main.firstChild.appendChild(el('pre', 'mono cmd', 'vibesecure map step "' + run.path + '"'));
+        return;
+      }
       message(e && e.code === 'stale_page' ? 'This scan was made by an older version, so its map is out of date. Run vibesecure scan on the project again to draw the new one.' : 'This scan has no map to show.');
     });
   }

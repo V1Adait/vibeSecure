@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.report.json_report import GRAPH_FILE, REPORT_FILE
+from vibesecure.report.json_report import REPORT_FILE
 
 RUNS_FILE = "runs.json"
 MAX_RUNS = 200
@@ -55,7 +55,7 @@ def record_run(out_dir: Path, target: Path, status: str, text: str, counts: dict
 
 def list_runs(cache_dir: Path | None = None) -> list[dict[str, Any]]:
     """The recorded scans whose folder still holds a scan, newest first."""
-    return [r for r in _load(_runs_path(cache_dir)) if (Path(str(r.get("path", ""))) / REPORT_FILE).is_file() or (Path(str(r.get("path", ""))) / GRAPH_FILE).is_file()]
+    return [r for r in _load(_runs_path(cache_dir)) if (Path(str(r.get("path", ""))) / REPORT_FILE).is_file()]
 
 
 def find_run(rid: str, cache_dir: Path | None = None) -> dict[str, Any] | None:
