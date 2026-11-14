@@ -99,6 +99,77 @@ svg.lod-mid .card:not(.connector) .title { font-size: 18px; }
 svg.dim .node:not(.hl) .card:not(.connector) > * { opacity: .62; }
 """
 
+# vibeSecure's own look, laid over floorplan's variables (step 1 of the redesign: colour, type, canvas). It goes at the end of
+# <head>, after floorplan's own styles, so a rule of the same weight wins. Colours follow Apple's system palette; every text
+# colour here is at least 4.5:1 on its surface. The accent is for primary actions and the selected part only.
+TOKENS_CSS = """
+:root { --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;  /* San Francisco on Apple devices; the embedded Inter, its nearest open face, everywhere else (Apple's licence does not let us ship SF) */
+  --orb: radial-gradient(120% 120% at 50% 0%, #323234 0%, #1c1c1e 70%); --orb-edge: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 .5px rgba(255, 255, 255, .1), 0 14px 28px -14px rgba(0, 0, 0, .9);
+  --bg: #000000; --bg-rgb: 0, 0, 0; --surface: #1c1c1e; --surface-hover: #2c2c2e; --raise: #2c2c2e; --raise-2: #3a3a3c;
+  --text: #f2f2f7; --text-2: #c7c7cc; --text-3: #98989d; --text-4: #8e8e93;
+  --accent: #0a84ff; --on: #0a84ff; --on-hover: #409cff; --on-text: #ffffff;
+  --ok: #30d158; --sev-high: #ff453a; --sev-medium: #ff9f0a; --r-card: 22px; --r-panel: 26px; }
+:root[data-theme="light"] { --orb: radial-gradient(120% 120% at 50% 0%, #ffffff 0%, #ffffff 55%, #f1f1f6 100%); --orb-edge: inset 0 1px 0 #ffffff, 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 2px rgba(0, 0, 0, .05), 0 14px 26px -14px rgba(0, 0, 0, .28);
+  --bg: #f2f2f7; --bg-rgb: 242, 242, 247; --surface: #ffffff; --surface-hover: #ffffff; --raise: #e5e5ea; --raise-2: #d1d1d6;
+  --text: #1c1c1e; --text-2: #48484a; --text-3: #636366; --text-4: #6c6c70;
+  --accent: #0071e3; --on: #0071e3; --on-hover: #0077ed; --on-text: #ffffff;
+  --ok: #248a3d; --sev-high: #d70015; --sev-medium: #b25000; }
+html, body { font-size: 14px; }
+#stage { background-image: none; }  /* a plain canvas: the dot grid sat behind every name */
+#context h1 { font-size: 34px; font-weight: 700; letter-spacing: -.022em; line-height: 1.1; margin: 4px 0 8px; }
+#context p { font-size: 15px; line-height: 1.45; }
+#context .k { font-size: 13px; font-weight: 600; }
+.node.sel .card { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow-lift); }
+.node.sel .card.external { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent); }
+:focus-visible { outline-color: var(--accent); }
+/* step 2: a part is an orb, a solid disc lit from above (content, so no glass), with its kind as a tinted glyph in the middle */
+.card:not(.connector) { background: var(--orb); box-shadow: var(--orb-edge); }
+.card.dir:not(.connector), .card.module:not(.connector) { background: var(--orb); }
+.card.external { background: rgba(var(--ink), .035); box-shadow: inset 0 0 0 1px rgba(var(--ink), .1); }
+.node:hover .card:not(.connector) { background: var(--orb); transform: scale(1.04); box-shadow: var(--orb-edge), var(--shadow-lift); }
+.card:not(.connector) .ico { width: 34%; height: auto; aspect-ratio: 1 / 1; border-radius: 28%; background: color-mix(in srgb, var(--c) 16%, transparent); }
+.card:not(.connector) .ico svg { width: 50%; height: 50%; }
+.card:not(.connector) .foot { margin-top: 6px; min-height: 0; }
+.card:not(.connector) .meta { font-size: 11px; background: none; padding: 0; color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { .node:hover .card:not(.connector) { transform: none; } }
+/* step 3: Liquid Glass on the floating controls only (the bar's three capsules, zoom, the card, the details sheet). Each is a
+   translucent blur with a bright top edge and a rim that catches light; the canvas behind is a soft gradient so the glass has
+   something to bend. The details sheet is thicker because it holds a lot of text. Reduce Transparency gets solid surfaces. */
+:root { --bg: #1a1c22; --bg-rgb: 26, 28, 34; --surface: #2a2c33; --surface-hover: #33363e; --raise: #33363e; --raise-2: #3f424b;
+  --canvas: radial-gradient(720px 520px at 8% 0%, rgba(10, 132, 255, .22), transparent 70%), radial-gradient(640px 480px at 62% -8%, rgba(191, 90, 242, .16), transparent 70%),
+    radial-gradient(760px 560px at 100% 38%, rgba(255, 55, 95, .12), transparent 70%), radial-gradient(820px 600px at 18% 100%, rgba(100, 210, 255, .14), transparent 70%), #1a1c22;
+  --orb: radial-gradient(120% 120% at 50% 0%, #4b4e59 0%, #2b2d35 72%);
+  --glass: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .055)); --glass-thick: rgba(34, 36, 43, .74);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 0 0 1px rgba(255, 255, 255, .07), 0 18px 40px -18px rgba(0, 0, 0, .75);
+  --rim: rgba(110, 150, 255, .6); --menu-solid: rgba(40, 42, 50, .96); }
+:root[data-theme="light"] {
+  /* soft colour in the canvas, as on an iOS wallpaper: clear glass over a plain white page shows nothing */
+  --canvas: radial-gradient(720px 520px at 8% 0%, rgba(0, 113, 227, .26), transparent 70%), radial-gradient(640px 480px at 62% -8%, rgba(175, 82, 222, .2), transparent 70%),
+    radial-gradient(760px 560px at 100% 38%, rgba(255, 55, 95, .15), transparent 70%), radial-gradient(820px 600px at 18% 100%, rgba(48, 176, 199, .2), transparent 70%),
+    radial-gradient(700px 520px at 78% 108%, rgba(255, 159, 10, .14), transparent 70%), #f2f2f7;
+  --glass: linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(255, 255, 255, .2)); --glass-thick: rgba(255, 255, 255, .62);
+  --glass-edge: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .45), inset 0 0 14px rgba(255, 255, 255, .45), 0 0 0 .5px rgba(0, 0, 0, .08), 0 14px 34px -16px rgba(30, 40, 90, .35);
+  --rim: rgba(90, 130, 255, .55); --menu-solid: rgba(255, 255, 255, .97); }
+#stage { background: var(--canvas); }
+header { background: none; }
+#context::before { display: none; }
+.glass, .hl, .hr, #search-btn, #search-btn:hover { background: var(--glass); backdrop-filter: blur(28px) saturate(1.8); -webkit-backdrop-filter: blur(28px) saturate(1.8); box-shadow: var(--glass-edge); }
+#panel { background: var(--glass-thick); backdrop-filter: blur(40px) saturate(1.8); -webkit-backdrop-filter: blur(40px) saturate(1.8); box-shadow: var(--glass-edge); border-radius: 30px; }
+.menu.glass { background: var(--menu-solid); }  /* a menu opens from inside a glass capsule, where a second blur cannot see the page */
+.hl, .hr, #search-btn { position: relative; height: 44px; border-radius: 999px; }
+.hl { justify-self: start; max-width: 100%; padding: 0 8px 0 14px; }
+.hr { justify-self: end; padding: 0 4px; }
+#search-btn { color: var(--text-2); }
+#zoom button { width: 36px; height: 36px; }
+#intro.glass { border-radius: 26px; }
+.glass::after, .hl::after, .hr::after, #search-btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 68%, var(--rim));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .hl, .hr, #search-btn, #search-btn:hover, #panel { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+"""
+
 
 def build_html(view: dict[str, Any], name: str) -> str:
     """`view`: the map with findings and review state laid on it (report/map_view.py). `name`: the scanned folder's name."""
@@ -107,7 +178,13 @@ def build_html(view: dict[str, Any], name: str) -> str:
 
 def page_from_graph(graph: dict[str, Any], name: str) -> str:
     """The page for a graph already in floorplan's format (`l1/fpscan/build.py` makes one). `name`: the scanned folder's name."""
-    ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js", "20-health.js", "40-tour.js"))
+    ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js", "20-health.js"))
+    # our own card replaces floorplan's "Start here" tour (ui/40-tour.js stays in the folder, unused)
+    intro = resources.files("vibesecure.report").joinpath("assets", "intro.js").read_text(encoding="utf-8")
+    ui += f"\n<script>/* intro.js (vibeSecure's own) */\n{_script(intro)}</script>"
+    # refraction for the glass controls, ported from nikdelvin/liquid-glass (MIT; notice in the file and in THIRD_PARTY.md)
+    glass = resources.files("vibesecure.report").joinpath("assets", "glass.js").read_text(encoding="utf-8")
+    ui += f"\n<script>/* glass.js */\n{_script(glass)}</script>"
     mark = _mark()
     page = _text("viewer.html")
     # one pass of plain replacements, each given a function so text inside the data is never read as a slot or a group reference
@@ -123,13 +200,16 @@ def page_from_graph(graph: dict[str, Any], name: str) -> str:
     ]
     for slot, value in steps:
         page = page.replace(slot, value)
-    page = page.replace("let mem = 'auto';", "let mem = 'light';")  # white by default; the page's own theme button still switches
+    page = page.replace("let mem = 'auto';", "let mem = 'light';")  # light by default (the user, 2026-11-14: "keep it light not dark"); dark stays fully styled
     page = page.replace('alt="Floorplan" title="Floorplan"', f'alt="{escape(name)}" title="{escape(name)}"')
     for old, new in CIRCLES:
         if old not in page:
             raise ValueError(f"floorplan's viewer changed: cannot draw circles ({old[:60]!r} not found)")
         page = page.replace(old, new)
     head = f'<meta name="{PAGE_MARK_NAME}" content="{PAGE_MARK}">\n<meta http-equiv="Content-Security-Policy" content="{CSP}">\n<style>{HIDE}{CIRCLE_CSS}</style>\n'
+    if "</head>" not in page:
+        raise ValueError("floorplan's viewer changed: no </head> to put our styles before")
+    page = page.replace("</head>", f"<style>{TOKENS_CSS}</style>\n</head>", 1)
     return page.replace("<head>\n", "<head>\n" + head, 1)
 
 
