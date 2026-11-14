@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import agent_runner, chats, memory, runs
+from vibesecure.cli import agent_runner, chats, map_ask, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
@@ -41,12 +41,16 @@ STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/mark.svg": ("mark.svg", "image/svg+xml"),
+    # the same face the map page embeds (SIL OFL), so the frame and the map read as one app on any device
+    "/inter.woff2": ("../../report/assets/floorplan/vendor/fonts/inter-latin-wght-normal.woff2", "font/woff2"),
 }
 # the app loads nothing from outside itself; the scan's own graph page is framed from here, sandboxed
 APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
 MAX_BODY = 8192  # settings are three small fields; a question is at most 4,000 characters
+MAX_ASK_BODY = 32768  # a question from the map page carries the cards it is about
+ASK_HEADER = "x-floorplan-token"  # the header floorplan's page sends its token in
 
 
 class AppServer(ThreadingHTTPServer):
@@ -58,6 +62,23 @@ class AppServer(ThreadingHTTPServer):
         self.cache_dir = cache_dir
         self._lock = threading.Lock()
         self._streaming: set[str] = set()
+        self.ask_runs: dict[str, str] = {}  # ask token -> the run whose map page holds it
+        self.asking: dict[str, threading.Event] = {}  # run -> how to stop the question being answered
+        self.conversations = map_ask.Conversations()
+
+    def start_ask(self, rid: str) -> threading.Event:
+        """One question per map at a time: a new one stops the one before (the page does the same)."""
+        stop = threading.Event()
+        with self._lock:
+            if rid in self.asking:
+                self.asking[rid].set()
+            self.asking[rid] = stop
+        return stop
+
+    def end_ask(self, rid: str, stop: threading.Event) -> None:
+        with self._lock:
+            if self.asking.get(rid) is stop:
+                del self.asking[rid]
 
     def begin_stream(self, cid: str) -> bool:
         """One answer at a time per conversation, or a second tab would start the agent twice for the same question."""
@@ -109,6 +130,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.FORBIDDEN, {"error": "unknown host"})
             return
         url = urlparse(self.path)
+        if url.path == "/api/flows":  # the map page asks for flows saved on the server; this one saves none
+            if self._ask_run() is not None:
+                self._json(HTTPStatus.OK, {"flows": []})
+            return
         given = parse_qs(url.query).get("t", [""])[0]
         cookie = {}
         if secrets.compare_digest(given.encode(), self.server.token.encode()):
@@ -180,6 +205,17 @@ class _Handler(BaseHTTPRequestHandler):
         parts = [p for p in urlparse(self.path).path.split("/") if p]
         if parts[:2] == ["api", "memory"]:
             self._memory_write("POST", parts[2:])
+            return
+        if parts == ["api", "ask"]:
+            self._ask()
+            return
+        if parts == ["api", "cancel"]:
+            if (rid := self._ask_run()) is not None:
+                with self.server._lock:
+                    stop = self.server.asking.get(rid)
+                if stop is not None:
+                    stop.set()
+                self._json(HTTPStatus.OK, {"ok": True})
             return
         if not (len(parts) in (4, 6) and parts[:2] == ["api", "runs"] and parts[3] == "chats"):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -317,7 +353,74 @@ class _Handler(BaseHTTPRequestHandler):
         if path is None or not path.is_file():
             self._json(HTTPStatus.NOT_FOUND, {"error": "that run or file does not exist"})
             return
-        self._send(HTTPStatus.OK, path.read_bytes(), content_type, cookie)  # the page carries its own policy: no network, no outside script
+        body = path.read_bytes()
+        if key == "graph":
+            # served here, the map page may call this server (and nothing else) to ask the person's agent a question
+            token = map_ask.ask_token(self.server.token, rid)
+            self.server.ask_runs[token] = rid
+            body = map_ask.page_for_app(body, token, agent_runner.available("claude-code"))
+        self._send(HTTPStatus.OK, body, content_type, cookie)  # the page carries its own policy: no outside script
+
+    def _ask_run(self) -> str | None:
+        """The run a request from a map page is about, by the ask token in its header, or None after an error has been
+        sent. The page is framed from the other loopback name, where the app's cookie is not sent, so the header is the proof."""
+        given = self.headers.get(ASK_HEADER) or ""
+        rid = next((r for t, r in list(self.server.ask_runs.items()) if secrets.compare_digest(given.encode(), t.encode())), None)
+        if not self._host_ok():
+            self._json(HTTPStatus.FORBIDDEN, {"error": "unknown host"})
+        elif rid is None:
+            self._json(HTTPStatus.UNAUTHORIZED, {"error": "reload the map"})
+        elif self._foreign_origin():
+            self._json(HTTPStatus.FORBIDDEN, {"error": "request refused"})
+        else:
+            return rid
+        return None
+
+    def _ask(self) -> None:
+        """A question from the map page, answered by the person's agent as server-sent events, the way floorplan's page reads them."""
+        if (rid := self._ask_run()) is None:
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length)) if 0 < length <= MAX_ASK_BODY else None
+        except (ValueError, OSError):
+            body = None
+        question = body.get("question") if isinstance(body, dict) else None
+        if not (self.headers.get("Content-Type") or "").startswith("application/json") or not isinstance(question, str) or not question.strip():
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "send a question"})
+            return
+        assert isinstance(body, dict)
+        run = runs.find_run(rid, self.server.cache_dir)
+        repo = Path(str(run.get("target") or "")) if run else None
+        self._sse_headers()
+        talk = self.server.conversations
+        session = talk.session(body.get("session"))
+        stop = self.server.start_ask(rid)
+        events = None
+        try:
+            if body.get("mode", "ask") != "ask":
+                self._sse("failure", {"code": "cli_error", "message": "Only questions can be asked from this map for now."})
+            elif run is None or repo is None or not repo.is_dir():
+                self._sse("failure", {"code": "cli_error", "message": "The scanned folder is not on this machine any more."})
+            elif not agent_runner.available("claude-code"):
+                self._sse("failure", {"code": "cli_missing", "message": "Claude Code was not found."})
+            else:
+                events = map_ask.answer(Path(str(run["path"])), str(repo), question, talk.earlier(session), stop=stop)
+                for name, data in events:
+                    if name == "answer":
+                        talk.add(session, question, str(data.get("answer") or ""))
+                        data = {**data, "session": session}
+                    self._sse(name, data)
+        except (BrokenPipeError, ConnectionError):
+            pass  # the page went away
+        finally:
+            if events is not None:
+                events.close()  # stops the agent if the page left before it finished
+            self.server.end_ask(rid, stop)
+
+    def _sse(self, name: str, data: dict[str, Any]) -> None:
+        self.wfile.write(f"event: {name}\ndata: {json.dumps(data)}\n\n".encode("utf-8"))
+        self.wfile.flush()
 
     def _graph_link(self, rid: str, cookie: dict[str, str]) -> None:
         """Where the scan's map page is framed from: the same server under the other loopback name (`localhost` for

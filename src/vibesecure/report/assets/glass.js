@@ -8,7 +8,7 @@
 // Only Chromium can use an SVG filter as a backdrop. Everywhere else, and when the device asks for less transparency,
 // the controls keep the plain blur the stylesheet gives them.
 (() => {
-  const TARGETS = '.hl, .hr, #search-btn, #zoom, #intro';
+  const TARGETS = '.hl, .hr, #vs-bar, #zoom, #intro';
   const DEPTH = 8, STRENGTH = 46, ABERRATION = 5, BLUR = 5;
 
   const probe = document.createElement('div');

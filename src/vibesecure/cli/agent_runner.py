@@ -46,6 +46,11 @@ class ClaudeCode:
             delta = (e.get("event") or {}).get("delta") or {}
             if delta.get("type") == "text_delta" and delta.get("text"):
                 return {"delta": str(delta["text"])}
+        elif e.get("type") == "assistant":
+            # a whole assistant message: only the tools it starts are of interest, as a line of what the agent is doing
+            steps = [_step(c) for c in (e.get("message") or {}).get("content") or [] if isinstance(c, dict) and c.get("type") == "tool_use"]
+            if any(steps):
+                return {"progress": "; ".join(s for s in steps if s)}
         elif e.get("type") == "result":
             text = str(e.get("result") or "")
             usage = e.get("usage") or {}
@@ -58,6 +63,17 @@ class ClaudeCode:
         return None
 
 
+def _step(call: dict[str, Any]) -> str:
+    """One tool call in words, e.g. "Reading src/app.py"."""
+    args = call.get("input") or {}
+    if not isinstance(args, dict):
+        args = {}
+    name = str(call.get("name") or "")
+    target = str(args.get("file_path") or args.get("pattern") or args.get("path") or "")[:120]
+    word = {"Read": "Reading", "Grep": "Searching for", "Glob": "Looking for files"}.get(name, name)
+    return f"{word} {target}".strip() if word else ""
+
+
 AGENTS = {ClaudeCode.name: ClaudeCode()}
 
 
@@ -66,8 +82,12 @@ def available(name: str) -> bool:
     return agent is not None and shutil.which(agent.binary) is not None
 
 
-def run(name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe: str | None = None, args: Sequence[str] | None = None) -> Generator[dict[str, Any]]:
-    """Events: {"delta"}, then one of {"final"} or {"error"}. Never raises. `exe` and `args` replace the program, for tests only."""
+def run(
+    name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe: str | None = None, args: Sequence[str] | None = None,
+    progress: bool = False, stop: threading.Event | None = None,
+) -> Generator[dict[str, Any]]:
+    """Events: {"delta"} (and {"progress"}, a line on what the agent is doing, when asked for), then one of {"final"} or
+    {"error"}. Never raises. Setting `stop` ends the agent. `exe` and `args` replace the program, for tests only."""
     agent = AGENTS.get(name)
     path = exe or (shutil.which(agent.binary) if agent else None)
     if agent is None or path is None:
@@ -94,6 +114,13 @@ def run(name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe
     timer = threading.Timer(timeout, proc.kill)
     timer.start()
     threading.Thread(target=feed, daemon=True).start()
+    if stop is not None:
+
+        def watch() -> None:
+            if stop.wait(timeout) and proc.poll() is None:
+                proc.kill()
+
+        threading.Thread(target=watch, daemon=True).start()
     outcome: dict[str, Any] | None = None
     tail: list[str] = []
     try:
@@ -106,6 +133,9 @@ def run(name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe
                 continue
             if "delta" in event:
                 yield event
+            elif "progress" in event:
+                if progress:
+                    yield event
             else:
                 outcome = event
     finally:

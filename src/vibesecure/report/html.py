@@ -27,8 +27,9 @@ ASSETS = ("assets", "floorplan")
 PAGE_MARK_NAME = "vibesecure-page"
 PAGE_MARK = "floorplan-1"
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
-# what vibeSecure hides from floorplan's page: its question bar needs floorplan's own server (the app has its own chat)
-HIDE = "#ask, #ask-form, #ask-sheet { display: none !important; }"
+# what vibeSecure hides from floorplan's page: its bottom question bar. assets/ask.js moves the question field into the top
+# capsule and the answer into its own section first, so only the empty bar and floorplan's advice about its own server are hidden.
+HIDE = "#ask, #ask-warn { display: none !important; }"
 FONTS = (
     ("Inter", "inter", "latin-ext", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
     ("Inter", "inter", "latin", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
@@ -76,7 +77,7 @@ CIRCLES: tuple[tuple[str, str], ...] = (
     ("const SIZES = { node: [300, 128], dir: [272, 110], file: [284, 110], module: [284, 110], route: [300, 128], symbol: [260, 100] };",
      "const SIZES = { node: [132, 132], dir: [120, 120], file: [112, 112], module: [112, 112], route: [124, 124], symbol: [104, 104] };"),
     ("children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28),",
-     "const cw = ext ? 88 : Math.max(w, 96 + Math.min(40, (deg.get(item) || 0) * 3)); children.push({ id: item, width: cw, height: cw + 54,"),
+     "const cw = ext ? 88 : Math.max(w, 96 + Math.min(40, (deg.get(item) || 0) * 3)); children.push({ id: item, width: cw, height: cw + 72,"),
     ("    const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];",
      """    const onCircle = (pt, id) => { const c = res.children.find((x) => x.id === id); if (!c) return pt; const cx = c.x + c.width / 2, cy = c.y + c.width / 2, r = c.width / 2, dy = pt.y - cy;
       if (Math.abs(dy) >= r || Math.abs(pt.x - cx) < r * 0.6) return pt; const dx = Math.sqrt(r * r - dy * dy); return { x: pt.x < cx ? cx - dx : cx + dx, y: pt.y }; };
@@ -116,9 +117,10 @@ TOKENS_CSS = """
   --ok: #248a3d; --sev-high: #d70015; --sev-medium: #b25000; }
 html, body { font-size: 14px; }
 #stage { background-image: none; }  /* a plain canvas: the dot grid sat behind every name */
-#context h1 { font-size: 34px; font-weight: 700; letter-spacing: -.022em; line-height: 1.1; margin: 4px 0 8px; }
-#context p { font-size: 15px; line-height: 1.45; }
-#context .k { font-size: 13px; font-weight: 600; }
+#context h1 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 4px 0 6px; }
+#context p { font-size: 13.5px; line-height: 1.45; }
+#context .k { font-size: 12.5px; font-weight: 600; }
+#context { max-width: min(420px, calc(100% - var(--pw) - 64px)); }
 .node.sel .card { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow-lift); }
 .node.sel .card.external { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 16%, transparent); }
 :focus-visible { outline-color: var(--accent); }
@@ -165,6 +167,36 @@ header { background: none; }
 .glass::after, .hl::after, .hr::after, #search-btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
   background: linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 68%, var(--rim));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+/* under each circle: its name on one line, then what it does in two (the file count is in the details sheet). Far out, only the name. */
+.card:not(.connector) { --tl: 20px; }
+svg.lod-mid .card:not(.connector) { --tl: 25px; }
+.card:not(.connector) .title { display: block; white-space: nowrap; text-overflow: ellipsis; max-width: 200%; line-height: var(--tl); }
+.card:not(.connector) .desc { display: -webkit-box; position: absolute; top: calc(100% + 8px + var(--tl) + 2px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 190%;
+  font-size: 12px; line-height: 1.3; max-height: none; text-align: center; color: var(--text-2); -webkit-line-clamp: 2 !important; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+svg.lod-mid .card:not(.connector) .desc { font-size: 15px; max-height: none; }
+svg.lod-low .card:not(.connector) .desc, .card:not(.connector) .desc.empty { display: none; }
+.card:not(.connector) .foot .meta { display: none; }
+/* step 4: the details sheet as iOS grouped lists: each list is one inset rounded group with hairlines between rows, the
+   numbers are tiles of the same material, and the one primary action (Open) is the only filled, coloured control. */
+:root { --group: rgba(255, 255, 255, .07); --sep: rgba(255, 255, 255, .13); }
+:root[data-theme="light"] { --group: rgba(255, 255, 255, .74); --sep: rgba(60, 60, 67, .16); }
+#panel .sec { padding: 16px 16px 4px; }
+#panel .sec:first-child { padding-top: 20px; }
+#panel .sec h3 { margin: 0 4px 8px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+#panel .ph .kindlabel { font-size: 13px; font-weight: 600; }
+#panel .pt { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+#panel .pd { font-size: 14px; line-height: 1.5; }
+#panel .pp, #panel .stats div { background: var(--group); border-radius: 16px; box-shadow: 0 0 0 .5px var(--sep); }
+#panel .stats b { font-size: 20px; font-weight: 700; }
+#panel .list { margin: 0; gap: 0; background: var(--group); border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 .5px var(--sep); }
+#panel .row { border-radius: 0; padding: 11px 14px; }
+#panel .row + .row, #panel .row + .row:hover { background-image: linear-gradient(var(--sep), var(--sep)); background-size: calc(100% - 34px) 1px; background-position: right top; background-repeat: no-repeat; }
+#panel .row .rn { font-size: 14.5px; font-weight: 600; }
+#panel .row .rd { font-size: 13px; color: var(--text-2); }
+#panel .more { padding: 9px 14px; color: var(--text-3); }
+#panel .actions .btn { height: 38px; padding: 0 16px; font-weight: 600; }
+#panel .actions .btn:first-child { background: var(--accent); color: #ffffff; }
+#panel .actions .btn:first-child:hover { background: var(--on-hover); }
 @media (prefers-reduced-transparency: reduce) {
   .glass, .hl, .hr, #search-btn, #search-btn:hover, #panel { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
@@ -178,10 +210,13 @@ def build_html(view: dict[str, Any], name: str) -> str:
 
 def page_from_graph(graph: dict[str, Any], name: str) -> str:
     """The page for a graph already in floorplan's format (`l1/fpscan/build.py` makes one). `name`: the scanned folder's name."""
-    ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js", "20-health.js"))
+    ui = "\n".join(f"<script>/* ui/{n} */\n{_script(_text('ui', n))}</script>" for n in ("10-glossary.js",))  # 20-health.js stays in the folder, unused: findings belong to the reviewer section
     # our own card replaces floorplan's "Start here" tour (ui/40-tour.js stays in the folder, unused)
     intro = resources.files("vibesecure.report").joinpath("assets", "intro.js").read_text(encoding="utf-8")
     ui += f"\n<script>/* intro.js (vibeSecure's own) */\n{_script(intro)}</script>"
+    # one capsule for Search and Ask, and the answer as its own section (before glass.js, which finds the capsule)
+    ask = resources.files("vibesecure.report").joinpath("assets", "ask.js").read_text(encoding="utf-8")
+    ui += f"\n<script>/* ask.js (vibeSecure's own) */\n{_script(ask)}</script>"
     # refraction for the glass controls, ported from nikdelvin/liquid-glass (MIT; notice in the file and in THIRD_PARTY.md)
     glass = resources.files("vibesecure.report").joinpath("assets", "glass.js").read_text(encoding="utf-8")
     ui += f"\n<script>/* glass.js */\n{_script(glass)}</script>"
