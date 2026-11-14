@@ -27,7 +27,7 @@ from typing import Any
 
 from vibesecure.cli import agent_runner
 from vibesecure.l2 import owasp, prompts, refute, verify
-from vibesecure.l2.prepare import prepare
+from vibesecure.l2.prepare import REDACTED, prepare
 from vibesecure.schema.finding import Finding
 
 RESULT_FILE = "result.json"
@@ -124,7 +124,7 @@ def review(out_dir: Path, repo: Path, project_findings: list[Finding], all_findi
     done = _run("lead", task, folder, lead or lead_args(repo, denied), LEAD_HANG_LIMIT, usage, exe)
     if "error" in done:
         say(f"  review: the lead stopped: {str(done['error'])[:200]}")
-    code = verify.Repo(repo, denied)
+    code = verify.Repo(repo, denied, folder / REDACTED)
     checked, rejected = verify.load(folder / prompts.FINDINGS, code)
     say(f"  review: {len(checked)} finding(s) passed the code check ({len(rejected)} thrown away); refuting...")
 

@@ -1,5 +1,6 @@
 """What code prepares before the review, so the agents spend no tokens on it: the index of files, the scanners' leads, and
-the files Gitleaks flagged, which no agent may read (a secret never reaches the model)."""
+the files Gitleaks flagged. No agent may read those (a secret never reaches the model), but the code around a secret is
+often where the bug is, so each gets a copy in the review folder with the flagged lines blanked out."""
 
 from __future__ import annotations
 
@@ -12,13 +13,36 @@ from vibesecure.l2.prompts import FINDINGS, INDEX, LEADS
 from vibesecure.schema.finding import SEVERITY_RANK, Finding
 
 REVIEW_DIR = "review"
+REDACTED = "redacted"  # copies of the files that hold a secret, the secret's lines replaced
+BLANKED = "<line removed by vibesecure: Gitleaks found a secret here>"
 MAX_LEADS = 150
 MAX_READ = 2_000_000  # bytes; bigger files are listed without a line count
 
 
+def _is_secret(f: Finding) -> bool:
+    return any(s.tool == "gitleaks" for s in f.sources) or f.source_tool == "gitleaks"
+
+
 def secret_files(findings: list[Finding]) -> list[str]:
     """Repository-relative files that hold a secret Gitleaks found."""
-    return sorted({f.evidence.file for f in findings if any(s.tool == "gitleaks" for s in f.sources) or f.source_tool == "gitleaks"})
+    return sorted({f.evidence.file for f in findings if _is_secret(f)})
+
+
+def write_redacted(folder: Path, repo: Path, findings: list[Finding]) -> None:
+    """A copy of each file that holds a secret, with every line Gitleaks flagged blanked (indentation kept)."""
+    lines: dict[str, set[int]] = {}
+    for f in findings:
+        if _is_secret(f):
+            lines.setdefault(f.evidence.file, set()).update(range(f.evidence.start_line, f.evidence.end_line + 1))
+    for rel, bad in lines.items():
+        try:
+            text = (repo / rel).read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        out = [(ln[: len(ln) - len(ln.lstrip())] + BLANKED) if i + 1 in bad else ln for i, ln in enumerate(text.split("\n"))]
+        target = folder / REDACTED / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(out), encoding="utf-8")
 
 
 def _lines(path: Path) -> str:
@@ -44,7 +68,7 @@ def index_text(repo: Path, denied: set[str]) -> str:
             continue
         pure = PurePosixPath(rel)
         what = language or kind
-        note = " (holds a secret: not readable)" if rel in denied else ""
+        note = f" (holds a secret: read {REDACTED}/{rel} instead)" if rel in denied else ""
         by_dir[str(pure.parent)].append(f"  {pure.name} | {what} | {_lines(repo / rel)} lines{note}")
     out = [f"# Files of {repo.name} (folder | then file | kind | lines). {vendored} vendored files (node_modules, .venv, dist, ...) are left out.", ""]
     for folder in sorted(by_dir):
@@ -72,4 +96,5 @@ def prepare(out_dir: Path, repo: Path, project_findings: list[Finding], all_find
     denied = secret_files(all_findings)
     (folder / INDEX).write_text(index_text(repo, set(denied)), encoding="utf-8")
     (folder / LEADS).write_text(leads_text(project_findings), encoding="utf-8")
+    write_redacted(folder, repo, all_findings)
     return folder, denied

@@ -1,7 +1,7 @@
 """Code checks every claim the review makes before anything is reported or refuted.
 
-A finding counts only when its file is inside the repository, is not a file that holds a secret, and its quote is found
-in that file (nearest the lines it names; the lines are corrected when the agent was a few off). Each step of its path
+A finding counts only when its file is inside the repository and its quote is found in that file (a file that holds a
+secret is read from its redacted copy, so a quote of the secret itself is never found) (nearest the lines it names; the lines are corrected when the agent was a few off). Each step of its path
 and its stated rule are checked the same way and dropped when not found. Anything else is thrown away with the reason,
 never guessed at. The id is stable: the check, the file and the quoted code, never a line number.
 """
@@ -70,9 +70,10 @@ def _norm(line: str) -> str:
 class Repo:
     """The scanned repository, read as text, with the files no agent may quote."""
 
-    def __init__(self, root: Path, denied: list[str]) -> None:
+    def __init__(self, root: Path, denied: list[str], redacted: Path | None = None) -> None:
         self.root = root.resolve()
         self.denied = set(denied)
+        self.redacted = redacted.resolve() if redacted else None  # where the blanked copies are; None: files with a secret are refused
         self._text: dict[str, str | None] = {}
 
     def rel(self, file: str) -> str | None:
@@ -81,17 +82,26 @@ class Repo:
         if not raw:
             return None
         p = Path(raw)
+        if self.redacted is not None:  # an agent may cite the redacted copy it read: that is the original file
+            try:
+                copy = (p if p.is_absolute() else self.redacted.parent / raw).resolve().relative_to(self.redacted).as_posix()
+                return copy if copy in self.denied else None
+            except (ValueError, OSError):
+                pass
         try:
             full = (p if p.is_absolute() else self.root / raw).resolve()
             rel = full.relative_to(self.root).as_posix()
         except (ValueError, OSError):
             return None
-        return None if rel in self.denied or not full.is_file() else rel
+        if not full.is_file() or (rel in self.denied and self.redacted is None):
+            return None
+        return rel
 
     def text(self, rel: str) -> str | None:
         if rel not in self._text:
+            source = self.redacted / rel if self.redacted is not None and rel in self.denied else self.root / rel
             try:
-                self._text[rel] = (self.root / rel).read_bytes().decode("utf-8", errors="replace")
+                self._text[rel] = source.read_bytes().decode("utf-8", errors="replace")
             except OSError:
                 self._text[rel] = None
         return self._text[rel]
