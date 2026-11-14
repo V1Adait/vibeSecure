@@ -7,6 +7,7 @@ import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import chat_context, chats, memory
@@ -19,7 +20,7 @@ from vibesecure.l0.types import RAN
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, write_outputs, write_page
 from vibesecure.report.terminal import format_verdict
-from vibesecure.report.verdict import combined_verdict
+from vibesecure.report.verdict import combined_verdict, review_findings
 from vibesecure.schema.finding import SEVERITY_RANK
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_USAGE, EXIT_INCOMPLETE = 0, 1, 2, 3
@@ -60,13 +61,15 @@ def exit_code(l0_complete: bool, l0_findings: int) -> int:
     return EXIT_INCOMPLETE if not l0_complete else EXIT_CLEAN
 
 
-def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetcher = download, rules_dir: Path | None = None, draw_map: bool = True) -> int:
-    """The code scanners, and the map drawn by the user's own Claude Code (cli/map_runner.py), side by side. Without Claude
-    Code, or with `draw_map` off, the map's first task is left for the user's agent (`vibesecure map step`); there is no
-    code-only map (plan step 9, 2026-11-14)."""
+def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetcher = download, rules_dir: Path | None = None, draw_map: bool = True,
+         review: bool = True) -> int:  # fmt: skip
+    """The code scanners and then the security review (cli/review_runner.py), beside the map (cli/map_runner.py), both run by
+    the user's own Claude Code. Without Claude Code, or with `draw_map` off, the map's first task is left for the user's
+    agent (`vibesecure map step`); there is no code-only map (plan step 9, 2026-11-14). The review needs the scanners'
+    results (their leads, and the files that hold a secret, which no agent may read), so it starts when they finish."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from vibesecure.cli import agent_runner, map_runner
+    from vibesecure.cli import agent_runner, map_runner, review_runner
     from vibesecure.l1.fpscan.pipeline import start as map_start
 
     target = target.resolve()
@@ -83,26 +86,76 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
     # the map's first task first (seconds), so the agent can start on it while the scanners run
     print(f"Scanning {len(files)} files: the map's first task, then the code scanners...", file=sys.stderr, flush=True)
     headless = draw_map and agent_runner.available("claude-code")
+    reviewing = review and agent_runner.available("claude-code")
     task = map_start(str(target), str(out_dir), headless=headless)
     _drop_old_page(out_dir)
     (out_dir / "map-task.json").write_text(json.dumps(task, indent=1), encoding="utf-8")
     started = perf_counter()
-    with ThreadPoolExecutor(max_workers=1) as pool:  # the scanners and the map side by side
-        scanners = pool.submit(run_l0, target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+
+    def scanners_then_review() -> tuple[L0Result, float, dict[str, Any] | None]:
+        result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+        seconds = perf_counter() - started
+        # One definition of "in scope" (l0/scope.py): findings about the docs site are kept, tagged, and counted apart.
+        kept, hidden = split_scope(result.findings, {})
+        result = result.model_copy(update={"findings": [*kept, *hidden]})
+        done = review_runner.review(out_dir, target, result.project_findings, result.findings) if reviewing else None
+        return result, seconds, done
+
+    with ThreadPoolExecutor(max_workers=1) as pool:  # the scanners (then the review) and the map side by side
+        work = pool.submit(scanners_then_review)
         drawn = map_runner.draw(out_dir) if headless else task
-        result = scanners.result()
-    l0_seconds = perf_counter() - started
-    # One definition of "in scope" (l0/scope.py): findings about the docs site are kept, tagged, and counted apart.
-    kept, hidden = split_scope(result.findings, {})
-    result = result.model_copy(update={"findings": [*kept, *hidden]})
+        result, l0_seconds, reviewed = work.result()
+    return _finish(target, out_dir, cache_dir, result, l0_seconds, reviewed, drawn)
+
+
+def _finish(target: Path, out_dir: Path, cache_dir: Path, result: L0Result, l0_seconds: float, reviewed: dict[str, Any] | None,
+            drawn: dict[str, Any] | None) -> int:  # fmt: skip
     hidden = [*result.scoped_findings]
     print_summary(result)
-    verdict = combined_verdict(result, hidden=hidden)
-    written = write_outputs(out_dir, target, verdict, result, l0_seconds=l0_seconds, hidden=hidden)
+    verdict = combined_verdict(result, hidden=hidden, review=reviewed)
+    written = write_outputs(out_dir, target, verdict, result, l0_seconds=l0_seconds, hidden=hidden, review=reviewed)
     record_run(out_dir, target, verdict.status, verdict.text, verdict.counts, cache_dir)
+    if reviewed is not None:
+        print(_review_lines(reviewed))
     print(format_verdict(verdict, [str(p) for p in written]))
-    print(_map_line(drawn, out_dir))
-    return exit_code(result.complete, len(result.project_findings))
+    if drawn is not None:
+        print(_map_line(drawn, out_dir))
+    complete = result.complete and reviewed is not None and reviewed.get("status") == "done"
+    return exit_code(complete, len(result.project_findings) + len(review_findings(reviewed)))
+
+
+def _review_lines(reviewed: dict[str, Any]) -> str:
+    found = review_findings(reviewed)
+    lines = [f"\nSecurity review (Claude Code): {len(found)} finding(s) stand, {len(reviewed.get('dismissed') or [])} disproved by the refuter"]
+    for f in sorted(found, key=lambda f: (-SEVERITY_RANK[f.severity], f.evidence.file))[:30]:
+        ids = f.attrs.get("owasp")
+        lines.append(f"  [{f.severity.value:<8}] {f.evidence.file}:{f.evidence.start_line}  {f.title}  ({','.join(str(i) for i in ids) if isinstance(ids, list) else ''})")
+    cats = ((reviewed.get("coverage") or {}).get("categories") or {}).values()
+    left = sum(1 for c in cats if c.get("status") == "not_reviewed")
+    if left:
+        lines.append(f"  {left} OWASP categories were not reviewed (report.json lists them)")
+    return "\n".join(lines)
+
+
+def rerun_review(out_dir: Path) -> int:
+    """`review run`: the security review again on a finished scan (the scanners' results are read, not run again)."""
+    from vibesecure.cli import agent_runner, review_runner
+
+    out_dir = out_dir.resolve()
+    try:
+        target = Path(str(json.loads((out_dir / REPORT_FILE).read_text(encoding="utf-8"))["target"]))
+        saved = json.loads((out_dir / "l0.json").read_text(encoding="utf-8"))
+        # a scan from before 2026-11-14 also saved the dependency tree, which nothing reads any more
+        result = L0Result.model_validate({k: v for k, v in saved.items() if k in L0Result.model_fields})
+        stats = json.loads((out_dir / "run-stats.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"error: {out_dir} is not a finished scan ({exc.__class__.__name__})", file=sys.stderr)
+        return EXIT_USAGE
+    if not agent_runner.available("claude-code"):
+        print("error: the security review runs on Claude Code, which was not found", file=sys.stderr)
+        return EXIT_USAGE
+    reviewed = review_runner.review(out_dir, target, result.project_findings, result.findings)
+    return _finish(target, out_dir, default_cache_dir(), result, float((stats.get("seconds") or {}).get("l0_scanners") or 0), reviewed, None)
 
 
 def _map_line(task: dict[str, object], out_dir: Path) -> str:
@@ -149,7 +202,10 @@ def _scanned_name(out_dir: Path) -> str:
 
 
 def review(args: argparse.Namespace) -> int:
-    """`review chat`: questions people asked in the app, for the user's coding agent (the waiting-tool route)."""
+    """`review run`: the security review of a finished scan. `review chat`: questions people asked in the app, for the
+    user's coding agent (the waiting-tool route)."""
+    if args.review_command == "run":
+        return rerun_review(args.out)
     try:
         if args.reply:
             cid, text = args.reply
@@ -172,11 +228,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_parser.add_argument("path", type=Path)
     scan_parser.add_argument("--out", type=Path, default=default_out)
     scan_parser.add_argument("--no-map", action="store_true", help="do not start Claude Code to draw the map (its first task is still written)")
+    scan_parser.add_argument("--no-review", action="store_true", help="do not run the security review (Claude Code)")
     graph_parser = sub.add_parser("graph", help="write graph.html (the map as bubbles) for a finished scan")
     graph_parser.add_argument("out", type=Path, nargs="?", default=default_out, help="the scan's output directory")
     graph_parser.add_argument("--open", action="store_true", dest="open_page", help="open the page in the browser")
-    review_parser = sub.add_parser("review", help="questions people asked in the VibeSecure app, for your coding agent")
+    review_parser = sub.add_parser("review", help="the security review of a finished scan, and questions people asked in the app")
     review_sub = review_parser.add_subparsers(dest="review_command", required=True)
+    run_parser = review_sub.add_parser("run", help="run the security review again on a finished scan, with your Claude Code")
+    run_parser.add_argument("out", type=Path, help="the scan's output directory")
     chat_parser = review_sub.add_parser("chat", help="questions people asked in the VibeSecure app: show the next one, or answer it")
     chat_parser.add_argument("--out", type=Path, default=default_out)
     chat_parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait up to this long (at most 50) for a question instead of returning at once; call it again after each reply")
@@ -229,7 +288,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if result["next"] in ("done", "author", "describe") else 1
     if args.command == "graph":
         return show_graph(args.out, open_page=args.open_page)
-    return scan(args.path, args.out, draw_map=not args.no_map)
+    return scan(args.path, args.out, draw_map=not args.no_map, review=not args.no_review)
 
 
 if __name__ == "__main__":

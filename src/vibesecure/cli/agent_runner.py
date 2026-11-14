@@ -19,6 +19,7 @@ from typing import Any
 TIMEOUT_SECONDS = 180
 SCRUBBED_ENV = ("OPENROUTER_API_KEY",)  # the agent is the user's, but it does not need our model key
 ERROR_TAIL = 300  # characters of the agent's own error text shown to the person
+USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
 class ClaudeCode:
@@ -47,18 +48,34 @@ class ClaudeCode:
             if delta.get("type") == "text_delta" and delta.get("text"):
                 return {"delta": str(delta["text"])}
         elif e.get("type") == "assistant":
-            # a whole assistant message: only the tools it starts are of interest, as a line of what the agent is doing
-            steps = [_step(c) for c in (e.get("message") or {}).get("content") or [] if isinstance(c, dict) and c.get("type") == "tool_use"]
-            if any(steps):
-                return {"progress": "; ".join(s for s in steps if s)}
+            # a whole assistant message: the tools it starts, as a line of what the agent is doing, and what it cost
+            raw = e.get("message")
+            message: dict[str, Any] = raw if isinstance(raw, dict) else {}
+            calls = [c for c in message.get("content") or [] if isinstance(c, dict) and c.get("type") == "tool_use"]
+            steps = [s for s in (_step(c) for c in calls) if s]
+            out: dict[str, Any] = {}
+            if steps:
+                out["progress"] = "; ".join(steps)
+            usage = message.get("usage")
+            if isinstance(usage, dict):
+                # one message can arrive as several events with the same id and usage: the reader counts each id once
+                out["usage"] = {
+                    "message": str(message.get("id") or ""), "parent": e.get("parent_tool_use_id"), "model": message.get("model"),
+                    **{k: int(usage.get(k) or 0) for k in USAGE_KEYS},
+                    # a subagent started in this message: its id (the parent of its own messages), type and task
+                    "started": [{"id": c.get("id"), "type": (c.get("input") or {}).get("subagent_type"), "task": str((c.get("input") or {}).get("description") or "")[:120]}
+                                for c in calls if c.get("name") in ("Agent", "Task")],
+                }  # fmt: skip
+            return out or None
         elif e.get("type") == "result":
             text = str(e.get("result") or "")
             usage = e.get("usage") or {}
             if e.get("is_error") or text.startswith("API Error"):
                 return {"error": text[:ERROR_TAIL] or "the agent reported an error"}
             return {
-                "final": text, "cost_usd": e.get("total_cost_usd"),
+                "final": text, "cost_usd": e.get("total_cost_usd"), "turns": e.get("num_turns"),
                 "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
+                "cache_read_tokens": usage.get("cache_read_input_tokens"), "cache_write_tokens": usage.get("cache_creation_input_tokens"),
             }  # fmt: skip
         return None
 
@@ -84,10 +101,11 @@ def available(name: str) -> bool:
 
 def run(
     name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe: str | None = None, args: Sequence[str] | None = None,
-    progress: bool = False, stop: threading.Event | None = None,
+    progress: bool = False, stop: threading.Event | None = None, usage: bool = False,
 ) -> Generator[dict[str, Any]]:
-    """Events: {"delta"} (and {"progress"}, a line on what the agent is doing, when asked for), then one of {"final"} or
-    {"error"}. Never raises. Setting `stop` ends the agent. `exe` and `args` replace the program, for tests only."""
+    """Events: {"delta"} (and {"progress"}, a line on what the agent is doing, and {"usage"}, the tokens of one message,
+    when asked for), then one of {"final"} or {"error"}. Never raises. Setting `stop` ends the agent. `exe` and `args`
+    replace the program, for tests only."""
     agent = AGENTS.get(name)
     path = exe or (shutil.which(agent.binary) if agent else None)
     if agent is None or path is None:
@@ -133,9 +151,11 @@ def run(
                 continue
             if "delta" in event:
                 yield event
-            elif "progress" in event:
-                if progress:
-                    yield event
+            elif "progress" in event or "usage" in event:
+                if progress and "progress" in event:
+                    yield {"progress": event["progress"]}
+                if usage and "usage" in event:
+                    yield {"usage": event["usage"]}
             else:
                 outcome = event
     finally:

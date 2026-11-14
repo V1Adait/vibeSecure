@@ -1,13 +1,14 @@
 """One verdict for a scan: the code scanners (L0).
 
-It never says "clean". Findings win; with none, a scan where a scanner did not run is INCOMPLETE; only when everything
-ran is it "no issues found in what was analysed", with the files that were not analysed named by count. The map is not
-part of the verdict: it says what the code is, not what is wrong with it. Findings from a reviewer join here when the
-reviewer section exists.
+It never says "clean". Findings win; with none, a scan where a scanner or the security review did not run is INCOMPLETE;
+only when everything ran is it "no issues found in what was analysed", with the files that were not analysed named by
+count. The map is not part of the verdict: it says what the code is, not what is wrong with it. The review's findings
+(cli/review_runner.py) count like the scanners'; the ones its refuter disproved do not.
 """
 
 from collections import Counter
 from collections.abc import Sequence
+from typing import Any
 from dataclasses import dataclass, field
 
 from vibesecure.l0.scan import L0Result
@@ -28,18 +29,29 @@ class ScanVerdict:
     disputed: int = 0  # findings whose scanners differ by two levels or more; counted in `counts` at the highest rating
 
 
-def combined_verdict(l0: L0Result, hidden: Sequence[Finding] = ()) -> ScanVerdict:
-    """`hidden`: findings about the docs site (l0/scope.py): not in the counts, named in the text."""
-    findings = list(l0.project_findings)
+def review_findings(review: dict[str, Any] | None) -> list[Finding]:
+    return [Finding.model_validate(f) for f in (review or {}).get("findings") or []]
+
+
+def combined_verdict(l0: L0Result, hidden: Sequence[Finding] = (), review: dict[str, Any] | None = None) -> ScanVerdict:
+    """`hidden`: findings about the docs site (l0/scope.py): not in the counts, named in the text. `review`: the security
+    review's result (None when it did not run)."""
+    reviewed = review_findings(review)
+    findings = [*l0.project_findings, *reviewed]
     counts = Counter(f.severity for f in findings)
     by_severity = {s.value: counts[s] for s in ORDER if counts[s]}
     disputed = sum(bool(f.attrs.get("disputed")) for f in findings)
     did_not_run = [f"{r.tool} (code scanner)" for r in l0.runs if r.status not in RAN]
+    if review is None:
+        did_not_run.append("security review (needs Claude Code)")
+    elif review.get("status") != "done":
+        did_not_run.append(f"security review (stopped: {str(review.get('error') or '')[:120]})")
     if findings:
         parts = ", ".join(f"{n} {sev}" for sev, n in by_severity.items())
-        text = f"ISSUES FOUND: {parts} (from code scanners)"
+        source = "code scanners and the security review" if reviewed else "code scanners"
+        text = f"ISSUES FOUND: {parts} (from {source})"
         if did_not_run:
-            text += f"; partial, {len(did_not_run)} scanner(s) did not run"
+            text += f"; partial, {len(did_not_run)} part(s) did not run"
         if disputed:
             text += f"; {disputed} disputed (scanners rate them two or more levels apart, counted at the highest)"
         if hidden:

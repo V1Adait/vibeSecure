@@ -3,6 +3,7 @@
 One run, one rule per scanner rule, one result per finding. Deterministic for the same scan (sorted, no timestamps).
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from sarif_pydantic import (
@@ -56,8 +57,8 @@ def _result(f: Finding) -> Result:
     )  # fmt: skip
 
 
-def build_sarif(l0: L0Result) -> Sarif:
-    findings = ordered(l0.project_findings)
+def build_sarif(l0: L0Result, reviewed: Sequence[Finding] = ()) -> Sarif:
+    findings = ordered([*l0.project_findings, *reviewed])
     rules: dict[str, ReportingDescriptor] = {}
     for f in findings:
         rules.setdefault(f.check_id, ReportingDescriptor(id=f.check_id, name=f.check_id, short_description=Message(text=f.title)))
@@ -67,5 +68,5 @@ def build_sarif(l0: L0Result) -> Sarif:
     return Sarif(schema_uri=SARIF_SCHEMA, runs=[Run(tool=Tool(driver=driver), results=results)])
 
 
-def write_sarif(path: Path, l0: L0Result) -> None:
-    path.write_text(build_sarif(l0).model_dump_json(by_alias=True, exclude_none=True, indent=2) + "\n", encoding="utf-8")
+def write_sarif(path: Path, l0: L0Result, reviewed: Sequence[Finding] = ()) -> None:
+    path.write_text(build_sarif(l0, reviewed).model_dump_json(by_alias=True, exclude_none=True, indent=2) + "\n", encoding="utf-8")
