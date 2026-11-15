@@ -7,6 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "bandit==1.9.4",
     "mcp==2.3.0",
+    "playwright==1.65.2",
     "pydantic>=2.14.1",
     "sarif-pydantic>=0.6.2",
 ]
