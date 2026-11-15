@@ -287,6 +287,7 @@
     if (narration.ai_summary) { var ai = el('p', 'muted', narration.ai_summary); ai.style.marginTop = '10px'; lead.appendChild(ai); }
     if (summary && summary.source) lead.appendChild(el('div', 'source', 'Wording: ' + summary.source));
     page.appendChild(lead);
+    page.appendChild(fixCard(run));
 
     var state = { sev: '', q: '', shown: PAGE };
     var chipsHost = el('div');
@@ -342,6 +343,34 @@
     }
     draw();
     return page;
+  }
+
+  // Fixing is done by the person's own coding agent: VibeSecure never writes to their project. The prompt is built by
+  // code on the server from the findings; here it is only fetched and copied.
+  function fixCard(run) {
+    var card = el('div', 'card fix-card');
+    card.hidden = true;
+    api('/api/runs/' + run.id + '/fix-prompt').then(function (res) {
+      if (!res || !res.count) return;
+      card.hidden = false;
+      var text = el('div');
+      text.appendChild(el('b', '', 'Fix these with your coding agent'));
+      text.appendChild(el('p', 'small muted', 'One prompt covering ' + plural(res.count, 'finding', 'findings') + '. Paste it into Claude Code, Cursor or any coding agent opened on this project. VibeSecure never changes your code itself.'));
+      card.appendChild(text);
+      var copy = el('button', 'btn', 'Copy fix prompt');
+      copy.type = 'button';
+      var box = el('textarea', 'mono fix-text'); box.readOnly = true; box.value = res.prompt; box.hidden = true;
+      box.setAttribute('aria-label', 'Fix prompt');
+      copy.addEventListener('click', function () {
+        function done() { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy fix prompt'; }, 2000); }
+        function byHand() { box.hidden = false; box.focus(); box.select(); copy.textContent = 'Select all and copy'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(res.prompt).then(done, byHand);
+        else byHand();
+      });
+      card.appendChild(copy);
+      card.appendChild(box);
+    }, function () {});
+    return card;
   }
 
   // Used when a scan has no overview wording (older scans): built from the counts, never from the scanner's own sentence.

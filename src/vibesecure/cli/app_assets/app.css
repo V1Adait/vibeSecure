@@ -309,3 +309,9 @@ body {
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-transparency: reduce) { .phases, .sidebar { background: #ffffff; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 .nav, .main { scrollbar-width: thin; scrollbar-color: rgba(60, 60, 67, .28) transparent; }
+
+/* the fix prompt, at the top of a report */
+.fix-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.fix-card[hidden], .fix-text[hidden] { display: none; }
+.fix-card p { margin: 4px 0 0; }
+.fix-text { flex-basis: 100%; height: 220px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); color: inherit; }
