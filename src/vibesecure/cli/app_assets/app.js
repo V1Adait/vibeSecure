@@ -307,7 +307,7 @@
       listHost.replaceChildren();
       listHost.appendChild(el('div', 'small muted', plural(rows.length, 'finding', 'findings')));
       var card = el('div', 'card'); card.style.marginTop = '8px'; card.style.paddingTop = '8px'; card.style.paddingBottom = '8px';
-      rows.slice(0, state.shown).forEach(function (f) { card.appendChild(finding(f)); });
+      rows.slice(0, state.shown).forEach(function (f) { card.appendChild(finding(f, run)); });
       if (!rows.length) card.appendChild(el('p', 'muted', 'Nothing matches.'));
       listHost.appendChild(card);
       if (rows.length > state.shown) {
@@ -412,7 +412,50 @@
     return card;
   }
 
-  function finding(f) {
+  // ---- right-click menu (the report's findings, like the map's cards) ----
+  var menu = null;
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+  function openMenu(ev, items) {
+    closeMenu();
+    menu = el('div', 'ctx-menu');
+    menu.setAttribute('role', 'menu');
+    items.forEach(function (it) {
+      var b = el('button', 'ctx-item', it.label);
+      b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', function () { closeMenu(); it.run(); });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    // kept inside the window
+    menu.style.left = Math.max(4, Math.min(ev.clientX, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(4, Math.min(ev.clientY, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+    menu.firstChild.focus();
+  }
+  document.addEventListener('click', closeMenu);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+  window.addEventListener('blur', closeMenu);
+  window.addEventListener('hashchange', closeMenu);
+  main.addEventListener('scroll', closeMenu);
+
+  // A question box under a finding. The question names the finding (title, place, id) so the agent, which reads the
+  // scan's report, knows which one is meant; it opens as a new conversation.
+  function askAbout(d, f, run) {
+    var have = d.querySelector('.find-ask');
+    if (have) { have.querySelector('textarea').focus(); return; }
+    d.open = true;
+    var ev = f.evidence || {};
+    var where = ev.file ? ev.file + (ev.start_line ? ':' + ev.start_line : '') : '';
+    var wrap = el('div', 'find-ask');
+    var box = composer({ placeholder: 'Ask your agent about this finding', onSend: function (text, done) {
+      var about = 'About the finding "' + String(f.title || '').slice(0, 200) + '"' + (where ? ' at ' + where : '') + (f.id ? ' (id ' + f.id + ')' : '') + ': ';
+      send(run.id, '', (about + text).slice(0, 4000), '', done);
+    } });
+    wrap.appendChild(box.node);
+    d.appendChild(wrap);
+    box.focus();
+  }
+
+  function finding(f, run) {
     var d = el('details', 'find sev-' + f.severity);
     d.open = true;  // few findings now, and each one is worth reading: the description is shown, not folded away
     var s = el('summary');
@@ -440,6 +483,11 @@
     var bits = [f.check_id, f.fix_type ? 'fix: ' + f.fix_type : '', f.needs_verification ? 'needs a person to confirm' : '', f.confidence ? 'confidence ' + Math.round(f.confidence * 100) + '%' : ''].filter(Boolean);
     body.appendChild(el('p', 'small muted', bits.join('  ·  ')));
     d.appendChild(body);
+    if (run) d.addEventListener('contextmenu', function (e) {
+      if (e.target.closest('.find-ask')) return;  // the question box keeps the browser's own menu (paste)
+      e.preventDefault();
+      openMenu(e, [{ label: 'Ask agent about this', run: function () { askAbout(d, f, run); } }]);
+    });
     return d;
   }
 
