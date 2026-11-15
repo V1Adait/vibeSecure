@@ -1,0 +1,68 @@
+"""The red team MCP server exposes only the gated tools; the map projection is bounded; the prompts are principle-level."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+from vibesecure.attack.actions import Actions
+from vibesecure.attack.gate import Gate
+from vibesecure.attack.ledger import Ledger
+from vibesecure.cli.attack_server import MAP_CAP, _read_map, build_server
+from vibesecure.l2 import owasp
+from vibesecure.schema.attack import AttackMode, AttackRun, AttackScope
+from vibesecure.attack.prompts import RULES, orchestrator_prompt
+
+
+def _server(tmp_path: Path, map_dir: Path | None = None):  # type: ignore[no-untyped-def]
+    led = Ledger.create(tmp_path, target_url="http://127.0.0.1", scope=AttackScope.REPO, mode=AttackMode.AUTO)
+    actions = Actions(Gate(led, AttackMode.AUTO), tmp_path)
+    return build_server(actions, led, map_dir=map_dir)
+
+
+def test_only_the_gated_tools_are_exposed(tmp_path: Path) -> None:
+    names = {t.name for t in asyncio.run(_server(tmp_path).list_tools())}
+    assert names == {"run_script", "http_request", "record_outcome", "set_coverage", "get_map"}
+
+
+def test_get_map_is_null_without_a_map(tmp_path: Path) -> None:
+    assert _read_map(None) is None
+    assert _read_map(tmp_path) is None  # no graph.json
+
+
+def test_get_map_keeps_only_red_team_surfaces_and_caps(tmp_path: Path) -> None:
+    nodes = [{"id": "e1", "type": "Endpoint", "name": "GET /orders", "description": "list orders"},
+             {"id": "f1", "type": "Function", "name": "helper", "description": "noise"},
+             {"id": "a1", "type": "Agent", "name": "support bot", "description": "answers users"}]
+    nodes += [{"id": f"x{i}", "type": "Endpoint", "name": f"/e{i}", "description": ""} for i in range(MAP_CAP + 20)]
+    (tmp_path / "graph.json").write_text(json.dumps({"nodes": nodes}), encoding="utf-8")
+    out = _read_map(tmp_path)
+    assert out is not None
+    kinds = {n["type"] for n in out["nodes"]}
+    assert "Function" not in kinds  # noise dropped
+    assert {"Endpoint", "Agent"} <= kinds
+    assert len(out["nodes"]) == MAP_CAP  # capped
+
+
+def _run(scope: AttackScope, focus: str | None, mode: AttackMode) -> AttackRun:
+    return AttackRun(id="x", target_url="http://127.0.0.1:8000", scope=scope, focus=focus, mode=mode)
+
+
+def test_orchestrator_prompt_is_deterministic_with_a_stable_fixed_prefix() -> None:
+    a = orchestrator_prompt(_run(AttackScope.REPO, None, AttackMode.MANUAL), map_available=False)
+    b = orchestrator_prompt(_run(AttackScope.ENDPOINT, "/orders/{id}", AttackMode.AUTO), map_available=True)
+    assert a == orchestrator_prompt(_run(AttackScope.REPO, None, AttackMode.MANUAL), map_available=False)  # deterministic
+    # the fixed rules + OWASP frame are a byte-identical prefix; only the run's facts differ at the end
+    assert a.startswith(RULES) and b.startswith(RULES)
+    prefix = RULES + owasp.table()
+    assert a.startswith(prefix) and b.startswith(prefix)
+
+
+def test_orchestrator_prompt_covers_the_whole_owasp_frame_and_this_run() -> None:
+    p = orchestrator_prompt(_run(AttackScope.ENDPOINT, "/orders/{id}", AttackMode.MANUAL), map_available=True)
+    for cat in ("A01", "A05", "LLM01", "ASI05", "ASI06"):
+        assert cat in p  # the full frame is in the prompt, not just the four named cases
+    assert "http://127.0.0.1:8000" in p  # the target
+    assert "/orders/{id}" in p  # the focus
+    assert "get_map" in p  # the optional map is offered when available
