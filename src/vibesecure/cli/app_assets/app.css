@@ -316,6 +316,34 @@ body {
 .fix-card p { margin: 4px 0 0; }
 .fix-text { flex-basis: 100%; height: 220px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); color: inherit; }
 
+/* ---------- Red team: the same pattern as the scan view, in red and black (switched to when the Red team phase is active) ---------- */
+body.redteam {
+  --ink: #f5e9ea; --muted: #c99a9e; --line: rgba(255, 80, 90, .16);
+  --card: rgba(40, 10, 12, .5); --side: transparent; --bg: #0a0506;
+  --hover: rgba(255, 80, 90, .1); --active: rgba(255, 80, 90, .16); --accent: #ff453a;
+  --glass: linear-gradient(180deg, rgba(60, 14, 16, .6), rgba(30, 6, 8, .42));
+  --glass-edge: inset 0 1px 0 rgba(255, 120, 130, .22), 0 14px 34px -16px rgba(0, 0, 0, .8), 0 0 0 .5px rgba(255, 80, 90, .18);
+  background:
+    radial-gradient(760px 560px at 8% 0%, rgba(255, 69, 58, .26), transparent 70%),
+    radial-gradient(680px 520px at 66% -8%, rgba(120, 0, 12, .42), transparent 70%),
+    radial-gradient(820px 600px at 100% 40%, rgba(255, 55, 60, .14), transparent 70%),
+    radial-gradient(900px 640px at 20% 108%, rgba(60, 0, 8, .6), transparent 70%),
+    #0a0506;
+  background-attachment: fixed;
+}
+body.redteam .phase-tab { color: var(--ink); }
+body.redteam .phase-tab[aria-current="page"] { background: rgba(255, 69, 58, .2); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 0 16px -4px rgba(255, 69, 58, .6); }
+body.redteam .search, body.redteam .btn, body.redteam .rt-sel { background: rgba(255, 255, 255, .06); box-shadow: 0 0 0 .5px rgba(255, 80, 90, .2); color: var(--ink); }
+body.redteam .btn:hover { background: rgba(255, 80, 90, .14); }
+.rt-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 20px 6px; }
+.rt-bar h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+.rt-sel { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; }
+.rt-pending { margin: 0 20px 10px; display: flex; flex-direction: column; gap: 8px; }
+.rt-approve { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.rt-approve .rt-what { min-width: 200px; flex: 1; }
+.rt-approve .mono { display: block; margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); }
+.rt-empty { padding: 36px 24px; }
+
 /* right-click menu on a finding, and the question box it opens */
 .ctx-menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .16); }
 .ctx-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }

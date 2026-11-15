@@ -770,14 +770,99 @@
   }
   document.getElementById('nav-settings').addEventListener('click', function () { location.hash = '#/settings'; });
 
+  // ---- red team (Attack phase): same pattern as the scan views, red/black, its own graph ----
+  var tabScan = document.getElementById('tab-scan');
+  var tabAttack = document.getElementById('tab-attack');
+  tabScan.addEventListener('click', function () { if (route().name === 'attack') location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
+  tabAttack.addEventListener('click', function () { if (route().name !== 'attack') location.hash = '#/attack'; });
+
+  function attackEmpty() {
+    var p = el('div', 'page rt-empty');
+    p.appendChild(el('h1', '', 'Red team'));
+    p.appendChild(el('p', 'lede', 'Attack your running app across the OWASP Web, LLM and Agentic Top 10. You run the app and give VibeSecure its URL; in manual mode you approve each script and request here before it runs.'));
+    p.appendChild(el('p', '', 'Start a run from your terminal:'));
+    p.appendChild(el('pre', 'mono cmd', 'vibesecure attack run http://localhost:3000 --mode manual'));
+    p.appendChild(el('p', 'small muted', 'It shows up here while it runs. The attack path and any actions waiting for your approval appear on this page.'));
+    return p;
+  }
+
+  function decide(rid, stepId, approve, card) {
+    card.replaceChildren(el('p', 'small muted', approve ? 'Approved.' : 'Rejected.'));
+    writeJson('POST', '/api/attacks/' + rid + '/' + (approve ? 'approve' : 'reject'), { step_id: stepId }).catch(function () {});
+  }
+
+  function pollPending(rid, host) {
+    function draw(detail) {
+      if (route().name !== 'attack') return;
+      host.replaceChildren();
+      (detail.pending || []).forEach(function (p) {
+        var card = el('div', 'card rt-approve');
+        var what = el('div', 'rt-what');
+        what.appendChild(el('b', '', 'Approve this ' + p.kind + '?'));
+        what.appendChild(el('div', '', p.summary));
+        what.appendChild(el('span', 'mono', p.action));
+        card.appendChild(what);
+        var row = el('div', 'btn-row');
+        var yes = el('button', 'btn', 'Approve'); yes.type = 'button';
+        var no = el('button', 'btn', 'Reject'); no.type = 'button';
+        yes.addEventListener('click', function () { decide(rid, p.id, true, card); });
+        no.addEventListener('click', function () { decide(rid, p.id, false, card); });
+        row.appendChild(yes); row.appendChild(no);
+        card.appendChild(row);
+        host.appendChild(card);
+      });
+    }
+    function tick() { api('/api/attacks/' + rid).then(draw, function () {}); }
+    tick();
+    poller = setInterval(tick, 2000);
+  }
+
+  function attackView(id) {
+    stopLive();
+    var host = el('div', 'fill graph-host');
+    var bar = el('div', 'rt-bar');
+    var pend = el('div', 'rt-pending');
+    var body = el('div', 'graph-body');
+    host.appendChild(bar); host.appendChild(pend); host.appendChild(body);
+    main.replaceChildren(host);
+    api('/api/attacks').then(function (list) {
+      if (route().name !== 'attack') return;
+      if (!list.length) { main.replaceChildren(attackEmpty()); return; }
+      var run = list.filter(function (r) { return r.id === id; })[0] || list[0];
+      bar.replaceChildren();
+      bar.appendChild(el('h1', '', 'Red team'));
+      var sel = el('select', 'rt-sel'); sel.setAttribute('aria-label', 'Red team run');
+      list.forEach(function (r) {
+        var o = el('option', '', r.target + ' · ' + r.scope + ' · ' + r.status);
+        o.value = r.id; if (r.id === run.id) o.selected = true; sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () { location.hash = '#/attack/' + sel.value; });
+      bar.appendChild(sel);
+      bar.appendChild(el('span', 'small muted', run.counts.proven + ' proven · ' + run.counts.attempted + ' attempted · ' + plural(run.steps, 'step', 'steps') + ' · ' + run.mode + ' mode'));
+      // the attack path, framed like the scan's map: sandboxed to a null origin, its own CSP, no network
+      var frame = document.createElement('iframe');
+      frame.title = 'Attack path of ' + run.target;
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
+      frame.src = '/api/attacks/' + run.id + '/graph';
+      body.replaceChildren(frame);
+      pollPending(run.id, pend);
+    }, function () { if (route().name === 'attack') message('Could not read red team runs.'); });
+  }
+
   function show() {
     var r = route();
     stopLive();
+    var onAttack = r.name === 'attack';
+    document.body.classList.toggle('redteam', onAttack);
+    if (onAttack) { tabAttack.setAttribute('aria-current', 'page'); tabScan.removeAttribute('aria-current'); }
+    else { tabScan.setAttribute('aria-current', 'page'); tabAttack.removeAttribute('aria-current'); }
     renderSidebar();
     if (r.name === 'chat') chatView(r.id, r.sub);
     else if (r.name === 'settings') settingsPage();
     else if (r.name === 'reports') report(r.id);
     else if (r.name === 'graph') graph(r.id);
+    else if (onAttack) attackView(r.id);
     else home();
   }
 

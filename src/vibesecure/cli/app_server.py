@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from vibesecure.attack import store as attack_store
+from vibesecure.attack.approve import write_decision
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, map_ask, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
@@ -162,6 +164,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
             self._chats_get(parts)
+        elif parts == ["api", "attacks"]:
+            self._send(HTTPStatus.OK, json.dumps(attack_store.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
+        elif len(parts) == 3 and parts[:2] == ["api", "attacks"]:
+            detail = attack_store.run_detail(self.server.cache_dir, parts[2])
+            if detail is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
+            else:
+                self._send(HTTPStatus.OK, json.dumps(detail).encode("utf-8"), "application/json", cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] == "graph":
+            self._attack_graph(parts[2], cookie)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
@@ -212,6 +224,9 @@ class _Handler(BaseHTTPRequestHandler):
         if parts == ["api", "ask"]:
             self._ask()
             return
+        if len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] in ("approve", "reject"):
+            self._attack_decide(parts[2], parts[3] == "approve")
+            return
         if parts == ["api", "cancel"]:
             if (rid := self._ask_run()) is not None:
                 with self.server._lock:
@@ -252,6 +267,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._memory_write("DELETE", parts[2:])
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _attack_decide(self, rid: str, approve: bool) -> None:
+        """Approve or reject a pending red team action from the window: write the decision the serve process is waiting on.
+        A strict write (cookie only, this page's own origin), like settings and memory."""
+        if (body := self._write_body()) is None:
+            return
+        step_id = body.get("step_id")
+        d = attack_store.find_dir(self.server.cache_dir, rid)
+        if d is None or not isinstance(step_id, str) or not step_id:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run or step does not exist"})
+            return
+        write_decision(d, step_id, approve)
+        self._json(HTTPStatus.OK, {"ok": True})
 
     def _memory_write(self, method: str, rest: list[str]) -> None:
         """Notes the person keeps: add one, approve or reject a suggestion, delete a note. Only the page does this."""
@@ -363,6 +391,22 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.ask_runs[token] = rid
             body = map_ask.page_for_app(body, token, agent_runner.available("claude-code"))
         self._send(HTTPStatus.OK, body, content_type, cookie)  # the page carries its own policy: no outside script
+
+    def _attack_graph(self, rid: str, cookie: dict[str, str]) -> None:
+        """The attack-path page for a red team run, built fresh from its ledger so it is live while the run proceeds. The
+        page carries its own Content-Security-Policy (no network); it is framed sandboxed, like the scan's map page."""
+        from vibesecure.attack.graph import page as attack_page
+        from vibesecure.attack.ledger import Ledger
+
+        d = attack_store.find_dir(self.server.cache_dir, rid)
+        try:
+            run = Ledger.load(d).run if d is not None else None
+        except (OSError, ValueError):
+            run = None
+        if run is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
+            return
+        self._send(HTTPStatus.OK, attack_page(run).encode("utf-8"), "text/html; charset=utf-8", cookie)
 
     def _fix_prompt(self, rid: str, cookie: dict[str, str]) -> None:
         """The text the person copies into their own coding agent to fix the findings, built by code from the report."""
