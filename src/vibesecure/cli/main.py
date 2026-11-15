@@ -220,6 +220,76 @@ def review(args: argparse.Namespace) -> int:
     return 0
 
 
+def attack_dispatch(args: argparse.Namespace) -> int:
+    """The red team verbs: `run` (start a run), `serve` (host the gated tools, launched by Claude Code), and the
+    watcher-side `approve`/`reject`/`pending`. VibeSecure makes no model call of its own; it starts the person's Claude
+    Code and owns the ledger, the gate and the tools."""
+    from vibesecure.attack.approve import pending_steps, write_decision
+    from vibesecure.attack.ledger import Ledger
+
+    if args.attack_command == "serve":
+        from vibesecure.attack.serve import serve
+
+        return serve(args.out, args.workdir, args.map_dir)
+    if args.attack_command in ("approve", "reject"):
+        write_decision(args.out.resolve(), args.step_id, args.attack_command == "approve")
+        print(f"{args.step_id} {args.attack_command}d")
+        return EXIT_CLEAN
+    if args.attack_command == "graph":
+        from vibesecure.attack.graph import ATTACK_HTML_FILE, write_attack_graph
+
+        try:
+            run = Ledger.load(args.out.resolve()).run
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.out} is not a red team run ({exc.__class__.__name__})", file=sys.stderr)
+            return EXIT_USAGE
+        page = write_attack_graph(args.out.resolve() / ATTACK_HTML_FILE, run)
+        print(f"Attack path: {page}")
+        if args.open_page:
+            webbrowser.open(page.as_uri())
+        return EXIT_CLEAN
+    if args.attack_command == "pending":
+        try:
+            run = Ledger.load(args.out.resolve()).run
+        except (OSError, ValueError) as exc:
+            print(f"error: {args.out} is not a red team run ({exc.__class__.__name__})", file=sys.stderr)
+            return EXIT_USAGE
+        waiting = pending_steps(run, args.out.resolve())
+        if not waiting:
+            print("nothing is waiting for approval")
+        for step in waiting:
+            print(f"{step.id}  {step.kind.value}: {step.summary}\n    {step.action[:500]}")
+        return EXIT_CLEAN
+    return attack_run_cmd(args)
+
+
+def attack_run_cmd(args: argparse.Namespace) -> int:
+    """`attack run URL`: set the run up (target, scope, mode), then launch the orchestrator."""
+    import re
+    from datetime import datetime
+
+    from vibesecure.attack.ledger import Ledger
+    from vibesecure.attack.runner import run_attack
+    from vibesecure.schema.attack import AttackMode, AttackScope
+
+    url = str(args.url)
+    if not re.match(r"^https?://", url):
+        print(f"error: the target must be an http(s) URL you are running, got {url!r}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.scope in ("feature", "endpoint") and not args.focus:
+        print(f"error: --scope {args.scope} needs --focus (the {args.scope} to aim at)", file=sys.stderr)
+        return EXIT_USAGE
+    host = re.sub(r"[^A-Za-z0-9._-]+", "_", url.split("://", 1)[1]) or "target"
+    out_dir = (args.out / f"{host}-{datetime.now():%Y%m%d-%H%M%S}").resolve()
+    ledger = Ledger.create(
+        out_dir, target_url=url, scope=AttackScope(args.scope), mode=AttackMode(args.mode),
+        focus=args.focus if args.scope in ("feature", "endpoint") else None,
+    )  # fmt: skip
+    aim = f"{args.scope} {args.focus}" if args.focus else "the whole app"
+    print(f"Red team run {ledger.run.id} against {url} ({aim}), {args.mode} mode. Ledger: {ledger.path}\n", flush=True)
+    return run_attack(out_dir, args.app_dir, map_dir=args.map)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vibesecure")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -254,11 +324,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     map_step.add_argument("out", type=Path)
     mcp_parser = sub.add_parser("mcp", help="serve the app's chat questions to your coding agent over stdio (no network)")
     mcp_parser.add_argument("--out", type=Path, default=default_out, help="the scan's output directory")
+    attack_parser = sub.add_parser("attack", help="red team: test a running app you give a URL for (the OWASP Web/LLM/Agentic Top 10 against the live app)")
+    attack_sub = attack_parser.add_subparsers(dest="attack_command", required=True)
+    attack_run = attack_sub.add_parser("run", help="start a red team run against a running app (you run the app; VibeSecure acts only through approved, gated actions)")
+    attack_run.add_argument("url", help="the URL of the running app to attack")
+    attack_run.add_argument("--scope", choices=["feature", "endpoint", "repo"], default="repo", help="aim at one feature, one endpoint, or the whole app (default: repo)")
+    attack_run.add_argument("--focus", default=None, help="the feature or endpoint to aim at, when --scope is feature or endpoint")
+    attack_run.add_argument("--mode", choices=["auto", "manual"], default="manual", help="manual: approve each script and request first (default); auto: run freely, still logged")
+    attack_run.add_argument("--app-dir", type=Path, default=Path.cwd(), help="the working directory scripts run in, e.g. where the app can be started (default: current directory)")
+    attack_run.add_argument("--map", type=Path, default=None, help="a finished scan's output folder, so the red team can look at its map (optional)")
+    attack_run.add_argument("--out", type=Path, default=default_cache_dir() / "attacks", help="where the attack ledger goes")
+    attack_serve = attack_sub.add_parser("serve", help="(internal) host the red team's gated MCP tools over stdio; Claude Code launches this")
+    attack_serve.add_argument("out", type=Path, help="the run's output directory")
+    attack_serve.add_argument("--workdir", type=Path, default=Path.cwd(), help="the working directory scripts run in")
+    attack_serve.add_argument("--map-dir", type=Path, default=None, help="a scan folder to read the map from")
+    attack_approve = attack_sub.add_parser("approve", help="approve a pending action in a running red team (manual mode)")
+    attack_approve.add_argument("out", type=Path, help="the run's output directory")
+    attack_approve.add_argument("step_id", help="the pending step's id (see `attack pending`)")
+    attack_reject = attack_sub.add_parser("reject", help="reject a pending action in a running red team (manual mode)")
+    attack_reject.add_argument("out", type=Path, help="the run's output directory")
+    attack_reject.add_argument("step_id", help="the pending step's id")
+    attack_pending = attack_sub.add_parser("pending", help="list the actions a running red team is waiting for you to approve")
+    attack_pending.add_argument("out", type=Path, help="the run's output directory")
+    attack_graph = attack_sub.add_parser("graph", help="(re)build the attack-path page (attack.html) for a run and optionally open it")
+    attack_graph.add_argument("out", type=Path, help="the run's output directory")
+    attack_graph.add_argument("--open", action="store_true", dest="open_page", help="open the page in the browser")
     args = parser.parse_args(argv)
     if args.command == "mcp":
         from vibesecure.cli.mcp_server import serve  # imported here: the server's dependencies load only when it is used
 
         return serve(args.out)
+    if args.command == "attack":
+        return attack_dispatch(args)
     if args.command == "app":
         from vibesecure.cli.app_server import serve as serve_app  # imported here: the server loads only when it is used
 
