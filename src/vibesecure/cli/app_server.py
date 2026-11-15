@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, map_ask, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
+from vibesecure.report.fix_prompt import fix_prompt
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
@@ -155,6 +156,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, json.dumps(listed).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "graph-link":
             self._graph_link(parts[2], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "fix-prompt":
+            self._fix_prompt(parts[2], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
@@ -360,6 +363,18 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.ask_runs[token] = rid
             body = map_ask.page_for_app(body, token, agent_runner.available("claude-code"))
         self._send(HTTPStatus.OK, body, content_type, cookie)  # the page carries its own policy: no outside script
+
+    def _fix_prompt(self, rid: str, cookie: dict[str, str]) -> None:
+        """The text the person copies into their own coding agent to fix the findings, built by code from the report."""
+        run = runs.find_run(rid, self.server.cache_dir)
+        try:
+            report = json.loads((Path(str(run["path"])) / REPORT_FILE).read_text(encoding="utf-8")) if run else None
+        except (OSError, ValueError):
+            report = None
+        if not isinstance(report, dict):
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run or file does not exist"})
+            return
+        self._send(HTTPStatus.OK, json.dumps(fix_prompt(report)).encode("utf-8"), "application/json", cookie)
 
     def _ask_run(self) -> str | None:
         """The run a request from a map page is about, by the ask token in its header, or None after an error has been
