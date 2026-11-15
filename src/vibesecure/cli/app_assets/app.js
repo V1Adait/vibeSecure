@@ -14,6 +14,19 @@
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
+  // **bold** and `code` in an answer, built as elements: the text is repo-influenced, so it never goes in as HTML.
+  var INLINE = /\*\*([^*\n]+?)\*\*|`([^`\n]+?)`/g;
+  function inline(node, text) {
+    node.replaceChildren();
+    var last = 0, m;
+    INLINE.lastIndex = 0;
+    while ((m = INLINE.exec(text)) !== null) {
+      if (m.index > last) node.appendChild(document.createTextNode(text.slice(last, m.index)));
+      node.appendChild(el(m[1] !== undefined ? 'strong' : 'code', m[2] !== undefined ? 'mono' : '', m[1] !== undefined ? m[1] : m[2]));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) node.appendChild(document.createTextNode(text.slice(last)));
+  }
   function api(path) {
     return fetch(path, { credentials: 'same-origin' }).then(function (r) {
       if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { var e = new Error(String(r.status)); e.code = b.error; throw e; });
@@ -61,9 +74,17 @@
     reportsList.classList.toggle('hidden', !open);
   });
   document.getElementById('new-chat').addEventListener('click', function () { var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home'; });
-  document.getElementById('nav-graph').addEventListener('click', function () {
-    var id = currentRun() || (defaultRun() && defaultRun().id);
-    location.hash = id ? '#/graph/' + id : '#/graph';
+  var graphBtn = document.getElementById('nav-graph');
+  var graphsList = document.getElementById('graphs');
+  graphBtn.addEventListener('click', function () {
+    if (route().name !== 'graph') {  // from another page: open a graph; the list stays as it was
+      var id = currentRun() || (defaultRun() && defaultRun().id);
+      location.hash = id ? '#/graph/' + id : '#/graph';
+      return;
+    }
+    var open = graphBtn.getAttribute('aria-expanded') !== 'true';
+    graphBtn.setAttribute('aria-expanded', String(open));
+    graphsList.classList.toggle('hidden', !open);
   });
 
   function route() {
@@ -95,6 +116,20 @@
       a.appendChild(t);
       a.appendChild(el('div', 's label', when(run.date)));
       reportsList.appendChild(a);
+    });
+    graphsList.replaceChildren();
+    if (!runs.length) graphsList.appendChild(el('div', 'empty-note label', 'No scans yet. Run vibesecure scan.'));
+    runs.forEach(function (run) {
+      var a = el('a', 'row');
+      a.href = '#/graph/' + run.id;
+      a.title = run.repo + ' — ' + run.text;
+      if (r.name === 'graph' && (r.id === run.id || (!r.id && defaultRun() && defaultRun().id === run.id))) a.setAttribute('aria-current', 'page');
+      var t = el('div', 't');
+      t.appendChild(el('span', 'dot ' + run.status));
+      t.appendChild(el('span', '', run.repo));
+      a.appendChild(t);
+      a.appendChild(el('div', 's label', when(run.date)));
+      graphsList.appendChild(a);
     });
     var g = document.getElementById('nav-graph');
     if (r.name === 'graph') g.setAttribute('aria-current', 'page'); else g.removeAttribute('aria-current');
@@ -141,9 +176,9 @@
     var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(run.id, '', text, '', done); } });
     inner.appendChild(box.node);
     if (run) {
-      var open = el('button', 'btn', 'Open the latest report');
+      var open = el('button', 'btn', 'Open the graph');
       open.type = 'button'; open.style.marginTop = '18px';
-      open.addEventListener('click', function () { location.hash = '#/reports/' + run.id; });
+      open.addEventListener('click', function () { location.hash = '#/graph/' + run.id; });
       inner.appendChild(open);
     }
     wrap.appendChild(inner);
@@ -168,26 +203,29 @@
   function graph(id) {
     var run = runs.filter(function (r) { return r.id === id; })[0] || defaultRun();
     if (!run) { message('No scans yet. Run vibesecure scan on a project, then open its graph here.'); return; }
-    var host = el('div', 'fill');
+    var host = el('div', 'fill graph-host');
+    var body = el('div', 'graph-body');
+    host.appendChild(body);
     main.replaceChildren(host);
+    function say(text) { var p = el('p', 'lede', text); body.replaceChildren(p); return p; }
     api('/api/runs/' + run.id + '/graph-link').then(function (link) {
       if (route().name !== 'graph') return;
       var frame = document.createElement('iframe');
       frame.title = 'Map of ' + run.repo;
-      // another origin (the app's other loopback name), so the page cannot reach this app; it keeps its storage
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      // another origin (the app's other loopback name), so the page cannot reach this app; it keeps its storage.
+      // allow-forms: without it the browser drops the submit event of the question box, and a question is never sent.
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
       frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
       frame.src = link.url;
-      host.appendChild(frame);
+      body.replaceChildren(frame);
     }).catch(function (e) {
       if (route().name !== 'graph') return;
       if (e && e.code === 'map_not_drawn') {
         // the map is drawn by the person's coding agent after the scan; until it is done, say how to finish it
-        message('Your coding agent draws this map. In Claude Code, ask it to follow the task in map-task.json, then run:');
-        main.firstChild.appendChild(el('pre', 'mono cmd', 'vibesecure map step "' + run.path + '"'));
+        say('Your coding agent draws this map. In Claude Code, ask it to follow the task in map-task.json, then run:').parentNode.appendChild(el('pre', 'mono cmd', 'vibesecure map step "' + run.path + '"'));
         return;
       }
-      message(e && e.code === 'stale_page' ? 'This scan was made by an older version, so its map is out of date. Run vibesecure scan on the project again to draw the new one.' : 'This scan has no map to show.');
+      say(e && e.code === 'stale_page' ? 'This scan was made by an older version, so its map is out of date. Run vibesecure scan on the project again to draw the new one.' : 'This scan has no map to show.');
     });
   }
 
@@ -347,6 +385,7 @@
 
   function finding(f) {
     var d = el('details', 'find sev-' + f.severity);
+    d.open = true;  // few findings now, and each one is worth reading: the description is shown, not folded away
     var s = el('summary');
     var tag = el('span', 'tag'); tag.appendChild(el('span', 'dot')); tag.appendChild(document.createTextNode(f.severity));
     s.appendChild(tag);
@@ -355,7 +394,20 @@
     if (ev.file) s.appendChild(el('span', 'where mono', ev.file + (ev.start_line ? ':' + ev.start_line : '')));
     d.appendChild(s);
     var body = el('div', 'body');
+    var at = f.attrs || {};
+    function part(label, text) {
+      if (!text) return;
+      var p = el('p', '');
+      p.appendChild(el('b', '', label + ' '));
+      p.appendChild(document.createTextNode(text));
+      body.appendChild(p);
+    }
     if (f.message) body.appendChild(el('p', '', f.message));
+    part('How it could be used:', at.attack);
+    part('How to fix it:', at.fix);
+    if (at.quote) body.appendChild(el('pre', 'mono cmd', at.quote));
+    var refute = at.refutation || {};
+    if (refute.reason) part('Checked by a second reviewer:', refute.reason);
     var bits = [f.check_id, f.fix_type ? 'fix: ' + f.fix_type : '', f.needs_verification ? 'needs a person to confirm' : '', f.confidence ? 'confidence ' + Math.round(f.confidence * 100) + '%' : ''].filter(Boolean);
     body.appendChild(el('p', 'small muted', bits.join('  ·  ')));
     d.appendChild(body);
@@ -427,7 +479,7 @@
 
   function bubble(m) {
     var b = el('div', 'msg ' + m.role);
-    b.appendChild(el('div', 'msg-text', m.text));
+    var bt = el('div', 'msg-text'); inline(bt, m.text || ''); b.appendChild(bt);
     if (m.role === 'assistant') b.appendChild(el('div', 'msg-by small muted', m.by === 'agent' ? 'Your coding agent' : m.by === 'claude-code' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
     if (m.cancelled) b.appendChild(el('div', 'msg-by small muted', 'Withdrawn'));
     return b;
@@ -466,13 +518,13 @@
     // the key route: the answer streams in over server-sent events
     function liveAnswer(chat, host) {
       var live = el('div', 'msg assistant');
-      var text = el('div', 'msg-text'); live.appendChild(text);
+      var text = el('div', 'msg-text'); live.appendChild(text); var raw = '';
       live.appendChild(el('div', 'msg-by small muted', chat.route === 'launch' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
       host.appendChild(live);
       stream = new EventSource('/api/runs/' + rid + '/chats/' + cid + '/stream');
       stream.onmessage = function (e) {
         var ev; try { ev = JSON.parse(e.data); } catch (x) { return; }
-        if (ev.delta) { text.textContent += ev.delta; thread.scrollTop = thread.scrollHeight; }
+        if (ev.delta) { raw += ev.delta; inline(text, raw); thread.scrollTop = thread.scrollHeight; }
         else if (ev.done !== undefined) { stopLive(); reload(); }
         else if (ev.error) { stopLive(); failed(chat, host, live, friendly({ code: ev.error, message: ev.error })); }
       };
@@ -655,6 +707,6 @@
   window.addEventListener('hashchange', show);
   if (history.replaceState) history.replaceState(null, '', location.pathname + location.hash);  // the access token is in a cookie now; keep it out of the address bar
   api('/api/runs').then(function (list) { runs = list; }, function () { runs = []; }).then(function () {
-    if (!location.hash && runs.length) location.hash = '#/reports/' + runs[0].id; else show();
+    if (!location.hash && runs.length) location.hash = '#/graph/' + runs[0].id; else show();
   });
 })();
