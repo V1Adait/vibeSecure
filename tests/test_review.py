@@ -11,9 +11,11 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from vibesecure.cli import review_runner
 from vibesecure.l0.common import build_finding
-from vibesecure.l2 import owasp, prompts, refute, verify
+from vibesecure.l2 import owasp, prompts, refute, sinks, verify
 from vibesecure.report.verdict import combined_verdict
 from vibesecure.schema.evidence import Evidence, SyntaxSpan
 from vibesecure.schema.finding import FixType, Severity
@@ -78,6 +80,23 @@ if prompt.startswith(LEAD):
     json.dump({"categories": {"A01": {"status": "found", "note": "admin routes"}, "LLM01": {"status": "checked", "note": "no model input reaches tools"},
                "A04": {"status": "not_applicable", "note": "no crypto"}, "ZZ9": {"status": "found"}}, "reviewed": ["app/"], "not_reviewed": []},
               open("coverage.json", "w", encoding="utf-8"))
+elif prompt.startswith(SITE):
+    usage("v" + str(len(prompt)), None, 20)
+    first = not os.path.exists("site-round.txt")
+    open("site-round.txt", "a").write("x")
+    sites, findings = [], []
+    for sid, where in re.findall(r"^(s\d+) \| (\S+)", prompt, re.M):
+        if "never.py" in where or ("late.py" in where and first):
+            continue  # never answered / answered only when asked again
+        if "tools.py" in where:
+            sites.append({"id": sid, "verdict": "finding", "reason": "model picks the address"})
+            findings.append({"title": "Email sent to any address the model picks", "severity": "high", "owasp": ["ASI02"], "file": "app/tools.py",
+                             "start_line": 2, "quote": "smtp.send(to, body)", "why": "The model chooses `to`.", "fix_type": "guidance"})
+        else:
+            sites.append({"id": sid, "verdict": "not_reachable", "reason": "constant"})
+    other = [{"file": "app/guard.py", "line": 3, "quote": "raise Forbidden()", "why": "made up wrapper"}, {"file": "app/guard.py", "quote": "not in the file"}]
+    say({"type": "result", "result": json.dumps({"sites": sites, "findings": findings, "other_sinks": other}), "usage": {}, "total_cost_usd": 0.01, "num_turns": 1})
+    sys.exit(0)
 else:
     usage("r1", None, 30)
     verdicts = []
@@ -96,7 +115,7 @@ say({"type": "result", "result": "done", "usage": {"output_tokens": 900}, "total
 
 def stand_in(tmp: Path, answers: list[dict[str, object]]) -> tuple[str, ...]:
     script = tmp / "agent.py"
-    script.write_text(f"LEAD = {prompts.LEAD!r}\nANSWERS = {json.dumps(answers)!r}\nANSWERS = __import__('json').loads(ANSWERS)\n" + AGENT, encoding="utf-8")
+    script.write_text(f"LEAD = {prompts.LEAD!r}\nSITE = {prompts.SITE_REVIEWER!r}\nANSWERS = {json.dumps(answers)!r}\nANSWERS = __import__('json').loads(ANSWERS)\n" + AGENT, encoding="utf-8")
     return (str(script),)
 
 
@@ -164,7 +183,7 @@ def test_the_review_runs_checks_refutes_and_counts_tokens(tmp_path: Path) -> Non
     ]  # fmt: skip
     said: list[str] = []
     result = review_runner.review(out, repo, [], [secret()], say=said.append, exe=sys.executable, lead=stand_in(tmp_path, answers),  # type: ignore[list-item]
-                                  refuter=stand_in(tmp_path, answers))  # fmt: skip
+                                  refuter=stand_in(tmp_path, answers), cache_dir=tmp_path / "cache", sites=[])  # fmt: skip
     folder = out / "review"
     titles = sorted(f["title"] for f in result["findings"])
     assert titles == ["Anyone can delete any user", "FAKE refutation", "debug left on"]  # the made-up quote, the secret and the bad severity are gone
@@ -219,3 +238,73 @@ def test_the_review_counts_in_the_verdict_and_a_scan_without_it_is_not_complete(
     assert v.status == "issues_found" and v.counts == {"high": 1} and "security review" in v.text
     assert combined_verdict(l0, review=None).status == "incomplete"
     assert combined_verdict(l0, review={"status": "done", "findings": []}).status == "no_issues_found"
+
+
+def test_every_site_gets_a_verdict_or_is_reported_not_reviewed(tmp_path: Path) -> None:
+    repo, out, cache = make_repo(tmp_path), tmp_path / "out", tmp_path / "cache"
+    out.mkdir()
+    (repo / "app/late.py").write_text("open(path, 'wb')\n", encoding="utf-8")
+    (repo / "app/never.py").write_text("open(other, 'wb')\n", encoding="utf-8")
+    sites = [{"cls": "exec", "file": "app/tools.py", "line": 2, "code": "smtp.send(to, body)"},
+             {"cls": "file", "file": "app/late.py", "line": 1, "code": "open(path, 'wb')"},
+             {"cls": "file", "file": "app/never.py", "line": 1, "code": "open(other, 'wb')"},
+             {"cls": "sql", "file": "app/routes.py", "line": 6, "code": "delete_user(uid)"}]  # fmt: skip
+    agent = stand_in(tmp_path, [])
+    result = review_runner.review(out, repo, [], [], say=lambda s: None, exe=sys.executable, lead=agent, refuter=agent, cache_dir=cache, sites=sites)
+    s = result["sites"]
+    assert s["total"] == 4 and s["not_reviewed"] == ["app/never.py:1"]  # late.py answered when asked again; never.py reported
+    assert s["by_class"]["file"] == {"sites": 2, "finding": 0, "not_reachable": 1, "not_a_sink": 0, "not_reviewed": 1}
+    assert [f["title"] for f in result["findings"]] == ["Email sent to any address the model picks"]  # a site's finding is checked and refuted like any
+    a01 = result["coverage"]["categories"]["A01"]
+    assert a01["status"] == "not_reviewed" and a01["note"].startswith("1 of 2 sites have a verdict")  # the lead said found: a missing site wins
+    assert [e["quote"] for e in result["extra_sinks"]] == ["raise Forbidden()"]  # a sink the list missed, quote checked; the made-up one dropped
+    assert [e["quote"] for e in sinks.load_extra(cache, repo)] == ["raise Forbidden()"]  # kept for the next scan of this repository
+    assert json.loads((out / "review" / "sites.json").read_text(encoding="utf-8"))[0]["id"] == "s1"
+
+
+def test_the_site_list_leaves_out_tests_and_vendored_code_and_lists_each_line_once(tmp_path: Path) -> None:
+    def hit(rule: str, path: str, line: int) -> dict[str, object]:
+        return {"check_id": f"src.vibesecure.l2.sink_rules.{rule}", "path": str(tmp_path / path), "start": {"line": line}, "extra": {"lines": "  open(p,  'wb')\n"}}
+
+    raw = {"results": [hit("sink.file.py", "app/a.py", 3), hit("sink.file.py", "app/a.py", 3), hit("sink.exec.py", "app/a.py", 3),
+                       hit("sink.file.py", "tests/test_a.py", 1), hit("sink.file.py", "node_modules/x/y.js", 1), hit("sink.other.py", "app/b.py", 1)]}  # fmt: skip
+    assert sinks.parse(raw, tmp_path) == [{"cls": "exec", "file": "app/a.py", "line": 3, "code": "open(p, 'wb')"},
+                                          {"cls": "file", "file": "app/a.py", "line": 3, "code": "open(p, 'wb')"}]  # fmt: skip
+
+
+@pytest.mark.integration
+def test_the_inventory_rules_find_the_file_write_the_review_missed(tmp_path: Path) -> None:
+    """Real Opengrep from the cache (never downloaded). The shape of unstructured's GHSA-gm8q-m8mv-jj5m (msg.py)."""
+    from vibesecure.cache.content_hash_cache import default_cache_dir
+    from vibesecure.l0.binaries import DownloadFailed, ensure_binary
+
+    def no_download(url: str, dest: Path) -> None:
+        raise DownloadFailed("integration tests never download binaries")
+
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "msg.py").write_text("import os\n\ndef save(tmp, att):\n    p = os.path.join(tmp, att.file_name)\n    with open(p, 'wb') as f:\n        f.write(att.data)\n"
+                                         "    with open('fixed.txt') as g:\n        pass\n", encoding="utf-8")  # fmt: skip
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_msg.py").write_text("open(path, 'wb')\n", encoding="utf-8")
+    binary = ensure_binary("opengrep", default_cache_dir(), fetch=no_download)
+    found, note = sinks.find(binary, repo, tmp_path / "work")
+    assert note == "" and [(s["cls"], s["file"], s["line"]) for s in found] == [("file", "pkg/msg.py", 5)]  # not the literal path, not the test
+
+
+def test_a_message_is_counted_once_at_its_largest_and_the_parts_add_up_to_the_runs_output() -> None:
+    u = review_runner.Usage()
+    first = {"message": "m1", "parent": None, "model": "m", "input_tokens": 5, "output_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    u.add("lead", first)
+    u.add("lead", {**first, "output_tokens": 40})  # a later event of the same message carries the real count
+    u.add("lead", {**first, "output_tokens": 30})  # an older snapshot never lowers it
+    u.finish("lead", {"cost_usd": 0.5, "turns": 1, "output_tokens": 100})
+    report = u.report()
+    lead = next(p for p in report["parts"] if p["part"] == "lead")
+    assert lead["turns"] == 1 and lead["output_tokens"] == 40 and lead["input_tokens"] == 5
+    assert sum(p["output_tokens"] for p in report["parts"]) == report["total"]["output_tokens"] == 100  # 60 not split by message are shown as a row
+
+
+def test_every_reviewer_and_the_refuter_get_the_same_severity_rule() -> None:
+    assert prompts.SEVERITY_RULE in prompts.FINDING_SHAPE and prompts.SEVERITY_RULE in prompts.REFUTER
+    assert prompts.FINDING_SHAPE in prompts.REVIEWER_PROMPT and prompts.FINDING_SHAPE in prompts.SITE_REVIEWER

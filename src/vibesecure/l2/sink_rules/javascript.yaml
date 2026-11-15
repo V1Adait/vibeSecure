@@ -1,0 +1,88 @@
+# Inventory rules for the security review (l2/sinks.py), JavaScript and TypeScript. See python.yaml.
+rules:
+  - id: sink.file.js
+    languages: [javascript, typescript]
+    severity: INFO
+    message: file path used to read, write, copy, move or delete
+    patterns:
+      - pattern-either:
+          - pattern: $FS.$F($P, ...)
+          - pattern: $F($P, ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|rename|renameSync|copyFile|copyFileSync|cp|cpSync|symlink|symlinkSync|sendFile|download)$
+      - metavariable-regex:
+          metavariable: $P
+          regex: ^(?!["'`][^$]*["'`]$).*
+
+  - id: sink.exec.js
+    languages: [javascript, typescript]
+    severity: INFO
+    message: a command or code chosen at run time is executed
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $CP.$F(...)
+              - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(exec|execSync|execFile|execFileSync|spawn|spawnSync|fork|execa|execaSync|execaCommand)$
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: vm.runInContext(...)
+      - pattern: vm.runInNewContext(...)
+      - pattern: vm.runInThisContext(...)
+      - pattern: new vm.Script(...)
+      - patterns:
+          - pattern: require($M)
+          - pattern-not: require("...")
+      - patterns:
+          - pattern: import($M)
+          - pattern-not: import("...")
+
+  - id: sink.network.js
+    languages: [javascript, typescript]
+    severity: INFO
+    message: an outbound request to an address chosen at run time
+    patterns:
+      - pattern-either:
+          - pattern: fetch($U, ...)
+          - pattern: axios.$M($U, ...)
+          - pattern: axios($U, ...)
+          - pattern: got($U, ...)
+          - pattern: http.request($U, ...)
+          - pattern: https.request($U, ...)
+          - pattern: http.get($U, ...)
+          - pattern: https.get($U, ...)
+          - pattern: open($U)
+      - metavariable-regex:
+          metavariable: $U
+          regex: ^(?!["'][^"']*["']$).*
+
+  - id: sink.template.js
+    languages: [javascript, typescript]
+    severity: INFO
+    message: text inserted as HTML or compiled as a template
+    pattern-either:
+      - pattern: $E.innerHTML = $X
+      - pattern: $E.outerHTML = $X
+      - pattern: $E.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: ejs.render(...)
+      - pattern: Handlebars.compile(...)
+      - pattern: <$T dangerouslySetInnerHTML={...} />
+      - pattern: $X.html($Y)
+
+  - id: sink.sql.js
+    languages: [javascript, typescript]
+    severity: INFO
+    message: a SQL statement built at run time is executed
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$F($Q, ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(query|execute|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe|exec)$
+      - metavariable-regex:
+          metavariable: $Q
+          regex: ^(`.*\$\{.*|.*\+.*|[A-Za-z_]\w*)$

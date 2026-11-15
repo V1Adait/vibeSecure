@@ -1,0 +1,148 @@
+# Inventory rules for the security review (l2/sinks.py): they list every place a dangerous operation happens, so a
+# reviewer gives each one a verdict. They are not findings and are never run by the code scanners (L0).
+# Written from scratch for vibesecure (no registry rules). The id's second part is the class.
+rules:
+  - id: sink.file.py
+    languages: [python]
+    severity: INFO
+    message: file path used to open, write, copy, move, delete or extract
+    patterns:
+      - pattern-either:
+          - pattern: open($P, ...)
+          - pattern: io.open($P, ...)
+          - pattern: os.open($P, ...)
+          - pattern: codecs.open($P, ...)
+          - pattern: $X.write_text(...)
+          - pattern: $X.write_bytes(...)
+          - pattern: $X.read_text(...)
+          - pattern: $X.read_bytes(...)
+          - pattern: shutil.copy($A, $B, ...)
+          - pattern: shutil.copy2($A, $B, ...)
+          - pattern: shutil.copyfile($A, $B, ...)
+          - pattern: shutil.copytree($A, $B, ...)
+          - pattern: shutil.move($A, $B, ...)
+          - pattern: shutil.rmtree($P, ...)
+          - pattern: os.remove($P)
+          - pattern: os.unlink($P)
+          - pattern: os.rename($A, $B)
+          - pattern: os.replace($A, $B)
+          - pattern: $Z.extractall(...)
+          - pattern: $Z.extract(...)
+          - pattern: send_file($P, ...)
+          - pattern: send_from_directory(...)
+          - pattern: FileResponse($P, ...)
+          - pattern: os.symlink(...)
+      - pattern-not: open("...", ...)
+      - pattern-not: io.open("...", ...)
+
+  - id: sink.exec.py
+    languages: [python]
+    severity: INFO
+    message: a command, code or module chosen at run time is executed
+    pattern-either:
+      - pattern: subprocess.run(...)
+      - pattern: subprocess.Popen(...)
+      - pattern: subprocess.call(...)
+      - pattern: subprocess.check_call(...)
+      - pattern: subprocess.check_output(...)
+      - pattern: subprocess.getoutput(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: os.execv(...)
+      - pattern: os.execvp(...)
+      - pattern: os.execl(...)
+      - pattern: os.spawnv(...)
+      - pattern: asyncio.create_subprocess_exec(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: compile($S, ...)
+      - pattern: $SPEC.loader.exec_module(...)
+      - patterns:
+          - pattern: importlib.import_module($M, ...)
+          - pattern-not: importlib.import_module("...", ...)
+      - patterns:
+          - pattern: __import__($M, ...)
+          - pattern-not: __import__("...", ...)
+      - pattern: runpy.run_path(...)
+      - pattern: runpy.run_module(...)
+
+  - id: sink.deserialise.py
+    languages: [python]
+    severity: INFO
+    message: data is deserialised in a way that can run code
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: cPickle.loads(...)
+      - pattern: dill.load(...)
+      - pattern: dill.loads(...)
+      - pattern: cloudpickle.loads(...)
+      - pattern: joblib.load(...)
+      - pattern: marshal.loads(...)
+      - pattern: shelve.open(...)
+      - pattern: jsonpickle.decode(...)
+      - pattern: yaml.unsafe_load(...)
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+      - patterns:
+          - pattern: torch.load(...)
+          - pattern-not: torch.load(..., weights_only=True, ...)
+      - pattern: numpy.load(..., allow_pickle=True, ...)
+      - pattern: np.load(..., allow_pickle=True, ...)
+      - pattern: pandas.read_pickle(...)
+      - pattern: pd.read_pickle(...)
+
+  - id: sink.network.py
+    languages: [python]
+    severity: INFO
+    message: an outbound request to an address chosen at run time
+    patterns:
+      - pattern-either:
+          - pattern: requests.$M($U, ...)
+          - pattern: requests.request($METHOD, $U, ...)
+          - pattern: httpx.$M($U, ...)
+          - pattern: urllib.request.urlopen($U, ...)
+          - pattern: urlopen($U, ...)
+          - pattern: urllib.request.urlretrieve($U, ...)
+          - pattern: urlretrieve($U, ...)
+          - pattern: urllib.request.Request($U, ...)
+          - pattern: $CLIENT.request($METHOD, $U, ...)
+      - metavariable-regex:
+          metavariable: $U
+          regex: ^(?!["']).*
+
+  - id: sink.template.py
+    languages: [python]
+    severity: INFO
+    message: text rendered as a template or marked safe for HTML
+    pattern-either:
+      - pattern: jinja2.Template(...)
+      - pattern: Template(...).render(...)
+      - pattern: $ENV.from_string(...)
+      - pattern: jinja2.Environment(...)
+      - pattern: Environment(...)
+      - pattern: render_template_string(...)
+      - pattern: Markup(...)
+      - pattern: mark_safe(...)
+      - pattern: $T.safe_substitute(...)
+
+  - id: sink.sql.py
+    languages: [python]
+    severity: INFO
+    message: a SQL statement built at run time is executed
+    patterns:
+      - pattern-either:
+          - pattern: $C.execute($Q, ...)
+          - pattern: $C.executemany($Q, ...)
+          - pattern: $C.executescript($Q, ...)
+          - pattern: sqlalchemy.text($Q)
+          - pattern: text($Q)
+          - pattern: $M.objects.raw($Q, ...)
+          - pattern: $C.exec_driver_sql($Q, ...)
+      - pattern-not: $C.execute("...", ...)
+      - pattern-not: $C.executemany("...", ...)
+      - pattern-not: text("...")
