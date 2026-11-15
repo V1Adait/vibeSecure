@@ -35,6 +35,10 @@ from vibesecure.schema.finding import Finding
 TOOLS = ("opengrep", "bandit", "gitleaks", "osv-scanner", "trivy", "zizmor", "actionlint")
 # Grype was dropped on 2026-11-14 (off by default since 2026-11-10: its findings repeated OSV-Scanner's).
 _ORDER = TOOLS  # report order
+# What a scan runs and shows (the user, 2026-11-15): our own Opengrep rule pack is reported; Gitleaks runs only so that no agent
+# reads a file that holds a secret, and its findings are never reported. The rest stay available (TOOLS) but do not run.
+SCAN_TOOLS = ("opengrep", "gitleaks")
+NOT_REPORTED = frozenset({"gitleaks"})
 # Scanners shipped as Python dependencies of vibesecure: nothing to download or verify at run time.
 PACKAGED = {"bandit": bandit_version}
 
@@ -51,16 +55,16 @@ class L0Result(Frozen):
 
     @property
     def project_findings(self) -> list[Finding]:
-        return [f for f in self.findings if not f.attrs.get("vendored") and not f.attrs.get("scope")]
+        return [f for f in self.findings if not f.attrs.get("vendored") and not f.attrs.get("scope") and f.source_tool not in NOT_REPORTED]
 
     @property
     def vendored_findings(self) -> list[Finding]:
-        return [f for f in self.findings if f.attrs.get("vendored")]
+        return [f for f in self.findings if f.attrs.get("vendored") and f.source_tool not in NOT_REPORTED]
 
     @property
     def scoped_findings(self) -> list[Finding]:
         """Findings about the docs site or dev-only packages (l0/scope.py): kept in full, left out of the headline."""
-        return [f for f in self.findings if f.attrs.get("scope") and not f.attrs.get("vendored")]
+        return [f for f in self.findings if f.attrs.get("scope") and not f.attrs.get("vendored") and f.source_tool not in NOT_REPORTED]
 
     def verdict(self) -> str:
         """One line. It never says "clean": absence of findings is not proof of absence of bugs."""

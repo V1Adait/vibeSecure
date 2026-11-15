@@ -14,7 +14,7 @@ from vibesecure.cli import chat_context, chats, memory
 from vibesecure.cli.runs import record_run
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
-from vibesecure.l0.scan import L0Result, run_l0
+from vibesecure.l0.scan import SCAN_TOOLS, L0Result, run_l0
 from vibesecure.l0.scope import split_scope
 from vibesecure.l0.types import RAN
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
@@ -93,7 +93,7 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
     started = perf_counter()
 
     def scanners_then_review() -> tuple[L0Result, float, dict[str, Any] | None]:
-        result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch)
+        result = run_l0(target, out_dir / "l0", cache_dir, rules_dir=rules_dir, fetch=fetch, only=SCAN_TOOLS)
         seconds = perf_counter() - started
         # One definition of "in scope" (l0/scope.py): findings about the docs site are kept, tagged, and counted apart.
         kept, hidden = split_scope(result.findings, {})
