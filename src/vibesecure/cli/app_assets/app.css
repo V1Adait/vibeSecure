@@ -69,6 +69,7 @@ button { font: inherit; color: inherit; }
 .group-title { margin: 14px 10px 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 .list { display: flex; flex-direction: column; gap: 1px; }
 .list.hidden, .collapsed .list { display: none; }
+.nav.hidden { display: none; }  /* the other phase's sidebar */
 .row {
   display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 10px;
   padding: 7px 10px; cursor: pointer; text-decoration: none; color: inherit;
@@ -337,6 +338,72 @@ body.redteam .search, body.redteam .btn, body.redteam .rt-sel { background: rgba
 body.redteam .btn:hover { background: rgba(255, 80, 90, .14); }
 .rt-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 20px 6px; }
 .rt-bar h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+.rt-bar .rt-target { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.rt-ctl { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.rt-stop { color: #ff6b61; }
+/* a run has two screens — the live Console and the Results — one at a time inside the panel */
+.rt-panel { flex: 1; min-height: 0; display: flex; padding: 0 12px 12px; }
+.rt-screen { flex: 1; min-height: 0; }
+.rt-screen.hidden { display: none; }
+.rt-chat { min-height: 0; display: flex; flex-direction: column; border-radius: 22px; background: rgba(0, 0, 0, .28); box-shadow: 0 0 0 .5px rgba(255, 80, 90, .18); }
+.rt-chat .rt-thread { padding: 16px 20px 8px; max-width: 860px; width: 100%; margin: 0 auto; }
+.rt-chat .chat-foot { max-width: 860px; width: 100%; margin: 0 auto; padding: 6px 20px 14px; }
+.rt-chat .rt-pending { margin: 0 auto; max-width: 860px; width: 100%; max-height: 40%; overflow-y: auto; }
+
+/* the two-screen switch in the bar, with a count of actions waiting on you */
+.rt-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(0, 0, 0, .3); box-shadow: 0 0 0 .5px rgba(255, 80, 90, .2); }
+.rt-seg-b { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 14px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.rt-seg-b:hover { color: var(--ink); }
+.rt-seg-b[aria-current="page"] { background: rgba(255, 69, 58, .22); color: #fff; }
+.rt-seg-badge { min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; text-align: center; border-radius: 999px; background: #e0484f; color: #fff; font-size: 11px; font-weight: 600; }
+.rt-seg-badge.hidden { display: none; }
+
+/* the Results screen: a verdict, then OWASP coverage grouped by outcome */
+.rt-cov { max-width: 860px; margin: 0 auto; padding: 18px 20px 40px; }
+.rt-verdict { padding: 18px 20px; border-radius: 16px; margin-bottom: 18px; background: rgba(255, 255, 255, .04); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .08); border-left: 3px solid var(--muted); }
+.rt-verdict.bad { border-left-color: #ff5a60; background: rgba(224, 72, 79, .1); }
+.rt-verdict.ok { border-left-color: #35c08a; }
+.rt-verdict-head { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.rt-verdict.bad .rt-verdict-head { color: #ff8a8f; }
+.rt-verdict.ok .rt-verdict-head { color: #7fe0b8; }
+.rt-verdict-sub { margin-top: 4px; }
+.rt-verdict-where { margin-top: 2px; }
+.rt-group { margin-bottom: 10px; border-radius: 12px; background: rgba(0, 0, 0, .2); }
+.rt-group-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; font-weight: 500; }
+.rt-group-head::-webkit-details-marker { display: none; }
+.rt-group-count { margin-left: auto; }
+.rt-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--muted); flex: none; }
+.rt-dot.bad { background: #ff5a60; } .rt-dot.ok { background: #35c08a; } .rt-dot.mut { background: #8a8f98; } .rt-dot.idle { background: rgba(255, 255, 255, .25); }
+.rt-cat { padding: 8px 16px 8px 36px; border-top: .5px solid rgba(255, 255, 255, .06); }
+.rt-cat-flat { display: flex; gap: 10px; align-items: baseline; color: var(--muted); }
+.rt-cat-sum { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; }
+.rt-cat-sum::-webkit-details-marker { display: none; }
+.rt-cat[open] > .rt-cat-sum { margin-bottom: 8px; }
+.rt-cat-count { margin-left: auto; }
+.rt-chip { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: rgba(255, 255, 255, .08); color: var(--ink); flex: none; }
+.rt-cat-name { font-size: 14px; }
+.rt-step { display: flex; gap: 10px; padding: 6px 0 6px 2px; align-items: baseline; }
+.rt-step-body { min-width: 0; }
+.rt-step-sum { font-size: 13px; overflow-wrap: anywhere; }
+.rt-step-detail { margin-top: 2px; overflow-wrap: anywhere; }
+.rt-badge { flex: none; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; padding: 1px 7px; border-radius: 999px; font-weight: 600; }
+.rt-badge.bad { background: rgba(224, 72, 79, .2); color: #ff8a8f; }
+.rt-badge.ok { background: rgba(53, 192, 138, .16); color: #7fe0b8; }
+.rt-badge.mut { background: rgba(255, 255, 255, .08); color: var(--muted); }
+.rt-badge.warn { background: rgba(224, 168, 72, .16); color: #e6b76a; }
+.rt-act { color: var(--muted); padding: 2px 4px 6px 10px; border-left: 2px solid rgba(255, 80, 90, .35); margin: 0 0 6px; overflow-wrap: anywhere; }
+.rt-note { padding: 4px 4px 0; }
+.rt-new { max-width: 760px; }
+.rt-new > .composer-wrap { margin-top: 24px; }
+/* the browser draws a select's open list itself: tell it the theme is dark, and colour the items to match */
+body.redteam { color-scheme: dark; }
+body.redteam .rt-sel option { background: #1c0a0d; color: var(--ink); }
+body.redteam .rt-sel option:checked { background: #5a1418; color: #fff; }
+.rt-input { border: 0; border-radius: 12px; padding: 9px 12px; font: inherit; background: rgba(255, 255, 255, .06); color: var(--ink); box-shadow: 0 0 0 .5px rgba(255, 80, 90, .2); }
+@media (max-width: 700px) {
+  .rt-cov { padding: 14px 14px 32px; }
+  .rt-verdict-head { font-size: 19px; }
+}
 .rt-sel { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; }
 .rt-pending { margin: 0 20px 10px; display: flex; flex-direction: column; gap: 8px; }
 .rt-approve { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

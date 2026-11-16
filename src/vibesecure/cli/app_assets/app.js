@@ -73,7 +73,12 @@
     reportsBtn.setAttribute('aria-expanded', String(open));
     reportsList.classList.toggle('hidden', !open);
   });
-  document.getElementById('new-chat').addEventListener('click', function () { var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home'; });
+  document.getElementById('new-chat').addEventListener('click', function () {
+    if (onRedTeam()) { location.hash = '#/attack-new'; return; }
+    var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home';
+  });
+  // the mark goes to the phase's own start: the scan's home, or the red team's attack path
+  document.getElementById('agent').addEventListener('click', function (e) { if (onRedTeam()) { e.preventDefault(); location.hash = '#/attack'; } });
   var graphBtn = document.getElementById('nav-graph');
   var graphsList = document.getElementById('graphs');
   graphBtn.addEventListener('click', function () {
@@ -92,6 +97,14 @@
     return { name: parts[0] || 'home', id: parts[1] || '', sub: parts[2] || '' };
   }
   function currentRun() { var r = route(); return r.id; }
+  function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new'; }
+  var attacks = [];  // red team runs, newest first
+  // the red team run the sidebar's conversations belong to: the one being viewed, else the latest
+  function activeAttackId() {
+    var r = route();
+    if (onRedTeam() && r.id) return r.id;
+    return attacks[0] ? attacks[0].id : '';
+  }
   // the scan the sidebar's conversations belong to: the one being viewed, else the latest
   function activeRunId() {
     var r = route();
@@ -99,8 +112,51 @@
     return runs[0] ? runs[0].id : '';
   }
 
+  var navScan = document.getElementById('nav-scan');
+  var navRed = document.getElementById('nav-redteam');
+  var attackList = document.getElementById('attack-runs');
+  var attacksBtn = document.getElementById('nav-attacks');
+  attacksBtn.addEventListener('click', function () {
+    if (route().name !== 'attack') { var id = activeAttackId(); location.hash = id ? '#/attack/' + id : '#/attack'; return; }
+    var open = attacksBtn.getAttribute('aria-expanded') !== 'true';
+    attacksBtn.setAttribute('aria-expanded', String(open));
+    attackList.classList.toggle('hidden', !open);
+  });
+
+  // the red team's own sidebar: its attack paths and its conversations, nothing from the scan
+  function renderRedSidebar() {
+    var r = route();
+    api('/api/attacks').then(function (list) { attacks = list; }, function () { attacks = []; }).then(function () {
+      if (!onRedTeam()) return;
+      attackList.replaceChildren();
+      if (!attacks.length) attackList.appendChild(el('div', 'empty-note label', 'No red team runs yet. Start one with +.'));
+      var current = activeAttackId();
+      attacks.forEach(function (a) {
+        var row = el('a', 'row');
+        row.href = '#/attack/' + a.id;
+        row.title = a.target + ' — ' + a.counts.proven + ' proven, ' + a.counts.attempted + ' attempted';
+        if (r.name === 'attack' && a.id === current) row.setAttribute('aria-current', 'page');
+        var t = el('div', 't');
+        t.appendChild(el('span', 'dot ' + (a.counts.proven ? 'issues_found' : a.status === 'running' ? 'incomplete' : 'no_issues_found')));
+        t.appendChild(el('span', '', a.target));
+        row.appendChild(t);
+        row.appendChild(el('div', 's label', a.mode + ' · ' + when(a.date)));
+        attackList.appendChild(row);
+      });
+      if (r.name === 'attack') attacksBtn.setAttribute('aria-current', 'page'); else attacksBtn.removeAttribute('aria-current');
+      var aid = activeAttackId();
+      conversationsInto(document.getElementById('rt-conversations'), aid ? '/api/attacks/' + aid : '', '#/attack-chat/' + aid, 'attack-chat', 'No red team runs yet');
+    });
+  }
+
   function renderSidebar() {
     var r = route();
+    var red = onRedTeam();
+    navScan.classList.toggle('hidden', red);
+    navRed.classList.toggle('hidden', !red);
+    var st = document.getElementById('nav-settings');
+    if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
+    if (red) { renderRedSidebar(); return; }
     renderConversations();
 
     reportsList.replaceChildren();
@@ -133,24 +189,27 @@
     });
     var g = document.getElementById('nav-graph');
     if (r.name === 'graph') g.setAttribute('aria-current', 'page'); else g.removeAttribute('aria-current');
-    var st = document.getElementById('nav-settings');
-    if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
   }
 
+  // the conversations sidebar list, for whichever phase is showing: the scan's or the red team's
   function renderConversations() {
-    var convo = document.getElementById('conversations');
+    if (onRedTeam()) { renderRedSidebar(); return; }
     var rid = activeRunId();
+    conversationsInto(document.getElementById('conversations'), rid ? '/api/runs/' + rid : '', '#/chat/' + rid, 'chat', 'No scans yet');
+  }
+
+  function conversationsInto(convo, base, hash, routeName, noRun) {
     var r = route();
     function none(t) { convo.replaceChildren(el('div', 'empty-note label', t)); }
-    if (!rid) { none('No scans yet'); return; }
-    api('/api/runs/' + rid + '/chats').then(function (list) {
+    if (!base) { none(noRun); return; }
+    api(base + '/chats').then(function (list) {
       if (!list.length) { none('No conversations yet'); return; }
       convo.replaceChildren();
       list.forEach(function (c) {
         var a = el('a', 'row');
-        a.href = '#/chat/' + rid + '/' + c.id;
+        a.href = hash + '/' + c.id;
         a.title = c.title;
-        if (r.name === 'chat' && r.sub === c.id) a.setAttribute('aria-current', 'page');
+        if (r.name === routeName && r.sub === c.id) a.setAttribute('aria-current', 'page');
         var t = el('div', 't');
         t.appendChild(el('span', 'dot' + (c.waiting ? ' incomplete' : '')));
         t.appendChild(el('span', '', c.title));
@@ -173,7 +232,7 @@
     inner.appendChild(el('p', 'lede', run
       ? 'Ask about your latest scan: ' + run.repo + '.'
       : 'No scans yet. Run vibesecure scan on a project and it will show up here.'));
-    var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(run.id, '', text, '', done); } });
+    var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(scanCtx(run, ''), text, '', done); } });
     inner.appendChild(box.node);
     if (run) {
       var open = el('button', 'btn', 'Open the graph');
@@ -448,7 +507,7 @@
     var wrap = el('div', 'find-ask');
     var box = composer({ placeholder: 'Ask your agent about this finding', onSend: function (text, done) {
       var about = 'About the finding "' + String(f.title || '').slice(0, 200) + '"' + (where ? ' at ' + where : '') + (f.id ? ' (id ' + f.id + ')' : '') + ': ';
-      send(run.id, '', (about + text).slice(0, 4000), '', done);
+      send(scanCtx(run, ''), (about + text).slice(0, 4000), '', done);
     } });
     wrap.appendChild(box.node);
     d.appendChild(wrap);
@@ -538,14 +597,22 @@
     return { node: outer, setDisabled: function (v) { opts.disabled = v; refresh(); }, focus: function () { input.focus(); } };
   }
 
-  // Ask a question: a new conversation when cid is empty. Opens the conversation when it was new.
-  function send(rid, cid, text, route, done) {
+  // What a conversation belongs to: a scan or a red team run. base is its API path, hash its page address.
+  function scanCtx(run, cid) {
+    return { cid: cid, base: '/api/runs/' + run.id, hash: '#/chat/' + run.id, head: 'About ' + run.repo, path: run.path, attack: false };
+  }
+  function attackCtx(a, cid) {
+    return { cid: cid, base: '/api/attacks/' + a.id, hash: '#/attack-chat/' + a.id, head: 'About the red team run on ' + a.target, path: a.dir, attack: true };
+  }
+
+  // Ask a question: a new conversation when ctx.cid is empty. Opens the conversation when it was new.
+  function send(ctx, text, route, done) {
     var body = { text: text };
-    if (cid) body.conversation_id = cid;
+    if (ctx.cid) body.conversation_id = ctx.cid;
     if (route) body.route = route;
-    writeJson('POST', '/api/runs/' + rid + '/chats', body).then(function (chat) {
+    writeJson('POST', ctx.base + '/chats', body).then(function (chat) {
       done(null);
-      if (!cid) location.hash = '#/chat/' + rid + '/' + chat.id; else chatView(rid, chat.id);
+      if (!ctx.cid) location.hash = ctx.hash + '/' + chat.id; else chatView(ctx);
     }, done);
   }
 
@@ -562,15 +629,14 @@
     return b;
   }
 
-  function chatView(rid, cid) {
+  function chatView(ctx) {
     stopLive();
-    var run = runs.filter(function (r) { return r.id === rid; })[0];
-    if (!run) { message('That scan is not in the list any more.'); return; }
+    var cid = ctx.cid, base = ctx.base;
     var avail = { key: false, launch: false };  // which other ways to answer can be offered
     var view = el('div', 'chat');
     var thread = el('div', 'thread');
     var foot = el('div', 'chat-foot');
-    var box = composer({ placeholder: 'Reply', onSend: function (text, done) { send(rid, cid, text, '', done); } });
+    var box = composer({ placeholder: cid ? 'Reply' : (ctx.attack ? 'Ask about this red team run' : 'Ask about this scan'), onSend: function (text, done) { send(ctx, text, '', done); } });
     foot.appendChild(box.node);
     view.appendChild(thread); view.appendChild(foot);
     main.replaceChildren(view);
@@ -578,7 +644,7 @@
     function draw(chat) {
       stopLive();
       thread.replaceChildren();
-      thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo));
+      thread.appendChild(el('div', 'small muted thread-head', ctx.head));
       chat.messages.forEach(function (m) { thread.appendChild(bubble(m)); });
       var open = lastOpen(chat);
       box.setDisabled(!!open);
@@ -589,7 +655,7 @@
     }
 
     function reload() {
-      return api('/api/runs/' + rid + '/chats/' + cid).then(function (chat) { draw(chat); renderConversations(); return chat; });
+      return api(base + '/chats/' + cid).then(function (chat) { draw(chat); renderConversations(); return chat; });
     }
 
     // the key route: the answer streams in over server-sent events
@@ -598,7 +664,7 @@
       var text = el('div', 'msg-text'); live.appendChild(text); var raw = '';
       live.appendChild(el('div', 'msg-by small muted', chat.route === 'launch' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
       host.appendChild(live);
-      stream = new EventSource('/api/runs/' + rid + '/chats/' + cid + '/stream');
+      stream = new EventSource(base + '/chats/' + cid + '/stream');
       stream.onmessage = function (e) {
         var ev; try { ev = JSON.parse(e.data); } catch (x) { return; }
         if (ev.delta) { raw += ev.delta; inline(text, raw); thread.scrollTop = thread.scrollHeight; }
@@ -622,11 +688,11 @@
       var card = el('div', 'card notice');
       card.appendChild(el('p', 'lead-text', 'Waiting for your coding agent'));
       card.appendChild(el('p', 'muted', 'Tell your agent once: "Keep answering VibeSecure chat until I say stop." It then answers within seconds. A one-off check works too:'));
-      card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --wait 30 --out "' + run.path + '"'));
+      card.appendChild(el('pre', 'mono cmd', 'vibesecure review chat --wait 30 --out "' + ctx.path + '"'));
       card.appendChild(switchButtons(chat));
       host.appendChild(card);
       poller = setInterval(function () {
-        api('/api/runs/' + rid + '/chats/' + cid).then(function (c) { if (!lastOpen(c)) { draw(c); renderConversations(); } }, function () {});
+        api(base + '/chats/' + cid).then(function (c) { if (!lastOpen(c)) { draw(c); renderConversations(); } }, function () {});
       }, 2000);
     }
 
@@ -635,28 +701,29 @@
       var question = lastOpen(chat);
       function again(route) {
         stopLive();
-        writeJson('POST', '/api/runs/' + rid + '/chats/' + cid + '/cancel').then(function () {
-          return writeJson('POST', '/api/runs/' + rid + '/chats', { text: question.text, conversation_id: cid, route: route });
+        writeJson('POST', base + '/chats/' + cid + '/cancel').then(function () {
+          return writeJson('POST', base + '/chats', { text: question.text, conversation_id: cid, route: route });
         }).then(function (c) { draw(c); renderConversations(); }, function (err) { thread.appendChild(el('p', 'muted', friendly(err))); });
       }
-      var options = [
+      // a red team question is always answered by Claude Code started here, so it is only asked again
+      var options = ctx.attack ? [['launch', 'Ask again', avail.launch, 'Claude Code was not found on this machine']] : [
         ['launch', 'Ask Claude Code', avail.launch, 'Claude Code was not found on this machine'],
         ['agent', 'Wait for my own agent', true, '']
       ];
       options.forEach(function (o) {
-        if (o[0] === chat.route) return;
+        if (o[0] === chat.route && !ctx.attack) return;
         var b = el('button', 'btn', o[1]); b.type = 'button';
         if (!o[2]) { b.disabled = true; b.title = o[3]; }
         b.addEventListener('click', function () { again(o[0]); });
         row.appendChild(b);
       });
       var drop = el('button', 'btn', 'Withdraw the question'); drop.type = 'button';
-      drop.addEventListener('click', function () { stopLive(); writeJson('POST', '/api/runs/' + rid + '/chats/' + cid + '/cancel').then(function (c) { draw(c); renderConversations(); }); });
+      drop.addEventListener('click', function () { stopLive(); writeJson('POST', base + '/chats/' + cid + '/cancel').then(function (c) { draw(c); renderConversations(); }); });
       row.appendChild(drop);
       return row;
     }
 
-    if (!cid) { thread.appendChild(el('div', 'small muted thread-head', 'About ' + run.repo)); return; }
+    if (!cid) { thread.appendChild(el('div', 'small muted thread-head', ctx.head)); return; }
     api('/api/settings').then(function (s) { avail = { launch: !!s.launch_available }; }, function () {}).then(reload).catch(function () { message('That conversation was not found.'); });
   }
 
@@ -773,17 +840,61 @@
   // ---- red team (Attack phase): same pattern as the scan views, red/black, its own graph ----
   var tabScan = document.getElementById('tab-scan');
   var tabAttack = document.getElementById('tab-attack');
-  tabScan.addEventListener('click', function () { if (route().name === 'attack') location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
-  tabAttack.addEventListener('click', function () { if (route().name !== 'attack') location.hash = '#/attack'; });
+  tabScan.addEventListener('click', function () { if (onRedTeam()) location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
+  tabAttack.addEventListener('click', function () { if (!onRedTeam()) location.hash = '#/attack'; });
+
+  function startButton() {
+    var b = el('button', 'btn', 'New red team run'); b.type = 'button';
+    b.addEventListener('click', function () { location.hash = '#/attack-new'; });
+    return b;
+  }
 
   function attackEmpty() {
     var p = el('div', 'page rt-empty');
     p.appendChild(el('h1', '', 'Red team'));
-    p.appendChild(el('p', 'lede', 'Attack your running app across the OWASP Web, LLM and Agentic Top 10. You run the app and give VibeSecure its URL; in manual mode you approve each script and request here before it runs.'));
-    p.appendChild(el('p', '', 'Start a run from your terminal:'));
-    p.appendChild(el('pre', 'mono cmd', 'vibesecure attack run http://localhost:3000 --mode manual'));
-    p.appendChild(el('p', 'small muted', 'It shows up here while it runs. The attack path and any actions waiting for your approval appear on this page.'));
+    p.appendChild(el('p', 'lede', 'Attack your running app across the OWASP Web, LLM and Agentic Top 10: one feature, several features together, or the whole app. You tell the red team what to test in a chat; it proposes a plan, waits for your go-ahead, and in manual mode you approve each script and request before it runs.'));
+    p.appendChild(startButton());
     return p;
+  }
+
+  // ---- a new red team run: what to attack, then the first message of the live session ----
+  function attackNew() {
+    stopLive();
+    var p = el('div', 'page rt-new');
+    p.appendChild(el('h1', '', 'New red team run'));
+    p.appendChild(el('p', 'lede', 'Say what to test: one feature, several features together, or the whole app. The red team (Claude Code on Opus 4.6) proposes a plan first and waits for you before it acts. You can steer it in the chat while it works.'));
+    var card = el('div', 'card');
+    var proj = el('select', 'rt-sel');
+    var none = el('option', '', 'No scanned project'); none.value = ''; proj.appendChild(none);
+    var pick = defaultRun();
+    runs.forEach(function (r) { var o = el('option', '', r.repo); o.value = r.id; if (pick && pick.id === r.id) o.selected = true; proj.appendChild(o); });
+    card.appendChild(field('Project', 'Its code map helps the red team find features, and scripts (such as starting your app) run in its folder.', proj));
+    var url = el('input', 'rt-input'); url.type = 'url'; url.value = store('vs-rt-url') || 'http://localhost:3000'; url.spellcheck = false;
+    card.appendChild(field('Target URL', 'The running app to attack. Nothing else is touched.', url));
+    var mode = 'manual';
+    var modes = el('div', 'field');
+    modes.appendChild(el('span', 'field-label', 'Approval'));
+    [['manual', 'Manual', 'You approve each script and request before it runs. The default.'],
+     ['auto', 'Auto', 'Actions run without asking; every one is still logged on the attack path.']].forEach(function (o) {
+      var lab = el('label', 'radio');
+      var r = el('input'); r.type = 'radio'; r.name = 'rt-mode'; r.value = o[0]; r.checked = o[0] === mode;
+      r.addEventListener('change', function () { mode = o[0]; });
+      lab.appendChild(r);
+      var t = el('span'); t.appendChild(el('span', '', o[1])); t.appendChild(el('span', 'small muted block', o[2]));
+      lab.appendChild(t);
+      modes.appendChild(lab);
+    });
+    card.appendChild(modes);
+    p.appendChild(card);
+    var box = composer({ placeholder: 'What should the red team test? e.g. "checkout and the orders API", or "the whole app"', onSend: function (text, done) {
+      store('vs-rt-url', url.value.trim());
+      writeJson('POST', '/api/attacks/live', { project: proj.value, url: url.value.trim(), mode: mode, text: text }).then(function (res) {
+        done(null); location.hash = '#/attack/' + res.id;
+      }, done);
+    } });
+    p.appendChild(box.node);
+    main.replaceChildren(p);
+    box.focus();
   }
 
   function decide(rid, stepId, approve, card) {
@@ -791,74 +902,243 @@
     writeJson('POST', '/api/attacks/' + rid + '/' + (approve ? 'approve' : 'reject'), { step_id: stepId }).catch(function () {});
   }
 
-  function pollPending(rid, host) {
-    function draw(detail) {
-      if (route().name !== 'attack') return;
-      host.replaceChildren();
-      (detail.pending || []).forEach(function (p) {
-        var card = el('div', 'card rt-approve');
-        var what = el('div', 'rt-what');
-        what.appendChild(el('b', '', 'Approve this ' + p.kind + '?'));
-        what.appendChild(el('div', '', p.summary));
-        what.appendChild(el('span', 'mono', p.action));
-        card.appendChild(what);
-        var row = el('div', 'btn-row');
-        var yes = el('button', 'btn', 'Approve'); yes.type = 'button';
-        var no = el('button', 'btn', 'Reject'); no.type = 'button';
-        yes.addEventListener('click', function () { decide(rid, p.id, true, card); });
-        no.addEventListener('click', function () { decide(rid, p.id, false, card); });
-        row.appendChild(yes); row.appendChild(no);
-        card.appendChild(row);
-        host.appendChild(card);
-      });
-    }
-    function tick() { api('/api/attacks/' + rid).then(draw, function () {}); }
-    tick();
-    poller = setInterval(tick, 2000);
+  function approvalCard(rid, p) {
+    var card = el('div', 'card rt-approve');
+    var what = el('div', 'rt-what');
+    what.appendChild(el('b', '', 'Approve this ' + p.kind + '?'));
+    what.appendChild(el('div', '', p.summary));
+    what.appendChild(el('span', 'mono', p.action));
+    card.appendChild(what);
+    var row = el('div', 'btn-row');
+    var yes = el('button', 'btn', 'Approve'); yes.type = 'button';
+    var no = el('button', 'btn', 'Reject'); no.type = 'button';
+    yes.addEventListener('click', function () { decide(rid, p.id, true, card); });
+    no.addEventListener('click', function () { decide(rid, p.id, false, card); });
+    row.appendChild(yes); row.appendChild(no);
+    card.appendChild(row);
+    return card;
   }
 
+  function liveLine(m) {
+    if (m.role === 'activity') return el('div', 'rt-act small mono', m.text);
+    var b = el('div', 'msg ' + (m.role === 'operator' ? 'user' : 'assistant'));
+    var t = el('div', 'msg-text'); inline(t, m.text || ''); b.appendChild(t);
+    if (m.role === 'agent') b.appendChild(el('div', 'msg-by small muted', 'Red team · Claude Code (Opus 4.6)'));
+    return b;
+  }
+
+  // ---- the result of a run: a verdict, then OWASP coverage grouped by outcome, each category opening to its steps ----
+  // Grouped by what happened, not drawn as a chain: the steps are independent probes, so a graph of them invents a path
+  // that isn't there. Reads only the run detail the app already has on disk, so a finished run shows without re-running.
+  var COV_GROUPS = [
+    ['proven', 'Vulnerabilities proven', 'bad'],
+    ['attempted', 'Probed · app withstood', 'ok'],
+    ['not_applicable', 'Not applicable', 'mut'],
+    ['not_attempted', 'Not attempted', 'idle'],
+  ];
+  var STEP_OUTCOME = {
+    succeeded: ['Proven', 'bad'], failed: ['Withstood', 'ok'],
+    blocked: ['Blocked', 'mut'], error: ['Could not run', 'warn'], pending: ['Pending', 'mut'],
+  };
+
+  function stepRow(st) {
+    var row = el('div', 'rt-step');
+    var o = STEP_OUTCOME[st.outcome] || ['', 'mut'];
+    if (o[0]) row.appendChild(el('span', 'rt-badge ' + o[1], o[0]));
+    var bodyEl = el('div', 'rt-step-body');
+    bodyEl.appendChild(el('div', 'rt-step-sum', st.summary));
+    if (st.detail) bodyEl.appendChild(el('div', 'rt-step-detail small muted', st.detail));
+    row.appendChild(bodyEl);
+    return row;
+  }
+
+  function catRow(cat, steps) {
+    if (!steps.length) {
+      var flat = el('div', 'rt-cat rt-cat-flat');
+      flat.appendChild(el('span', 'rt-chip mono', cat.id));
+      flat.appendChild(el('span', 'rt-cat-name', cat.name));
+      return flat;
+    }
+    var d = el('details', 'rt-cat');
+    var sum = el('summary', 'rt-cat-sum');
+    sum.appendChild(el('span', 'rt-chip mono', cat.id));
+    sum.appendChild(el('span', 'rt-cat-name', cat.name));
+    sum.appendChild(el('span', 'rt-cat-count small muted', plural(steps.length, 'step', 'steps')));
+    d.appendChild(sum);
+    steps.forEach(function (st) { d.appendChild(stepRow(st)); });
+    return d;
+  }
+
+  function coverageView(d) {
+    var wrap = el('div', 'rt-cov');
+    var c = d.counts;
+    var total = c.proven + c.attempted + c.not_applicable + c.not_attempted;
+    var probed = c.proven + c.attempted;
+    var running = d.status === 'running';
+
+    var hero = el('div', 'rt-verdict ' + (c.proven ? 'bad' : (probed ? 'ok' : 'idle')));
+    hero.appendChild(el('div', 'rt-verdict-head', c.proven
+      ? plural(c.proven, 'vulnerability proven', 'vulnerabilities proven')
+      : (running ? 'Nothing proven yet' : 'Nothing proven')));
+    var sub = probed
+      ? probed + ' of ' + total + ' OWASP areas probed' + (c.proven ? '' : ' — all withstood')
+      : (running ? 'Probing not started yet' : 'No areas probed');
+    hero.appendChild(el('div', 'rt-verdict-sub small muted', sub));
+    var where = d.scope === 'repo' ? 'the whole app' : (d.focus || d.scope);
+    hero.appendChild(el('div', 'rt-verdict-where small muted', where + ' · ' + d.mode + ' mode · ' + d.status));
+    wrap.appendChild(hero);
+
+    var byCat = {};
+    (d.steps || []).forEach(function (s) {
+      (s.owasp || []).forEach(function (o) { (byCat[o] = byCat[o] || []).push(s); });
+    });
+    var byStatus = { proven: [], attempted: [], not_applicable: [], not_attempted: [] };
+    (d.coverage || []).forEach(function (cat) { if (byStatus[cat.status]) byStatus[cat.status].push(cat); });
+
+    COV_GROUPS.forEach(function (g) {
+      var rows = byStatus[g[0]];
+      if (!rows.length) return;
+      var sect = el('details', 'rt-group');
+      sect.open = g[0] === 'proven' || g[0] === 'attempted';  // the quiet groups start collapsed
+      var head = el('summary', 'rt-group-head');
+      head.appendChild(el('span', 'rt-dot ' + g[2]));
+      head.appendChild(el('span', 'rt-group-label', g[1]));
+      head.appendChild(el('span', 'rt-group-count small muted', String(rows.length)));
+      sect.appendChild(head);
+      rows.forEach(function (cat) { sect.appendChild(catRow(cat, byCat[cat.id] || [])); });
+      wrap.appendChild(sect);
+    });
+    return wrap;
+  }
+
+  // ---- a red team run: the live chat with the orchestrator beside the coverage result ----
   function attackView(id) {
     stopLive();
-    var host = el('div', 'fill graph-host');
+    var host = el('div', 'fill graph-host rt-run');
     var bar = el('div', 'rt-bar');
-    var pend = el('div', 'rt-pending');
-    var body = el('div', 'graph-body');
-    host.appendChild(bar); host.appendChild(pend); host.appendChild(body);
+    var panel = el('div', 'rt-panel');
+    var console_ = el('div', 'rt-chat rt-screen');       // the live Console: chat, approvals, steering
+    var results = el('div', 'graph-body rt-screen hidden');  // the Results: verdict + OWASP coverage
+    panel.appendChild(console_); panel.appendChild(results);
+    host.appendChild(bar); host.appendChild(panel);
     main.replaceChildren(host);
     api('/api/attacks').then(function (list) {
+      attacks = list;
       if (route().name !== 'attack') return;
       if (!list.length) { main.replaceChildren(attackEmpty()); return; }
       var run = list.filter(function (r) { return r.id === id; })[0] || list[0];
+      var rid = run.id;
       bar.replaceChildren();
       bar.appendChild(el('h1', '', 'Red team'));
-      var sel = el('select', 'rt-sel'); sel.setAttribute('aria-label', 'Red team run');
-      list.forEach(function (r) {
-        var o = el('option', '', r.target + ' · ' + r.scope + ' · ' + r.status);
-        o.value = r.id; if (r.id === run.id) o.selected = true; sel.appendChild(o);
-      });
-      sel.addEventListener('change', function () { location.hash = '#/attack/' + sel.value; });
-      bar.appendChild(sel);
-      bar.appendChild(el('span', 'small muted', run.counts.proven + ' proven · ' + run.counts.attempted + ' attempted · ' + plural(run.steps, 'step', 'steps') + ' · ' + run.mode + ' mode'));
-      // the attack path, framed like the scan's map: sandboxed to a null origin, its own CSP, no network
-      var frame = document.createElement('iframe');
-      frame.title = 'Attack path of ' + run.target;
-      frame.setAttribute('sandbox', 'allow-scripts');
-      frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
-      frame.src = '/api/attacks/' + run.id + '/graph';
-      body.replaceChildren(frame);
-      pollPending(run.id, pend);
+      bar.appendChild(el('span', 'rt-target mono', run.target));
+      var facts = el('span', 'small muted rt-facts'); bar.appendChild(facts);
+
+      // two screens, one at a time: the live Console and the Results. A badge on Console counts actions waiting on you.
+      var seg = el('div', 'rt-seg');
+      var segConsole = el('button', 'rt-seg-b', 'Console'); segConsole.type = 'button';
+      var pendBadge = el('span', 'rt-seg-badge hidden'); segConsole.appendChild(pendBadge);
+      var segResults = el('button', 'rt-seg-b', 'Results'); segResults.type = 'button';
+      function setView(v) {
+        console_.classList.toggle('hidden', v !== 'console');
+        results.classList.toggle('hidden', v !== 'results');
+        segConsole.setAttribute('aria-current', v === 'console' ? 'page' : 'false');
+        segResults.setAttribute('aria-current', v === 'results' ? 'page' : 'false');
+      }
+      segConsole.addEventListener('click', function () { setView('console'); });
+      segResults.addEventListener('click', function () { setView('results'); });
+      seg.appendChild(segConsole); seg.appendChild(segResults);
+      bar.appendChild(seg);
+
+      var ctl = el('div', 'rt-ctl');
+      var finish = el('button', 'btn', 'Finish'); finish.type = 'button'; finish.title = 'End the session once the red team has stopped';
+      var stopB = el('button', 'btn rt-stop', 'Stop now'); stopB.type = 'button'; stopB.title = 'End the session at once; the run is marked stopped';
+      var ask = el('button', 'btn', 'Ask about this run'); ask.type = 'button';
+      ask.addEventListener('click', function () { location.hash = '#/attack-chat/' + rid; });
+      finish.addEventListener('click', function () { writeJson('POST', '/api/attacks/' + rid + '/live/finish').then(tick, function () {}); });
+      stopB.addEventListener('click', function () { writeJson('POST', '/api/attacks/' + rid + '/live/stop').then(tick, function () {}); });
+      ctl.appendChild(finish); ctl.appendChild(stopB); ctl.appendChild(ask);
+      bar.appendChild(ctl);
+
+      // start on the Console while a run is live, on the Results once it has ended; the person can switch at any time
+      setView(run.status === 'running' ? 'console' : 'results');
+
+      var thread = el('div', 'thread rt-thread');
+      var pend = el('div', 'rt-pending');
+      var foot = el('div', 'chat-foot');
+      var note = el('div', 'small muted rt-note');
+      var box = composer({ placeholder: 'Message the red team: narrow it, go deeper, skip, or stop', onSend: function (text, done) {
+        writeJson('POST', '/api/attacks/' + rid + '/live/send', { text: text }).then(function () { done(null); tick(); }, done);
+      } });
+      foot.appendChild(box.node); foot.appendChild(note);
+      console_.appendChild(thread); console_.appendChild(pend); console_.appendChild(foot);
+
+      var shown = { lines: -1, partial: null, pending: '', cov: '' };
+      function drawLive(s) {
+        if (s.transcript.length !== shown.lines || s.partial !== shown.partial) {
+          var atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
+          thread.replaceChildren();
+          if (!s.transcript.length) thread.appendChild(el('div', 'small muted thread-head', 'This run was started from the terminal; it has no chat.'));
+          s.transcript.forEach(function (m) { thread.appendChild(liveLine(m)); });
+          if (s.partial) thread.appendChild(liveLine({ role: 'agent', text: s.partial }));
+          else if (s.busy) thread.appendChild(el('div', 'rt-act small muted', 'The red team is working…'));
+          if (atEnd || shown.lines < 0) thread.scrollTop = thread.scrollHeight;
+          shown.lines = s.transcript.length; shown.partial = s.partial;
+        }
+        box.setDisabled(!s.running);
+        finish.disabled = stopB.disabled = !s.running;
+        note.textContent = s.running ? (s.cost_usd ? 'Spent so far on your plan: $' + s.cost_usd.toFixed(2) : '') : 'This session has ended. Ask about the run, or start a new one.';
+      }
+      function drawDetail(d) {
+        facts.textContent = plural(d.steps.length, 'step', 'steps') + ' · ' + d.mode + ' mode · ' + d.status;
+        var np = (d.pending || []).length;
+        pendBadge.textContent = String(np);
+        pendBadge.classList.toggle('hidden', !np);
+        var key = (d.pending || []).map(function (p) { return p.id; }).join(',');
+        if (key !== shown.pending) {
+          pend.replaceChildren();
+          (d.pending || []).forEach(function (p) { pend.appendChild(approvalCard(rid, p)); });
+          shown.pending = key;
+        }
+        // rebuild the coverage only when something it shows has changed, so open categories stay open between ticks
+        var covKey = d.status + ':' + d.steps.length + ':' + d.counts.proven + '/' + d.counts.attempted + '/' + d.counts.not_applicable;
+        if (covKey !== shown.cov) { results.replaceChildren(coverageView(d)); shown.cov = covKey; }
+      }
+      function tick() {
+        if (route().name !== 'attack') return;
+        api('/api/attacks/' + rid + '/live').then(drawLive, function () {});
+        api('/api/attacks/' + rid).then(drawDetail, function () {});
+      }
+      tick();
+      poller = setInterval(tick, 1500);
     }, function () { if (route().name === 'attack') message('Could not read red team runs.'); });
+  }
+
+  // a red team conversation: about one attack run, answered by Claude Code (Sonnet 4.6) reading that run's ledger
+  function attackChat(id, cid) {
+    stopLive();
+    api('/api/attacks').then(function (list) {
+      attacks = list;
+      if (route().name !== 'attack-chat') return;
+      var a = list.filter(function (x) { return x.id === id; })[0];
+      if (!a) { message('That red team run is not in the list any more.'); return; }
+      chatView(attackCtx(a, cid));
+    }, function () { message('Could not read red team runs.'); });
   }
 
   function show() {
     var r = route();
     stopLive();
-    var onAttack = r.name === 'attack';
+    var onAttack = onRedTeam();
     document.body.classList.toggle('redteam', onAttack);
     if (onAttack) { tabAttack.setAttribute('aria-current', 'page'); tabScan.removeAttribute('aria-current'); }
     else { tabScan.setAttribute('aria-current', 'page'); tabAttack.removeAttribute('aria-current'); }
     renderSidebar();
-    if (r.name === 'chat') chatView(r.id, r.sub);
+    if (r.name === 'chat') {
+      var run = runs.filter(function (x) { return x.id === r.id; })[0];
+      if (run) chatView(scanCtx(run, r.sub)); else message('That scan is not in the list any more.');
+    }
+    else if (r.name === 'attack-chat') attackChat(r.id, r.sub);
+    else if (r.name === 'attack-new') attackNew();
     else if (r.name === 'settings') settingsPage();
     else if (r.name === 'reports') report(r.id);
     else if (r.name === 'graph') graph(r.id);
