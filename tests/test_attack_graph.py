@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vibesecure.attack.graph import ATTACK_HTML_FILE, PAGE_MARK, attack_graph_data, page, write_attack_graph
+from vibesecure.attack.graph import ATTACK_HTML_FILE, PAGE_MARK, _surface, attack_graph_data, page, write_attack_graph
 from vibesecure.attack.ledger import Ledger
-from vibesecure.schema.attack import ActionKind, Approval, AttackMode, AttackScope, Outcome
+from vibesecure.schema.attack import ActionKind, Approval, AttackMode, AttackScope, AttackStep, Outcome
 
 
 def _run_with_steps(tmp_path: Path) -> Ledger:
@@ -21,11 +21,21 @@ def _run_with_steps(tmp_path: Path) -> Ledger:
 
 def test_data_reflects_outcomes_and_coverage(tmp_path: Path) -> None:
     data = attack_graph_data(_run_with_steps(tmp_path).run)
-    assert [s["outcome"] for s in data["steps"]] == ["succeeded", "failed", "blocked"]
-    cov = {c["id"]: c["status"] for c in data["coverage"]["categories"]}
-    assert cov["A01"] == "proven"  # the succeeded IDOR step
-    assert cov["A05"] == "attempted"  # tried, app held
+    cats = {c["id"]: c for s in data["surfaces"] for c in s["categories"]}
+    assert cats["A01"]["outcome"] == "succeeded"  # the IDOR that worked
+    assert cats["A01"]["steps"][0]["outcome"] == "succeeded"  # its step hangs off the category
+    assert cats["A05"]["outcome"] == "failed"  # tried, app held
     assert data["coverage"]["counts"]["proven"] == 1
+    assert data["verdict"]["proven"] == 1 and data["verdict"]["head"] == "1 vulnerability proven"
+
+
+def test_surface_comes_from_the_request_url_or_the_script_command() -> None:
+    req = AttackStep(id="a", seq=1, kind=ActionKind.REQUEST, summary="x", action="GET /x", target="http://h:7860/api/v1/flows/abc12345/run")
+    assert _surface(req) == "run"  # the trailing id is skipped, the last readable segment wins
+    scr = AttackStep(id="b", seq=2, kind=ActionKind.SCRIPT, summary="x", action="curl -s http://h:7860/api/v1/api_key/ -H auth")
+    assert _surface(scr) == "api_key"  # recovered from the command text when no target is recorded
+    local = AttackStep(id="c", seq=3, kind=ActionKind.SCRIPT, summary="x", action="python -c 'print(1)'")
+    assert _surface(local) == "Local checks"  # nothing to key on falls into one bucket, not a spoke each
 
 
 def test_page_is_self_contained_and_marked(tmp_path: Path) -> None:

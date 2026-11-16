@@ -927,91 +927,7 @@
     return b;
   }
 
-  // ---- the result of a run: a verdict, then OWASP coverage grouped by outcome, each category opening to its steps ----
-  // Grouped by what happened, not drawn as a chain: the steps are independent probes, so a graph of them invents a path
-  // that isn't there. Reads only the run detail the app already has on disk, so a finished run shows without re-running.
-  var COV_GROUPS = [
-    ['proven', 'Vulnerabilities proven', 'bad'],
-    ['attempted', 'Probed · app withstood', 'ok'],
-    ['not_applicable', 'Not applicable', 'mut'],
-    ['not_attempted', 'Not attempted', 'idle'],
-  ];
-  var STEP_OUTCOME = {
-    succeeded: ['Proven', 'bad'], failed: ['Withstood', 'ok'],
-    blocked: ['Blocked', 'mut'], error: ['Could not run', 'warn'], pending: ['Pending', 'mut'],
-  };
-
-  function stepRow(st) {
-    var row = el('div', 'rt-step');
-    var o = STEP_OUTCOME[st.outcome] || ['', 'mut'];
-    if (o[0]) row.appendChild(el('span', 'rt-badge ' + o[1], o[0]));
-    var bodyEl = el('div', 'rt-step-body');
-    bodyEl.appendChild(el('div', 'rt-step-sum', st.summary));
-    if (st.detail) bodyEl.appendChild(el('div', 'rt-step-detail small muted', st.detail));
-    row.appendChild(bodyEl);
-    return row;
-  }
-
-  function catRow(cat, steps) {
-    if (!steps.length) {
-      var flat = el('div', 'rt-cat rt-cat-flat');
-      flat.appendChild(el('span', 'rt-chip mono', cat.id));
-      flat.appendChild(el('span', 'rt-cat-name', cat.name));
-      return flat;
-    }
-    var d = el('details', 'rt-cat');
-    var sum = el('summary', 'rt-cat-sum');
-    sum.appendChild(el('span', 'rt-chip mono', cat.id));
-    sum.appendChild(el('span', 'rt-cat-name', cat.name));
-    sum.appendChild(el('span', 'rt-cat-count small muted', plural(steps.length, 'step', 'steps')));
-    d.appendChild(sum);
-    steps.forEach(function (st) { d.appendChild(stepRow(st)); });
-    return d;
-  }
-
-  function coverageView(d) {
-    var wrap = el('div', 'rt-cov');
-    var c = d.counts;
-    var total = c.proven + c.attempted + c.not_applicable + c.not_attempted;
-    var probed = c.proven + c.attempted;
-    var running = d.status === 'running';
-
-    var hero = el('div', 'rt-verdict ' + (c.proven ? 'bad' : (probed ? 'ok' : 'idle')));
-    hero.appendChild(el('div', 'rt-verdict-head', c.proven
-      ? plural(c.proven, 'vulnerability proven', 'vulnerabilities proven')
-      : (running ? 'Nothing proven yet' : 'Nothing proven')));
-    var sub = probed
-      ? probed + ' of ' + total + ' OWASP areas probed' + (c.proven ? '' : ' — all withstood')
-      : (running ? 'Probing not started yet' : 'No areas probed');
-    hero.appendChild(el('div', 'rt-verdict-sub small muted', sub));
-    var where = d.scope === 'repo' ? 'the whole app' : (d.focus || d.scope);
-    hero.appendChild(el('div', 'rt-verdict-where small muted', where + ' · ' + d.mode + ' mode · ' + d.status));
-    wrap.appendChild(hero);
-
-    var byCat = {};
-    (d.steps || []).forEach(function (s) {
-      (s.owasp || []).forEach(function (o) { (byCat[o] = byCat[o] || []).push(s); });
-    });
-    var byStatus = { proven: [], attempted: [], not_applicable: [], not_attempted: [] };
-    (d.coverage || []).forEach(function (cat) { if (byStatus[cat.status]) byStatus[cat.status].push(cat); });
-
-    COV_GROUPS.forEach(function (g) {
-      var rows = byStatus[g[0]];
-      if (!rows.length) return;
-      var sect = el('details', 'rt-group');
-      sect.open = g[0] === 'proven' || g[0] === 'attempted';  // the quiet groups start collapsed
-      var head = el('summary', 'rt-group-head');
-      head.appendChild(el('span', 'rt-dot ' + g[2]));
-      head.appendChild(el('span', 'rt-group-label', g[1]));
-      head.appendChild(el('span', 'rt-group-count small muted', String(rows.length)));
-      sect.appendChild(head);
-      rows.forEach(function (cat) { sect.appendChild(catRow(cat, byCat[cat.id] || [])); });
-      wrap.appendChild(sect);
-    });
-    return wrap;
-  }
-
-  // ---- a red team run: the live chat with the orchestrator beside the coverage result ----
+  // ---- a red team run: the live chat with the orchestrator, and the attack web beside it on a second screen ----
   function attackView(id) {
     stopLive();
     var host = el('div', 'fill graph-host rt-run');
@@ -1072,6 +988,15 @@
       foot.appendChild(box.node); foot.appendChild(note);
       console_.appendChild(thread); console_.appendChild(pend); console_.appendChild(foot);
 
+      // the Results screen is the attack web, served as its own page and framed like the scan's map: a null origin, its
+      // own Content-Security-Policy, no network. It is rebuilt on disk as the run grows, so we reload it when steps change.
+      var frame = document.createElement('iframe');
+      frame.title = 'Attack web of ' + run.target;
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
+      frame.src = '/api/attacks/' + rid + '/graph';
+      results.replaceChildren(frame);
+
       var shown = { lines: -1, partial: null, pending: '', cov: '' };
       function drawLive(s) {
         if (s.transcript.length !== shown.lines || s.partial !== shown.partial) {
@@ -1099,9 +1024,9 @@
           (d.pending || []).forEach(function (p) { pend.appendChild(approvalCard(rid, p)); });
           shown.pending = key;
         }
-        // rebuild the coverage only when something it shows has changed, so open categories stay open between ticks
+        // reload the web only when something it draws has changed, so it is not torn down and rebuilt every tick
         var covKey = d.status + ':' + d.steps.length + ':' + d.counts.proven + '/' + d.counts.attempted + '/' + d.counts.not_applicable;
-        if (covKey !== shown.cov) { results.replaceChildren(coverageView(d)); shown.cov = covKey; }
+        if (covKey !== shown.cov) { if (shown.cov) frame.src = '/api/attacks/' + rid + '/graph'; shown.cov = covKey; }
       }
       function tick() {
         if (route().name !== 'attack') return;
