@@ -21,7 +21,7 @@ ATTACK_TIMEOUT = 3600  # a run is given up to an hour; a time limit only ends a 
 
 
 def _serve_command(out_dir: Path, workdir: Path, map_dir: Path | None) -> list[str]:
-    cmd = [sys.executable, "-m", "vibesecure.cli.main", "attack-serve", str(out_dir), "--workdir", str(workdir)]
+    cmd = [sys.executable, "-m", "vibesecure.cli.main", "attack", "serve", str(out_dir), "--workdir", str(workdir)]
     if map_dir is not None:
         cmd += ["--map-dir", str(map_dir)]
     return cmd

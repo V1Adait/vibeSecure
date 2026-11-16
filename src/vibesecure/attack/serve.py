@@ -1,4 +1,4 @@
-"""Host the red team MCP server over stdio. Claude Code launches this as the `attack-serve` subcommand; it is the only
+"""Host the red team MCP server over stdio. Claude Code launches this as `vibesecure attack serve` (runner._serve_command); it is the only
 writer of the ledger. In manual mode the gate's approver waits on disk for the person's decision; in auto mode it passes
 actions through. When Claude Code disconnects, any app we started in the background is stopped.
 """
