@@ -101,11 +101,12 @@ def available(name: str) -> bool:
 
 def run(
     name: str, prompt: str, cwd: Path, timeout: float = TIMEOUT_SECONDS, exe: str | None = None, args: Sequence[str] | None = None,
-    progress: bool = False, stop: threading.Event | None = None, usage: bool = False,
+    progress: bool = False, stop: threading.Event | None = None, usage: bool = False, model: str | None = None,
 ) -> Generator[dict[str, Any]]:
     """Events: {"delta"} (and {"progress"}, a line on what the agent is doing, and {"usage"}, the tokens of one message,
-    when asked for), then one of {"final"} or {"error"}. Never raises. Setting `stop` ends the agent. `exe` and `args`
-    replace the program, for tests only."""
+    when asked for), then one of {"final"} or {"error"}. Never raises. Setting `stop` ends the agent. `model` picks the
+    agent's model (the red team's conversations); otherwise the agent's own default. `exe` and `args` replace the
+    program, for tests only."""
     agent = AGENTS.get(name)
     path = exe or (shutil.which(agent.binary) if agent else None)
     if agent is None or path is None:
@@ -114,7 +115,7 @@ def run(
     env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
     try:
         proc = subprocess.Popen(
-            [path, *(args if args is not None else agent.args)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            [path, *(args if args is not None else agent.args), *(["--model", model] if model else [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             cwd=cwd, env=env, encoding="utf-8", errors="replace",
         )  # fmt: skip
     except OSError as exc:

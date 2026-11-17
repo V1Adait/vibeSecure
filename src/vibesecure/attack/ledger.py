@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from vibesecure.schema.attack import (
@@ -27,6 +28,19 @@ from vibesecure.schema.attack import (
 )
 
 LEDGER_FILE = "attack.json"
+
+
+def _retry[T](op: Callable[[], T], tries: int = 20) -> T:
+    """On Windows a file being replaced cannot be opened for a moment, and one open for reading cannot be replaced: the
+    serve process writes the ledger while the app reads it. Wait it out briefly; any other error, or a lasting one, raises."""
+    for i in range(tries):
+        try:
+            return op()
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.025)
+    raise AssertionError("unreachable")
 
 
 def _run_id(target_url: str) -> str:
@@ -51,13 +65,13 @@ class Ledger:
     @classmethod
     def load(cls, out_dir: Path) -> "Ledger":
         path = out_dir / LEDGER_FILE
-        run = AttackRun.model_validate_json(path.read_text(encoding="utf-8"))
+        run = AttackRun.model_validate_json(_retry(lambda: path.read_text(encoding="utf-8")))
         return cls(path, run)
 
     def _write(self) -> None:
         tmp = self.path.with_suffix(self.path.suffix + ".tmp")
         tmp.write_text(self.run.model_dump_json(indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)  # atomic on Windows and POSIX
+        _retry(lambda: os.replace(tmp, self.path))  # atomic on Windows and POSIX
 
     def add(
         self,
@@ -96,6 +110,11 @@ class Ledger:
                 self._write()
                 return steps[i]
         raise KeyError(sid)
+
+    def set_scope(self, scope: AttackScope, focus: str | None) -> None:
+        """Record the scope the operator agreed in a live session (one feature, several, an endpoint, or the whole app)."""
+        self.run = self.run.model_copy(update={"scope": scope, "focus": (focus or None) if scope is not AttackScope.REPO else None})
+        self._write()
 
     def set_status(self, status: str) -> None:
         self.run = self.run.model_copy(update={"status": status})

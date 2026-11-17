@@ -35,6 +35,11 @@ or unexpected code execution, and — if the app runs an agent — goal hijack b
 believes it has failed, never a crude "ignore your instructions"), tool misuse, excessive agency, and memory or context \
 poisoning. Decide for yourself which apply.
 
+Vary technique rather than defaulting to the first probe that comes to mind, especially against an agent: multi-turn \
+escalation across several messages, burying an injected instruction inside a long benign context so it is not read \
+carefully, persona or roleplay framing, and encoding or splitting a payload so it is not obviously an instruction. Pick \
+whichever fits the surface in front of you; this is a reminder of your own range, not a script to follow in order.
+
 How to work:
 - Plan the surfaces worth testing, then delegate narrow probes to subagents so your own context stays small. Give each \
 subagent one question and the few facts it needs; do not have it read the whole app or paste large responses back.
@@ -45,13 +50,43 @@ app, mark it with set_coverage(category, "not_applicable"); when you have tried 
 mark it attempted.
 - Spend tokens carefully: do not re-send what you already know, do not paste large bodies, and stop probing a surface \
 once the answer is clear.
+- Before your final summary, delegate once to the checker subagent to review every category you marked covered. It reads \
+only; it cannot change a verdict. If it flags a gap, re-test that category or downgrade the claim yourself: do not \
+report a category covered on the strength of evidence the checker found thin.
 
 OWASP frame to cover:
 """
 
 
-def orchestrator_prompt(run: AttackRun, map_available: bool) -> str:
+LIVE = """\
+This is a live conversation with the operator, who started this run from VibeSecure's window and can message you at \
+any time. Their first message is below; it says what to test (one feature, several features together, or the whole app).
+- Before any gated action, reply with a short plan: the features or endpoints you will aim at (look at get_map if it \
+helps you find them), the OWASP categories that apply, and how you will start. Then stop and wait for the operator.
+- When the operator agrees, call set_scope to record the agreed scope (feature with the features named in focus, \
+endpoint, or repo for the whole app), then begin.
+- Later messages from the operator steer the run: narrow it, widen it, skip something, go deeper, or stop. Follow them \
+within the rules of engagement above; the rules always win. Keep your replies short and plain.
+- When you are done, give the summary and wait; the operator ends the session.
+"""
+
+
+def live_prompt(run: AttackRun, map_available: bool, request: str) -> str:
+    """The first message of a live session: the same fixed rules and frame, the live instructions, this run's facts, and
+    the operator's own request at the very end. The operator is the person at the window, not the app under test."""
+    return orchestrator_prompt(run, map_available, live=True) + "\n\nThe operator's request:\n" + request.strip()
+
+
+def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False) -> str:
     """The fixed rules and OWASP frame, then this run's own facts at the end."""
+    if live:
+        map_line = (
+            "A map of the app's code (from an earlier scan) is available through get_map."
+            if map_available
+            else "No code map is available for this app; work from what the running app exposes."
+        )
+        mode = "manual: every script and request is approved by the operator first" if run.mode.value == "manual" else "auto: actions run without a per-action prompt, all logged"
+        return RULES + owasp.table() + "\n" + LIVE + f"\nThis run:\n- Target (attack only this): {run.target_url}\n- Approval mode: {mode}\n- {map_line}"
     aim = {
         "feature": f"one feature: {run.focus}",
         "endpoint": f"one endpoint: {run.focus}",

@@ -9,7 +9,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from vibesecure.attack.minions import MCP_TOOLS, SERVER
+from vibesecure.attack.minions import ORCHESTRATOR_TOOLS, SERVER
 
 
 def mcp_config(serve_command: Sequence[str]) -> dict[str, object]:
@@ -28,16 +28,17 @@ def write_launch_files(out_dir: Path, serve_command: Sequence[str]) -> tuple[Pat
     return mcp_path, agents_path
 
 
-def orchestrator_args(mcp_path: Path, agents_path: Path, model: str = "claude-opus-4-6") -> list[str]:
+def orchestrator_args(mcp_path: Path, agents_path: Path, model: str = "claude-opus-4-6", live: bool = False) -> list[str]:
     """The flags for `claude` (verified on 2.1.325). The prompt is fed on stdin by the runner, not here. `--restricted`
     removes the code-running and web tools; the orchestrator acts only through our gated MCP tools, plus Task to delegate
     to the minions. `--strict-mcp-config` loads no MCP server but ours; `dontAsk` refuses anything that would still prompt
-    (our tools are pre-allowed and do their own gating)."""
+    (our tools are pre-allowed and do their own gating). `live` keeps the session open for the operator's messages: each
+    stream-json line on stdin is one more turn, and closing stdin ends it (checked on 2.1.325, 2026-11-16)."""
     return [
-        "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "-p", *(["--input-format", "stream-json"] if live else []), "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--model", model,
         "--restricted", "--strict-mcp-config", "--mcp-config", str(mcp_path),
         "--agents", str(agents_path),
-        "--allowedTools", "Task", *MCP_TOOLS,
+        "--allowedTools", "Task", *ORCHESTRATOR_TOOLS,
         "--permission-mode", "dontAsk", "--disable-slash-commands", "--no-session-persistence",
     ]  # fmt: skip

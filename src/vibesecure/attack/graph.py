@@ -118,6 +118,7 @@ def attack_graph_data(run: AttackRun) -> dict[str, Any]:
     }
 
 
+
 def page(run: AttackRun) -> str:
     data = embed_json(attack_graph_data(run))
     aim = f"{run.scope.value}: {run.focus}" if run.focus else "the whole app"
@@ -140,14 +141,17 @@ def page(run: AttackRun) -> str:
 </style>
 </head>
 <body>
-<header id="top">
-  <div class="brand"><img src="{_mark()}" alt="" width="24" height="24"><span>Red team</span></div>
-  <h1 id="verdict"></h1>
-  <div class="sub" id="sub"><span id="subtext"></span> · {escape(run.target_url)} · {escape(aim)} · <span class="mode">{escape(run.mode.value)}</span> · <span id="status">{escape(run.status)}</span></div>
-  <div id="legend"></div>
-</header>
-<main id="stage"><svg id="web" aria-hidden="true"></svg><p id="empty" hidden>No surfaces probed yet.</p></main>
-<aside id="panel" hidden><button id="close" aria-label="Close">×</button><div id="pbody"></div></aside>
+<main>
+  <header>
+    <h1 id="verdict"></h1>
+    <p class="sub"><span id="subtext"></span></p>
+    <p class="meta">{escape(run.target_url)} · {escape(aim)} · {escape(run.mode.value)} · {escape(run.status)}</p>
+    <ul id="stats"></ul>
+  </header>
+  <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
+  <section id="cov"><h2>Coverage</h2><div id="rows"></div><p id="empty" hidden>No surfaces probed yet.</p>
+    <p class="key">● proven &nbsp; ○ app withstood &nbsp; – blocked &nbsp; ! could not run</p></section>
+</main>
 <script>/*__ATTACK_DATA__*/
 const DATA = {data};
 {_JS}
@@ -162,268 +166,114 @@ def write_attack_graph(path: Path, run: AttackRun) -> Path:
     return path
 
 
+# One accent only: red marks a proven vulnerability. Everything else is neutral grey, told apart by a symbol, not a colour.
 _CSS = """
 :root[data-theme="redteam"]{
   --sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  --bg:#0a0506; --bg2:#1a0708; --text:#f5e9ea; --text-2:#d9a7ab; --text-3:#a86b70; --line:rgba(255,80,90,.16);
-  --proven:#ff453a; --held:#30d158; --blocked:#8e8e93; --error:#ff9f0a; --pending:#5a4a4c;
-  --web:rgba(255,120,130,.22); --web-lit:rgba(255,160,170,.85);
-  --glass:rgba(40,10,12,.55); --glass-edge:inset 0 1px 0 rgba(255,120,130,.22),0 18px 40px -18px rgba(0,0,0,.8),0 0 0 .5px rgba(255,80,90,.18);
+  --bg:#0c0a0a; --text:#f3eeee; --text-2:#b4aaaa; --text-3:#7d7373; --line:rgba(255,255,255,.09); --accent:#ff5a5f;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{font-family:var(--sans);color:var(--text);font-size:14px;
-  background:radial-gradient(1000px 700px at 12% -10%,#3a0d10 0%,transparent 60%),radial-gradient(900px 680px at 100% 0%,#2a0608 0%,transparent 55%),radial-gradient(1200px 900px at 50% 120%,#140305 0%,transparent 60%),var(--bg);
-  background-attachment:fixed;display:flex;flex-direction:column}
-#top{padding:14px 20px 12px;display:flex;flex-direction:column;gap:3px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;
-  background:linear-gradient(180deg,rgba(10,5,6,.92),rgba(10,5,6,.68));backdrop-filter:blur(14px)}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:.02em;color:var(--text-2)}
-#verdict{font-size:21px;margin:2px 0 0;font-weight:650;letter-spacing:-.01em}
-#verdict.bad{color:#ff8a8f}#verdict.ok{color:#7fe0b8}
-.sub{font-size:12.5px;color:var(--text-2)}.mode{text-transform:uppercase;font-size:11px;letter-spacing:.06em;color:var(--text-3)}
-#legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:12px;color:var(--text-2)}
-#legend b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
-#legend .cov{margin-left:auto;color:var(--text-3)}
-#stage{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:6px}
-#web{width:100%;height:100%;display:block;cursor:grab}
-#empty{position:absolute;color:var(--text-3)}
-#zoomctl{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:4}
-#zoomctl button{width:34px;height:34px;border:1px solid var(--line);border-radius:10px;background:rgba(20,6,8,.72);color:var(--text);font-size:17px;line-height:1;cursor:pointer;backdrop-filter:blur(8px)}
-#zoomctl button:hover{background:rgba(255,80,90,.18)}
-
-/* the web strands: drawn from nothing to full. Reduced motion shows them already drawn. */
-.strand{fill:none;stroke:var(--web);stroke-width:1.1}
-.ring{stroke:rgba(255,120,130,.12)}
-.spoke{stroke-width:1.3}
-.flow{fill:none;stroke:var(--web-lit);stroke-width:2.6;stroke-linecap:round;opacity:0;filter:url(#glow)}
-
-.hub circle{fill:url(#hubfill);filter:url(#glow);transform-box:fill-box;transform-origin:center}
-.hub .rim{fill:none;stroke:rgba(255,130,140,.55);stroke-width:1.5;filter:none}
-.hub text{fill:#fff;font-weight:700;font-size:12px;text-anchor:middle;letter-spacing:.05em}
-
-/* the liquid: a soft, merged colour haze behind the crisp orbs, so the web looks wet without hiding the data */
-.liquid{opacity:0}
-.liquid circle{fill:var(--c)}
-
-.orb{cursor:pointer;transform-box:fill-box;transform-origin:center}
-.orb .body{filter:drop-shadow(0 3px 7px rgba(0,0,0,.55))}
-.orb .ring2{fill:none;stroke:#fff;stroke-opacity:0;stroke-width:2.5}
-.orb.sel .ring2{stroke-opacity:.95}
-.c-proven .body{fill:url(#g-proven)}.c-held .body{fill:url(#g-held)}.c-blocked .body{fill:url(#g-blocked)}.c-error .body{fill:url(#g-error)}.c-pending .body{fill:url(#g-pending)}
-.olabel{fill:#fff;font-weight:800;text-anchor:middle;dominant-baseline:central;font-size:13px;font-family:var(--sans);letter-spacing:.02em;text-shadow:0 1px 3px rgba(0,0,0,.85);pointer-events:none}
-.slabel{fill:var(--text-2);font-size:12px;font-weight:600}
-.c-proven{--c:var(--proven)}.c-held{--c:var(--held)}.c-blocked{--c:var(--blocked)}.c-error{--c:var(--error)}.c-pending{--c:var(--pending)}
-
-@media (prefers-reduced-motion: no-preference){
-  .strand{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .8s ease forwards var(--d,0s)}
-  .liquid{animation:haze 1.1s ease forwards .6s}
-  .orb{animation:pop .55s cubic-bezier(.2,1.5,.4,1) backwards var(--d,0s)}
-  .hub circle{animation:pop .5s ease backwards}
-  .flow{animation:flow 2.6s linear infinite var(--d,0s)}
-  .olabel,.slabel{animation:fade .5s ease backwards var(--d,0s)}
-}
-@keyframes draw{to{stroke-dashoffset:0}}
-@keyframes haze{to{opacity:.5}}
-@keyframes pop{from{transform:scale(0);opacity:0}}
-@keyframes fade{from{opacity:0}}
-@keyframes flow{0%{stroke-dashoffset:var(--len);opacity:0}10%{opacity:.95}55%{opacity:.95}72%{stroke-dashoffset:0;opacity:0}100%{stroke-dashoffset:0;opacity:0}}
-
-#panel{position:fixed;top:0;right:0;height:100%;width:min(420px,92vw);padding:20px;overflow:auto;z-index:10;
-  background:var(--glass);backdrop-filter:blur(26px) saturate(1.5);box-shadow:var(--glass-edge);border-left:1px solid var(--line)}
-#close{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--text-2);font-size:24px;line-height:1;cursor:pointer}
-#panel h2{font-size:17px;margin:4px 40px 10px 0;letter-spacing:-.01em}
-#panel .tag{display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;font-size:11.5px;background:rgba(255,80,90,.12);color:var(--text-2);border:1px solid var(--line)}
-#panel .tag.out{color:#fff;background:color-mix(in srgb,var(--c) 32%,transparent);border-color:color-mix(in srgb,var(--c) 50%,transparent)}
-#panel h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:16px 0 6px}
-#panel .step{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 9px}
-#panel .step .s-top{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
-#panel .step .seq{color:var(--text-3);font-family:var(--mono);font-size:11px}
-#panel .step .sum{font-size:13px}
-#panel pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-family:var(--mono);font-size:11.5px;color:var(--text);margin:6px 0 0}
-#panel .det{margin:6px 0 0;line-height:1.5;color:var(--text-2);font-size:12.5px}
-#panel .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+html,body{margin:0}
+body{font-family:var(--sans);color:var(--text);font-size:14px;background:var(--bg);line-height:1.45}
+main{max-width:860px;margin:0 auto;padding:28px 24px 48px}
+h1{font-size:24px;font-weight:650;letter-spacing:-.015em;margin:0}
+h1.bad{color:var(--accent)}
+h2{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);margin:32px 0 10px}
+.sub{margin:4px 0 0;color:var(--text-2);font-size:14px}
+.meta{margin:4px 0 0;color:var(--text-3);font-size:12px;font-family:var(--mono);word-break:break-all}
+#stats{display:flex;gap:28px;list-style:none;padding:0;margin:20px 0 0}
+#stats li{display:flex;flex-direction:column}
+#stats b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+#stats li.hot b{color:var(--accent)}
+#stats span{font-size:11.5px;color:var(--text-3)}
+.row{border-top:1px solid var(--line);padding:12px 0}
+.row:last-child{border-bottom:1px solid var(--line)}
+.sname{font-weight:600;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;color:var(--text-2);background:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 8px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip:hover,.chip[aria-expanded="true"]{border-color:var(--text-3);color:var(--text)}
+.chip i{font-style:normal;color:var(--text-3);width:10px;text-align:center}
+.chip.proven{border-color:var(--accent);color:var(--text)}
+.chip.proven i{color:var(--accent)}
+.chip em{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--text-3)}
+.detail{margin-top:10px;padding:2px 0 2px 14px;border-left:1px solid var(--line)}
+.step{padding:6px 0}
+.step .top{display:flex;gap:8px;align-items:baseline}
+.step .seq{font-family:var(--mono);font-size:11.5px;color:var(--text-3)}
+.step .out{margin-left:auto;font-size:12px;color:var(--text-3)}
+.step .out.proven{color:var(--accent)}
+.step .det{color:var(--text-2);font-size:12.5px;margin:3px 0 0}
+details summary{cursor:pointer;color:var(--text-3);font-size:12px;margin-top:3px}
+pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:11.5px;margin:6px 0 0}
+#provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
+#provenlist .item b{font-weight:600}
+#provenlist .item span{color:var(--text-3);font-size:12.5px}
+.key{color:var(--text-3);font-size:12px;margin:14px 0 0}
+#empty{color:var(--text-3)}
 """
 
 _JS = r"""
-const SVG=document.getElementById('web'),STAGE=document.getElementById('stage');
-const PANEL=document.getElementById('panel'),PBODY=document.getElementById('pbody');
-const OUT={succeeded:['Vulnerability proven','proven'],failed:['App withstood','held'],blocked:['Blocked / rejected','blocked'],error:['Could not run','error'],pending:['Not run yet','pending']};
-const NS='http://www.w3.org/2000/svg';
+const OUT={succeeded:['Vulnerability proven','proven','●'],failed:['App withstood','held','○'],blocked:['Blocked','blocked','–'],error:['Could not run','error','!'],pending:['Not run yet','pending','·']};
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
-function mk(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in (attrs||{}))e.setAttribute(k,attrs[k]);return e;}
+const o=k=>OUT[k]||OUT.pending;
 
-// header: verdict, legend, coverage counts
 (function(){
-  const v=DATA.verdict, V=document.getElementById('verdict');
-  V.textContent=v.head; V.className=v.proven?'bad':(v.probed?'ok':'');
+  const v=DATA.verdict,V=document.getElementById('verdict');
+  V.textContent=v.head;V.className=v.proven?'bad':'';
   document.getElementById('subtext').textContent=v.sub;
-  const L=document.getElementById('legend');
-  for(const [o,tok] of [['succeeded','proven'],['failed','held'],['blocked','blocked'],['error','error']]){
-    const s=document.createElement('span');s.innerHTML='<b style="background:var(--'+tok+')"></b>'+esc(OUT[o][0]);L.appendChild(s);}
-  const c=DATA.coverage.counts,cov=document.createElement('span');cov.className='cov';
-  cov.textContent='OWASP: '+c.proven+' proven · '+c.attempted+' attempted · '+c.not_applicable+' n/a · '+c.not_attempted+' not attempted';
-  L.appendChild(cov);
+  const c=DATA.coverage.counts;
+  const S=document.getElementById('stats');
+  [['Proven',c.proven,c.proven>0],['Withstood',c.attempted,false],['Not applicable',c.not_applicable,false],['Not tested',c.not_attempted,false]].forEach(function(x){
+    const li=document.createElement('li');if(x[2])li.className='hot';
+    li.innerHTML='<b>'+esc(x[1])+'</b><span>'+esc(x[0])+'</span>';S.appendChild(li);});
 })();
 
 const surfaces=DATA.surfaces;
-if(!surfaces.length){document.getElementById('empty').hidden=false;}
-
-// defs: the gooey "liquid" filter (blur then threshold the alpha so the haze blobs fuse), a glow, and a glossy
-// radial gradient per outcome so the crisp orbs read as wet beads rather than flat discs
-function defs(){
-  const grad=(id,a,b,c)=>'<radialGradient id="'+id+'" cx="50%" cy="32%" r="72%"><stop offset="0%" stop-color="'+a+'"/><stop offset="68%" stop-color="'+b+'"/><stop offset="100%" stop-color="'+c+'"/></radialGradient>';
-  const d=mk('defs');
-  d.innerHTML=
-    '<filter id="goo" color-interpolation-filters="sRGB" x="-40%" y="-40%" width="180%" height="180%">'+
-      '<feGaussianBlur in="SourceGraphic" stdDeviation="10" result="b"/>'+
-      '<feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"/>'+
-    '</filter>'+
-    '<filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2"/></filter>'+
-    grad('hubfill','#ff8a8f','#c01f28','#5a0d12')+
-    grad('g-proven','#ff9a93','#ff453a','#8c1710')+grad('g-held','#8ef0b2','#1f9e4e','#0b5a2b')+
-    grad('g-blocked','#cfd2d6','#8e8e93','#4a4a4e')+grad('g-error','#ffd083','#ff9f0a','#8a5300')+grad('g-pending','#8a7577','#5a4a4c','#2e2425');
-  return d;
+function stepHtml(st){
+  const t=o(st.outcome);
+  let h='<div class="step"><div class="top"><span class="seq">#'+esc(st.seq)+'</span><span>'+esc(st.summary||st.kind)+'</span><span class="out '+t[1]+'">'+esc(t[0])+'</span></div>';
+  if(st.detail)h+='<p class="det">'+esc(st.detail)+'</p>';
+  if(st.action)h+='<details><summary>What was sent</summary><pre>'+esc(st.action)+'</pre></details>';
+  return h+'</div>';
 }
 
-function build(){
-  SVG.replaceChildren();
-  SVG.appendChild(defs());
-  if(!surfaces.length)return;
-  const N=surfaces.length;
-  const Rin=120, Rout=300, pad=92;
-  const size=(Rout+pad)*2;
-  SVG.setAttribute('viewBox',[-size/2,-size/2,size,size].join(' '));
-  SVG.setAttribute('preserveAspectRatio','xMidYMid meet');
-  const ang=i=>-Math.PI/2 + i*2*Math.PI/N;
-  const pt=(i,r)=>[Math.cos(ang(i))*r, Math.sin(ang(i))*r];
-  // spread each spoke's orbs across the whole band, so a lone orb sits mid-web and the outer web is not left empty
-  const radiusFor=(k,count)=> count<=1 ? (Rin+Rout)/2 : Rin+(Rout-Rin)*k/(count-1);
-
-  // VIEW holds everything the person zooms and pans; defs stay on the root so the filters resolve
-  const VIEW=mk('g',{id:'view'});
-  const gRings=mk('g'), gSpokes=mk('g'), gFlow=mk('g'), gLiquid=mk('g',{class:'liquid',filter:'url(#goo)'}), gOrbs=mk('g'), gLabel=mk('g');
-
-  // three guide rings weave the web (need at least 3 spokes to close a polygon)
-  if(N>=3){
-    [Rin,(Rin+Rout)/2,Rout].forEach((r,k)=>{
-      let dpath='';
-      for(let i=0;i<N;i++){const[x,y]=pt(i,r);dpath+=(i?'L':'M')+x.toFixed(1)+','+y.toFixed(1);}
-      dpath+='Z';
-      const p=mk('path',{class:'strand ring',d:dpath});p.style.setProperty('--d',(0.5+k*0.14)+'s');
-      gRings.appendChild(p);
-    });
-  }
-  // the hub
-  const hub=mk('g',{class:'hub'});
-  hub.appendChild(mk('circle',{r:40,cx:0,cy:0}));
-  hub.appendChild(mk('circle',{class:'rim',r:47,cx:0,cy:0}));
-  const ht=mk('text',{x:0,y:0,dy:'.35em'});ht.textContent='target';hub.appendChild(ht);
-
-  // each surface: a spoke out from the hub, its categories strung along it, a surface label at the rim
-  surfaces.forEach((s,i)=>{
-    const [ox,oy]=pt(i,Rout);
-    const spoke=mk('path',{class:'strand spoke',d:'M0,0L'+ox.toFixed(1)+','+oy.toFixed(1)});
-    spoke.style.setProperty('--d',(i*0.05)+'s');
-    gSpokes.appendChild(spoke);
-    // the liquid pulse that runs out along the spoke as the web lights up
-    const len=Math.hypot(ox,oy);
-    const flow=mk('path',{class:'flow',d:'M0,0L'+ox.toFixed(1)+','+oy.toFixed(1),pathLength:len});
-    flow.style.strokeDasharray=(len*0.15)+' '+len;
-    flow.style.setProperty('--len',len);
-    flow.style.setProperty('--d',(0.7+i*0.1)+'s');
-    gFlow.appendChild(flow);
-
-    const count=s.categories.length;
-    s.categories.forEach((cat,j)=>{
-      const r=radiusFor(j,count);
-      const [cx,cy]=pt(i,r);
-      const tok=(OUT[cat.outcome]||OUT.pending)[1];
-      const rad=Math.min(34, 23+Math.min(cat.steps.length,7)*1.7);  // busier categories read a little larger
-      // the liquid haze behind: a soft, slightly larger blob that the goo filter melts into its neighbours
-      gLiquid.appendChild(mk('circle',{class:'c-'+tok,cx:cx.toFixed(1),cy:cy.toFixed(1),r:(rad+7).toFixed(1)}));
-      // the crisp orb on top. Outer group holds the position; the inner .orb scales, so the translate is never overwritten
-      const wrap=mk('g',{transform:'translate('+cx.toFixed(1)+','+cy.toFixed(1)+')'});
-      const g=mk('g',{class:'orb c-'+tok});
-      g.style.setProperty('--d',(0.6+i*0.05+j*0.12)+'s');
-      g.appendChild(mk('circle',{class:'body',r:rad,cx:0,cy:0}));
-      g.appendChild(mk('circle',{class:'ring2',r:(rad+5).toFixed(1),cx:0,cy:0}));
-      g.dataset.i=i;g.dataset.j=j;
-      g.addEventListener('click',()=>{if(!panned)openCat(i,j);});
-      wrap.appendChild(g);gOrbs.appendChild(wrap);
-      // the OWASP id, as a separate layer on top so nothing blurs the text
-      const t=mk('text',{class:'olabel',x:cx.toFixed(1),y:cy.toFixed(1)});
-      t.textContent=cat.id==='other'?'·':cat.id;
-      t.style.setProperty('--d',(0.8+i*0.05+j*0.12)+'s');
-      gLabel.appendChild(t);
-    });
-    // surface name at the outer rim, nudged outward and aligned to the side it sits on
-    const [lx,ly]=pt(i,Rout+22);
-    const t=mk('text',{class:'slabel',x:lx.toFixed(1),y:ly.toFixed(1),dy:'.35em'});
-    t.setAttribute('text-anchor',Math.abs(lx)<10?'middle':(lx>0?'start':'end'));
-    t.textContent=s.name;t.style.setProperty('--d',(0.9+i*0.05)+'s');
-    gLabel.appendChild(t);
-  });
-
-  VIEW.appendChild(gRings);VIEW.appendChild(gSpokes);VIEW.appendChild(gFlow);VIEW.appendChild(gLiquid);VIEW.appendChild(hub);VIEW.appendChild(gOrbs);VIEW.appendChild(gLabel);
-  SVG.appendChild(VIEW);
-  return VIEW;
-}
-
-// --- zoom and pan: a transform on the VIEW group, on top of the viewBox that fits the web to start ---
-let VIEW=null, scale=1, tx=0, ty=0, panned=false;
-function applyView(){ if(VIEW) VIEW.setAttribute('transform','translate('+tx.toFixed(2)+' '+ty.toFixed(2)+') scale('+scale.toFixed(3)+')'); }
-function fitScale(){ const r=SVG.getBoundingClientRect(), vb=SVG.viewBox.baseVal; return {s:Math.min(r.width/vb.width, r.height/vb.height), r:r, vb:vb}; }
-function cursorVB(e){ const {s,r,vb}=fitScale(); const ox=(r.width-vb.width*s)/2, oy=(r.height-vb.height*s)/2;
-  return [ (e.clientX-r.left-ox)/s + vb.x, (e.clientY-r.top-oy)/s + vb.y ]; }
-function zoomAt(cx,cy,factor){ const s2=Math.max(0.45, Math.min(6, scale*factor)); tx=cx-(cx-tx)*(s2/scale); ty=cy-(cy-ty)*(s2/scale); scale=s2; applyView(); }
-function resetView(){ scale=1; tx=0; ty=0; applyView(); }
-SVG.style.touchAction='none';
-SVG.addEventListener('wheel',e=>{ e.preventDefault(); const [cx,cy]=cursorVB(e); zoomAt(cx,cy, e.deltaY<0?1.15:1/1.15); }, {passive:false});
-let down=false, px=0, py=0;
-SVG.addEventListener('pointerdown',e=>{ down=true; panned=false; px=e.clientX; py=e.clientY; SVG.setPointerCapture(e.pointerId); SVG.style.cursor='grabbing'; });
-SVG.addEventListener('pointermove',e=>{ if(!down)return; const dx=e.clientX-px, dy=e.clientY-py; if(Math.abs(dx)+Math.abs(dy)>4)panned=true; const {s}=fitScale(); tx+=dx/s; ty+=dy/s; px=e.clientX; py=e.clientY; applyView(); });
-function endPan(){ down=false; SVG.style.cursor='grab'; }
-SVG.addEventListener('pointerup',endPan); SVG.addEventListener('pointercancel',endPan);
-SVG.style.cursor='grab';
-// zoom controls, overlaid on the stage
+// proven findings first, in full
 (function(){
-  const bar=document.createElement('div'); bar.id='zoomctl';
-  const mkbtn=(txt,title,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.title=title;b.addEventListener('click',fn);bar.appendChild(b);return b;};
-  mkbtn('+','Zoom in',()=>zoomAt(0,0,1.25));
-  mkbtn('−','Zoom out',()=>zoomAt(0,0,1/1.25));
-  mkbtn('⤢','Fit',resetView);
-  STAGE.appendChild(bar);
+  const items=[];
+  surfaces.forEach(function(s){s.categories.forEach(function(c){
+    if(c.outcome==='succeeded')items.push([s,c]);});});
+  if(!items.length)return;
+  document.getElementById('proven').hidden=false;
+  const box=document.getElementById('provenlist');
+  items.forEach(function(p){
+    const d=document.createElement('div');d.className='item';
+    const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
+    d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
+    box.appendChild(d);});
 })();
 
-function openCat(i,j){
-  const s=surfaces[i], cat=s.categories[j];
-  document.querySelectorAll('.orb.sel').forEach(e=>e.classList.remove('sel'));
-  const node=SVG.querySelector('.orb[data-i="'+i+'"][data-j="'+j+'"]');if(node)node.classList.add('sel');
-  const [lab,tok]=OUT[cat.outcome]||OUT.pending;
-  let h='<h2>'+esc(s.name)+' · '+esc(cat.name)+'</h2>';
-  h+='<div><span class="tag out c-'+tok+'" style="--c:var(--'+tok+')"><span class="dot"></span> '+esc(lab)+'</span>';
-  if(cat.id!=='other')h+='<span class="tag">'+esc(cat.id)+'</span>';
-  h+='<span class="tag">'+esc(cat.steps.length)+' step'+(cat.steps.length===1?'':'s')+'</span></div>';
-  cat.steps.forEach(st=>{
-    const [sl,stok]=OUT[st.outcome]||OUT.pending;
-    h+='<div class="step c-'+stok+'">';
-    h+='<div class="s-top"><span class="dot"></span><span class="seq">#'+esc(st.seq)+'</span><span class="sum">'+esc(st.summary||st.kind)+'</span></div>';
-    h+='<div class="tag out c-'+stok+'" style="--c:var(--'+stok+')">'+esc(sl)+'</div>';
-    h+='<span class="tag">'+esc(st.kind)+'</span><span class="tag">'+esc(st.approval)+'</span>';
-    h+='<pre>'+esc(st.action)+'</pre>';
-    if(st.detail)h+='<div class="det">'+esc(st.detail)+'</div>';
-    h+='</div>';
-  });
-  PBODY.innerHTML=h;PANEL.hidden=false;
-}
-document.getElementById('close').addEventListener('click',()=>{PANEL.hidden=true;document.querySelectorAll('.orb.sel').forEach(e=>e.classList.remove('sel'));});
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape')document.getElementById('close').click();
-  else if(e.key==='+'||e.key==='=')zoomAt(0,0,1.25);
-  else if(e.key==='-'||e.key==='_')zoomAt(0,0,1/1.25);
-  else if(e.key==='0')resetView();
-});
-VIEW=build();
-applyView();
+// coverage: a row per surface, a chip per OWASP area tried on it; click a chip for its steps
+(function(){
+  const rows=document.getElementById('rows');
+  if(!surfaces.length){document.getElementById('empty').hidden=false;return;}
+  surfaces.forEach(function(s){
+    const row=document.createElement('div');row.className='row';
+    row.innerHTML='<div class="sname">'+esc(s.name)+'</div>';
+    const chips=document.createElement('div');chips.className='chips';
+    const detail=document.createElement('div');detail.className='detail';detail.hidden=true;
+    let open=null;
+    s.categories.forEach(function(c){
+      const t=o(c.outcome);
+      const b=document.createElement('button');b.type='button';b.className='chip '+t[1];
+      b.setAttribute('aria-expanded','false');b.title=t[0];
+      b.innerHTML='<i>'+t[2]+'</i>'+esc(c.name)+(c.id==='other'?'':' <em>'+esc(c.id)+'</em>');
+      b.addEventListener('click',function(){
+        if(open===b){detail.hidden=true;b.setAttribute('aria-expanded','false');open=null;return;}
+        if(open)open.setAttribute('aria-expanded','false');
+        open=b;b.setAttribute('aria-expanded','true');
+        detail.innerHTML=c.steps.map(stepHtml).join('');detail.hidden=false;});
+      chips.appendChild(b);});
+    row.appendChild(chips);row.appendChild(detail);rows.appendChild(row);});
+})();
 """

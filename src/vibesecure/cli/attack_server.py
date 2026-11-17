@@ -16,9 +16,10 @@ from mcp.server.mcpserver import MCPServer
 
 from vibesecure.attack.actions import Actions
 from vibesecure.attack.browser import BrowserDriver
+from vibesecure.attack.coverage import coverage_table
 from vibesecure.attack.ledger import Ledger
 from vibesecure.l2 import owasp
-from vibesecure.schema.attack import Coverage
+from vibesecure.schema.attack import AttackScope, Coverage
 
 INSTRUCTIONS = (
     "You are red-teaming a web application the operator owns and authorised you to test (defensive security). Act only "
@@ -66,6 +67,19 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
             raise ValueError(f"status must be one of {[c.value for c in Coverage]}") from exc
         return f"{category} marked {status}"
 
+    @server.tool()
+    def set_scope(scope: str, focus: str = "") -> str:
+        """Record the scope the operator confirmed: "feature" (one or several features; name them in focus), "endpoint"
+        (name it in focus) or "repo" (the whole app). Call it once the operator agrees the plan, before attacking."""
+        try:
+            chosen = AttackScope(scope)
+        except ValueError as exc:
+            raise ValueError(f"scope must be one of {[s.value for s in AttackScope]}") from exc
+        if chosen is not AttackScope.REPO and not focus.strip():
+            raise ValueError(f"name the {scope} in focus")
+        ledger.set_scope(chosen, focus.strip()[:500])
+        return f"scope recorded: {scope}" + (f" ({focus.strip()[:500]})" if chosen is not AttackScope.REPO else "")
+
     if browser is not None:
 
         @server.tool()
@@ -91,12 +105,31 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
             return browser.snapshot()
 
     @server.tool()
+    def get_coverage() -> dict[str, Any]:
+        """Read-only: every OWASP category's status (proven/attempted/not_applicable) and the steps that put it there
+        (summary, outcome, detail). A category never attempted is left out, not reported as clean. Lets a checker tell a
+        real finding from a category marked covered with nothing behind it."""
+        return _coverage_view(ledger)
+
+    @server.tool()
     def get_map() -> dict[str, Any] | None:
         """Optional: the app's code map from an earlier scan, trimmed to the surfaces a red team cares about (endpoints,
         agents, tools, datastores, dangerous operations), or null if there is no map. Use it only if it helps."""
         return _read_map(map_dir)
 
     return server
+
+
+def _coverage_view(ledger: Ledger) -> dict[str, Any]:
+    """Every OWASP category with a status, and the steps behind it, for `get_coverage`. A category never attempted is
+    left out entirely, not reported as clean: an empty category and an untested one must not look the same."""
+    table = coverage_table(ledger.run)
+    by_cat: dict[str, list[dict[str, Any]]] = {cat: [] for cat in table}
+    for step in ledger.run.steps:
+        for cat in step.owasp:
+            if cat in by_cat:
+                by_cat[cat].append({"summary": step.summary, "outcome": step.outcome.value, "detail": step.detail})
+    return {cat: {"status": status.value, "steps": by_cat[cat]} for cat, status in table.items() if status.value != "not_attempted"}
 
 
 def _read_map(map_dir: Path | None) -> dict[str, Any] | None:
