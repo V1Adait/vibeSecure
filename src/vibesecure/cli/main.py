@@ -118,6 +118,7 @@ def _finish(target: Path, out_dir: Path, cache_dir: Path, result: L0Result, l0_s
     if reviewed is not None:
         print(_review_lines(reviewed))
     print(format_verdict(verdict, [str(p) for p in written]))
+    print("See it in the app: run vibesecure (no command) to open the dashboard.")
     if drawn is not None:
         print(_map_line(drawn, out_dir))
     complete = result.complete and reviewed is not None and reviewed.get("status") == "done"
@@ -290,9 +291,49 @@ def attack_run_cmd(args: argparse.Namespace) -> int:
     return run_attack(out_dir, args.app_dir, map_dir=args.map)
 
 
+def evaluate_dispatch(args: argparse.Namespace) -> int:
+    """`vibesecure evaluate generate | endpoints | confirm | run`."""
+    from vibesecure.cli import agent_runner
+    from vibesecure.evaluate import run as ev_run
+    from vibesecure.evaluate.generate import generate
+
+    if not (args.out / ".cache" / "scan.json").is_file():
+        print(f"no map scan in {args.out}: run vibesecure scan first", file=sys.stderr)
+        return 2
+    if args.evaluate_command in ("generate", "run") and not agent_runner.available("claude-code"):
+        print("Claude Code is not installed: Evaluate writes and judges its test cases with it", file=sys.stderr)
+        return 2
+    if args.evaluate_command == "generate":
+        done = generate(args.out)
+        print(json.dumps({k: done[k] for k in ("status", "features", "cases", "dropped")}, indent=1))
+        return 0 if done["status"] == "done" else 1
+    try:
+        cases = ev_run.load_set(args.out)
+    except (OSError, ValueError):
+        print("no test cases yet: run vibesecure evaluate generate first", file=sys.stderr)
+        return 2
+    if args.evaluate_command == "endpoints":
+        for e in cases.endpoints:
+            n = sum(1 for c in cases.cases if c.feature == e.feature)
+            print(f"{'confirmed' if e.confirmed else 'NOT confirmed'}  {e.feature}: {e.method.value} {e.path}  answer at {e.answer_path}"
+                  f"  tools at {e.tools_path or '(not reported)'}  body {json.dumps(e.body)}  ({n} case(s))")
+        return 0
+    if args.evaluate_command == "confirm":
+        try:
+            ep = ev_run.confirm(args.out, args.feature)
+        except KeyError:
+            print(f"no endpoint for {args.feature!r}; see vibesecure evaluate endpoints", file=sys.stderr)
+            return 2
+        print(f"confirmed {ep.feature}: {ep.method.value} {ep.path}")
+        return 0
+    done = ev_run.evaluate(args.out, args.target)
+    print(json.dumps({"id": done["id"], **done["totals"], "pass_rate": done["pass_rate"]}, indent=1))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="vibesecure")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(prog="vibesecure", description="With no command, opens the local app (the dashboard): scan, red team and Evaluate from one window.")
+    sub = parser.add_subparsers(dest="command")
     default_out = default_cache_dir() / "scans"
     scan_parser = sub.add_parser("scan", help="scan a repository (read-only)")
     scan_parser.add_argument("path", type=Path)
@@ -349,7 +390,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     attack_graph = attack_sub.add_parser("graph", help="(re)build the attack-path page (attack.html) for a run and optionally open it")
     attack_graph.add_argument("out", type=Path, help="the run's output directory")
     attack_graph.add_argument("--open", action="store_true", dest="open_page", help="open the page in the browser")
+    evaluate_parser = sub.add_parser("evaluate", help="check that the app's AI features do what they promise for an ordinary user (reliability)")
+    evaluate_sub = evaluate_parser.add_subparsers(dest="evaluate_command", required=True)
+    evaluate_gen = evaluate_sub.add_parser("generate", help="write test cases for a finished scan with your Claude Code (Sonnet 5.5); code keeps only what it can check")
+    evaluate_gen.add_argument("out", type=Path, help="the scan's output directory")
+    evaluate_eps = evaluate_sub.add_parser("endpoints", help="list each AI feature's endpoint and whether you have confirmed it")
+    evaluate_eps.add_argument("out", type=Path, help="the scan's output directory")
+    evaluate_conf = evaluate_sub.add_parser("confirm", help="confirm one feature's endpoint after checking it; only confirmed endpoints are sent cases")
+    evaluate_conf.add_argument("out", type=Path, help="the scan's output directory")
+    evaluate_conf.add_argument("feature", help="the feature's name, as `evaluate endpoints` lists it")
+    evaluate_run = evaluate_sub.add_parser("run", help="send the confirmed cases to your running app and score them (Claude Code, Sonnet 5.5, judges)")
+    evaluate_run.add_argument("out", type=Path, help="the scan's output directory")
+    evaluate_run.add_argument("--target", required=True, help="the running app's URL, e.g. http://localhost:3000; nothing else is contacted")
     args = parser.parse_args(argv)
+    if args.command is None:  # `vibesecure` (or `uvx vibesecure`) on its own opens the dashboard
+        from vibesecure.cli.app_server import serve as serve_app
+
+        return serve_app(0, open_browser=True)
+    if args.command == "evaluate":
+        return evaluate_dispatch(args)
     if args.command == "mcp":
         from vibesecure.cli.mcp_server import serve  # imported here: the server's dependencies load only when it is used
 

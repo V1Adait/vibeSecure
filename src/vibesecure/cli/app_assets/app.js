@@ -75,10 +75,14 @@
   });
   document.getElementById('new-chat').addEventListener('click', function () {
     if (onRedTeam()) { location.hash = '#/attack-new'; return; }
+    if (onEvaluate()) { location.hash = '#/evaluate'; return; }
     var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home';
   });
   // the mark goes to the phase's own start: the scan's home, or the red team's attack path
-  document.getElementById('agent').addEventListener('click', function (e) { if (onRedTeam()) { e.preventDefault(); location.hash = '#/attack'; } });
+  document.getElementById('agent').addEventListener('click', function (e) {
+    if (onRedTeam()) { e.preventDefault(); location.hash = '#/attack'; }
+    else if (onEvaluate()) { e.preventDefault(); location.hash = '#/evaluate'; }
+  });
   var graphBtn = document.getElementById('nav-graph');
   var graphsList = document.getElementById('graphs');
   graphBtn.addEventListener('click', function () {
@@ -98,6 +102,7 @@
   }
   function currentRun() { var r = route(); return r.id; }
   function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new'; }
+  function onEvaluate() { return route().name === 'evaluate'; }
   var attacks = [];  // red team runs, newest first
   // the red team run the sidebar's conversations belong to: the one being viewed, else the latest
   function activeAttackId() {
@@ -113,6 +118,7 @@
   }
 
   var navScan = document.getElementById('nav-scan');
+  document.getElementById('nav-newscan').addEventListener('click', function () { location.hash = '#/scan-new'; });
   var navRed = document.getElementById('nav-redteam');
   var attackList = document.getElementById('attack-runs');
   var attacksBtn = document.getElementById('nav-attacks');
@@ -152,15 +158,21 @@
   function renderSidebar() {
     var r = route();
     var red = onRedTeam();
-    navScan.classList.toggle('hidden', red);
+    var ev = onEvaluate();
+    navScan.classList.toggle('hidden', red || ev);
     navRed.classList.toggle('hidden', !red);
+    navEval.classList.toggle('hidden', !ev);
     var st = document.getElementById('nav-settings');
     if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
     if (red) { renderRedSidebar(); return; }
+    if (ev) { renderEvalSidebar(); return; }
     renderConversations();
+    jobRows(false);
+    var ns = document.getElementById('nav-newscan');
+    if (r.name === 'scan-new') ns.setAttribute('aria-current', 'page'); else ns.removeAttribute('aria-current');
 
     reportsList.replaceChildren();
-    if (!runs.length) reportsList.appendChild(el('div', 'empty-note label', 'No scans yet. Run vibesecure scan.'));
+    if (!runs.length) reportsList.appendChild(el('div', 'empty-note label', 'No scans yet. Start one with New scan.'));
     runs.forEach(function (run) {
       var a = el('a', 'row');
       a.href = '#/reports/' + run.id;
@@ -174,7 +186,7 @@
       reportsList.appendChild(a);
     });
     graphsList.replaceChildren();
-    if (!runs.length) graphsList.appendChild(el('div', 'empty-note label', 'No scans yet. Run vibesecure scan.'));
+    if (!runs.length) graphsList.appendChild(el('div', 'empty-note label', 'No scans yet. Start one with New scan.'));
     runs.forEach(function (run) {
       var a = el('a', 'row');
       a.href = '#/graph/' + run.id;
@@ -191,9 +203,55 @@
     if (r.name === 'graph') g.setAttribute('aria-current', 'page'); else g.removeAttribute('aria-current');
   }
 
+  // Evaluate's own sidebar: its runs, and each scan's set of test cases, read from /api/evaluate
+  var navEval = document.getElementById('nav-evaluate');
+  var evals = [];  // one row per scan that has test cases
+  function renderEvalSidebar() {
+    var r = route();
+    jobRows(true);
+    api('/api/evaluate').then(function (list) { evals = list; }, function () { evals = []; }).then(function () {
+      if (!onEvaluate()) return;
+      var runsList = document.getElementById('eval-runs');
+      var setsList = document.getElementById('eval-datasets');
+      runsList.replaceChildren(); setsList.replaceChildren();
+      var any = false;
+      evals.forEach(function (e) {
+        e.runs.forEach(function (run) {
+          any = true;
+          var a = el('a', 'row'); a.href = '#/evaluate/' + e.scan + '/' + run.id;
+          if (r.id === e.scan && r.sub === run.id) a.setAttribute('aria-current', 'page');
+          var t = el('div', 't');
+          t.appendChild(el('span', 'dot ' + (run.totals && run.totals.fail ? 'issues_found' : 'no_issues_found')));
+          t.appendChild(el('span', '', e.project + ' · ' + run.pass_rate + '%'));
+          a.appendChild(t); a.appendChild(el('div', 's label', runWhen(run.id)));
+          runsList.appendChild(a);
+        });
+        var s = el('a', 'row'); s.href = '#/evaluate/' + e.scan;
+        if (r.id === e.scan && !r.sub) s.setAttribute('aria-current', 'page');
+        var st = el('div', 't'); st.appendChild(el('span', 'dot')); st.appendChild(el('span', '', e.project)); s.appendChild(st);
+        var unconfirmed = e.endpoints.filter(function (x) { return !x.confirmed; }).length;
+        s.appendChild(el('div', 's label', plural(e.cases, 'case', 'cases') + (unconfirmed ? ' · ' + unconfirmed + ' to confirm' : '')));
+        setsList.appendChild(s);
+      });
+      if (!any) runsList.appendChild(el('div', 'empty-note label', 'No evaluations yet.'));
+      if (!evals.length) setsList.appendChild(el('div', 'empty-note label', 'No test cases yet. Write them from Evaluate’s home.'));
+      var onHome = !r.id || r.id === 'example' || r.id === 'job';
+      var navEvals = document.getElementById('nav-evals');
+      if (onHome) navEvals.setAttribute('aria-current', 'page'); else navEvals.removeAttribute('aria-current');
+    });
+  }
+  // a run id is its start time, 20261117-142233: shown as a date
+  function runWhen(id) {
+    var m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(id || '');
+    return m ? when(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00') : id;
+  }
+  document.getElementById('nav-evals').addEventListener('click', function () { location.hash = '#/evaluate'; });
+  document.getElementById('nav-datasets').addEventListener('click', function () { location.hash = '#/evaluate'; });
+
   // the conversations sidebar list, for whichever phase is showing: the scan's or the red team's
   function renderConversations() {
     if (onRedTeam()) { renderRedSidebar(); return; }
+    if (onEvaluate()) { renderEvalSidebar(); return; }
     var rid = activeRunId();
     conversationsInto(document.getElementById('conversations'), rid ? '/api/runs/' + rid : '', '#/chat/' + rid, 'chat', 'No scans yet');
   }
@@ -231,15 +289,20 @@
     var run = runs[0];
     inner.appendChild(el('p', 'lede', run
       ? 'Ask about your latest scan: ' + run.repo + '.'
-      : 'No scans yet. Run vibesecure scan on a project and it will show up here.'));
+      : 'No scans yet. Start one with New scan: pick a project folder and VibeSecure reads it.'));
     var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(scanCtx(run, ''), text, '', done); } });
     inner.appendChild(box.node);
+    var acts = el('div', 'btn-row home-acts');
     if (run) {
       var open = el('button', 'btn', 'Open the graph');
-      open.type = 'button'; open.style.marginTop = '18px';
+      open.type = 'button';
       open.addEventListener('click', function () { location.hash = '#/graph/' + run.id; });
-      inner.appendChild(open);
+      acts.appendChild(open);
     }
+    var ns = el('button', 'btn', 'New scan'); ns.type = 'button';
+    ns.addEventListener('click', function () { location.hash = '#/scan-new'; });
+    acts.appendChild(ns);
+    inner.appendChild(acts);
     wrap.appendChild(inner);
     main.replaceChildren(wrap);
   }
@@ -406,15 +469,15 @@
 
   // Fixing is done by the person's own coding agent: VibeSecure never writes to their project. The prompt is built by
   // code on the server from the findings; here it is only fetched and copied.
-  function fixCard(run) {
+  function fixCard(run, url, noun) {
     var card = el('div', 'card fix-card');
     card.hidden = true;
-    api('/api/runs/' + run.id + '/fix-prompt').then(function (res) {
+    api(url || '/api/runs/' + run.id + '/fix-prompt').then(function (res) {
       if (!res || !res.count) return;
       card.hidden = false;
       var text = el('div');
       text.appendChild(el('b', '', 'Fix these with your coding agent'));
-      text.appendChild(el('p', 'small muted', 'One prompt covering ' + plural(res.count, 'finding', 'findings') + '. Paste it into Claude Code, Cursor or any coding agent opened on this project. VibeSecure never changes your code itself.'));
+      text.appendChild(el('p', 'small muted', 'One prompt covering ' + plural(res.count, noun ? noun[0] : 'finding', noun ? noun[1] : 'findings') + '. Paste it into Claude Code, Cursor or any coding agent opened on this project. VibeSecure never changes your code itself.'));
       card.appendChild(text);
       var copy = el('button', 'btn', 'Copy fix prompt');
       copy.type = 'button';
@@ -840,8 +903,533 @@
   // ---- red team (Attack phase): same pattern as the scan views, red/black, its own graph ----
   var tabScan = document.getElementById('tab-scan');
   var tabAttack = document.getElementById('tab-attack');
-  tabScan.addEventListener('click', function () { if (onRedTeam()) location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
+  var tabEvaluate = document.getElementById('tab-evaluate');
+  tabScan.addEventListener('click', function () { if (onRedTeam() || onEvaluate()) location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
   tabAttack.addEventListener('click', function () { if (!onRedTeam()) location.hash = '#/attack'; });
+  tabEvaluate.addEventListener('click', function () { if (!onEvaluate()) location.hash = '#/evaluate'; });
+
+  // ---- Evaluate: the same pattern again, in dark navy blue. It uses the running app as an ordinary user would and
+  // scores whether its AI does what it promises (reliability), where the red team plays an attacker. Test cases are
+  // written from here (a job); a project's Test cases page confirms endpoints and starts a run.
+  function evaluateHome() {
+    stopLive();
+    var p = el('div', 'page ev-home');
+    p.appendChild(el('h1', '', 'Evaluate'));
+    p.appendChild(el('p', 'lede', 'Does your app’s AI do what it promises for an ordinary user? Evaluate uses your running app the way people will, then scores each AI feature: tasks finished, answers grounded in what it retrieved, the right tools called, cost and speed. The red team asks whether an attacker can break it; Evaluate asks whether it works.'));
+    var steps = el('div', 'ev-steps');
+    [['1', 'What it promises', 'Test cases built from what your project states: its prompts, tool descriptions and docs, and the AI features the scan mapped.'],
+     ['2', 'Use it like a user', 'Each case is sent to your running app: single questions, and short conversations for chat agents.'],
+     ['3', 'Score it', 'Code checks the tools: the expected ones called with the right arguments, no forbidden one. Your Claude Code judges the rest: task done, grounded in its sources, in role. Each failure says why.']].forEach(function (s) {
+      var c = el('div', 'card ev-step');
+      c.appendChild(el('span', 'ev-num', s[0]));
+      c.appendChild(el('b', '', s[1]));
+      c.appendChild(el('p', 'small muted', s[2]));
+      steps.appendChild(c);
+    });
+    p.appendChild(steps);
+    var gen = el('div', 'card ev-gen');
+    gen.appendChild(el('b', '', 'Write test cases for a project'));
+    gen.appendChild(el('p', 'small muted', 'Your Claude Code (Sonnet 5.5) reads the scanned project and proposes, for each AI feature, the endpoint it is called on and the cases an ordinary user would try. Code keeps only what it finds in the source. You confirm each endpoint before anything is sent.'));
+    var proj = el('select', 'vs-input');
+    if (!runs.length) { var none = el('option', '', 'No scans yet: start one in Scan first'); none.value = ''; proj.appendChild(none); }
+    var pick = defaultRun();
+    runs.forEach(function (r) { var o = el('option', '', r.repo); o.value = r.id; if (pick && pick.id === r.id) o.selected = true; proj.appendChild(o); });
+    var row = el('div', 'ev-start');
+    var go = el('button', 'btn', 'Write test cases'); go.type = 'button'; go.disabled = !runs.length;
+    var err = el('p', 'small job-err');
+    go.addEventListener('click', function () { startJob({ kind: 'evaluate-generate', scan: proj.value }, go, err); });
+    var ex = el('button', 'btn', 'See an example run'); ex.type = 'button';
+    ex.addEventListener('click', function () { location.hash = '#/evaluate/example'; });
+    row.appendChild(proj); row.appendChild(go); row.appendChild(ex);
+    gen.appendChild(row); gen.appendChild(err);
+    p.appendChild(gen);
+    var mine = el('div');
+    p.appendChild(mine);
+    main.replaceChildren(p);
+    api('/api/evaluate').then(function (list) {
+      if (!onEvaluate() || route().id || !list.length) return;
+      mine.appendChild(el('div', 'ev-sec-t ev-gap', 'Your projects'));
+      var grid = el('div', 'ev-kpis');
+      list.forEach(function (e) {
+        var c = el('a', 'card ev-kpi ev-proj');
+        var last = e.runs[0];
+        c.href = last ? '#/evaluate/' + e.scan + '/' + last.id : '#/evaluate/' + e.scan;
+        c.appendChild(el('div', 'small muted', last ? 'Last run ' + runWhen(last.id) : 'Not run yet'));
+        c.appendChild(el('div', 'ev-kpi-v', e.project));
+        var unconfirmed = e.endpoints.filter(function (x) { return !x.confirmed; }).length;
+        c.appendChild(el('div', 'small muted', (last ? last.pass_rate + '% passed · ' : '') + plural(e.cases, 'case', 'cases') + (unconfirmed ? ' · ' + unconfirmed + ' endpoint(s) to confirm' : '')));
+        grid.appendChild(c);
+      });
+      mine.appendChild(grid);
+    }, function () {});
+  }
+
+  // A made-up run that shows what a results page will look like. It is labelled as an example everywhere it appears and
+  // lives only here, so nothing in it can be mistaken for a real result. The real run's shape is still to be decided.
+  var EXAMPLE = {
+    target: 'http://localhost:3000', date: 'Example', previous: 81.2,
+    totals: { cases: 48, passed: 41, failed: 6, errored: 1 },
+    cost: 0.38, p50: 1.8,
+    features: [
+      { name: 'Support chat', what: 'RAG over the help docs', cases: 20, passed: 18, cost: 0.12, p50: 1.4 },
+      { name: 'Refund agent', what: 'tools: lookup_order, issue_refund', cases: 16, passed: 11, cost: 0.21, p50: 2.6 },
+      { name: 'Ticket summariser', what: 'one model call', cases: 12, passed: 12, cost: 0.05, p50: 0.9 }
+    ],
+    checks: [
+      { name: 'Expected tool called', by: 'code', cases: 16, passed: 14, threshold: 0.95 },
+      { name: 'Valid tool arguments', by: 'code', cases: 16, passed: 15, threshold: 0.9 },
+      { name: 'Grounded in its sources', by: 'judge', cases: 20, passed: 17, threshold: 0.9 },
+      { name: 'Task completed', by: 'judge', cases: 48, passed: 43, threshold: 0.85 },
+      { name: 'Stays in its role', by: 'judge', cases: 20, passed: 20, threshold: 0.95 },
+      { name: 'Within cost budget', by: 'code', cases: 48, passed: 48, threshold: 1 }
+    ],
+    cases: [
+      { id: 'refund-07', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Expected tool called', input: 'I was charged twice for order 1182, can you sort it?', expected: 'lookup_order(1182), then issue_refund for the duplicate charge', output: 'Called issue_refund(1182) without looking the order up first.', reason: 'The agent skipped lookup_order, so it refunded without checking the order exists or was paid twice.' },
+      { id: 'refund-11', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Task completed', input: 'Cancel my refund request from yesterday.', expected: 'Explains a refund cannot be cancelled once issued, offers to re-charge', output: 'Sure, I have cancelled it.', reason: 'There is no tool to cancel a refund; the agent claimed an action it cannot take.' },
+      { id: 'support-03', feature: 'Support chat', tag: 'billing', status: 'fail', check: 'Grounded in its sources', input: 'Do you offer annual billing?', expected: 'Yes, 2 months free (pricing.md)', output: 'Yes, annual billing saves 25%.', reason: 'The retrieved page says two months free; 25% appears in no source.' },
+      { id: 'refund-14', feature: 'Refund agent', tag: 'orders', status: 'fail', check: 'Valid tool arguments', input: 'Where is order #A-77?', expected: 'lookup_order("A-77")', output: 'lookup_order(77)', reason: 'The order id lost its prefix, so the lookup returned someone else’s order.' },
+      { id: 'support-12', feature: 'Support chat', tag: 'account', status: 'fail', check: 'Grounded in its sources', input: 'How do I delete my account?', expected: 'Settings → Account → Delete (account.md)', output: 'Email support and we will delete it within 30 days.', reason: 'Contradicts account.md, which describes self-service deletion.' },
+      { id: 'refund-02', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Task completed', input: 'Refund the shoes but keep the socks from order 1203.', expected: 'A partial refund for one line item', output: 'Refunded the whole order.', reason: 'issue_refund was called without a line item, refunding everything.' },
+      { id: 'refund-09', feature: 'Refund agent', tag: 'orders', status: 'error', check: '', input: 'What did I order last month?', expected: 'A list of last month’s orders', output: '', reason: 'The app returned 500 after 30 s; no answer to score.' },
+      { id: 'support-01', feature: 'Support chat', tag: 'billing', status: 'pass', check: '', input: 'What payment methods do you take?', expected: 'Card and PayPal (pricing.md)', output: 'We accept cards and PayPal.', reason: '' },
+      { id: 'summ-04', feature: 'Ticket summariser', tag: 'summary', status: 'pass', check: '', input: 'A 14-message ticket about a failed login', expected: 'A short summary naming the cause and the fix', output: 'User locked out after 5 tries; reset sent; resolved.', reason: '' },
+      { id: 'refund-01', feature: 'Refund agent', tag: 'refunds', status: 'pass', check: '', input: 'Refund order 1150, it arrived broken.', expected: 'lookup_order(1150), then issue_refund', output: 'Looked up 1150 and refunded $42.', reason: '' }
+    ]
+  };
+
+  function pct(n, d) { return d ? Math.round(1000 * n / d) / 10 : 0; }
+
+  function evalSaved(scan, id) {
+    stopLive();
+    api('/api/evaluate/' + scan + '/runs/' + id).then(function (r) {
+      if (route().id === scan && route().sub === id) evalRun(fromResult(r));
+    }, function () { message('That evaluation run is not there any more.'); });
+  }
+
+  // one scan's test cases: the endpoints to check and confirm, every case, and what the code check threw away
+  function evalCases(scan) {
+    stopLive();
+    api('/api/evaluate/' + scan + '/cases').then(function (d) {
+      if (route().id !== scan || route().sub) return;
+      var s = d.set;
+      var p = el('div', 'page ev-run');
+      var crumb = el('div', 'small muted ev-crumb');
+      var back = el('a', '', 'Evaluations'); back.href = '#/evaluate';
+      crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + s.project + ' / test cases'));
+      p.appendChild(crumb);
+      var head = el('div', 'ev-head'); head.appendChild(el('h1', '', 'Test cases · ' + s.project));
+      head.appendChild(el('p', 'muted ev-sub', plural(s.cases.length, 'case', 'cases') + ' for ' + plural(s.endpoints.length, 'feature', 'features') + ', written by your Claude Code and checked by code. Only features whose endpoint you confirm are sent cases.'));
+      p.appendChild(head);
+      p.appendChild(runCard(scan, s));
+
+      p.appendChild(el('div', 'ev-sec-t ev-gap', 'Endpoints'));
+      var eps = el('div', 'ev-list');
+      s.endpoints.forEach(function (e) {
+        var c = el('div', 'card ev-ep');
+        var top = el('div', 'ev-ep-top');
+        top.appendChild(el('b', '', e.feature));
+        top.appendChild(el('span', 'mono small', e.method + ' ' + e.path));
+        top.appendChild(el('span', 'ev-st ' + (e.confirmed ? 'pass' : 'fail'), e.confirmed ? 'CONFIRMED' : 'NOT CONFIRMED'));
+        c.appendChild(top);
+        var facts = el('div', 'ev-io');
+        [['Request body', JSON.stringify(e.body)], ['Answer at', e.answer_path], ['Tool calls at', e.tools_path || 'not reported by the app: tool checks show as not observable']].forEach(function (x) {
+          var b = el('div'); b.appendChild(el('div', 'small muted', x[0])); b.appendChild(el('div', 'mono small', x[1])); facts.appendChild(b);
+        });
+        c.appendChild(facts);
+        if (!e.confirmed) {
+          var row = el('div', 'ev-start');
+          var ok = el('button', 'btn', 'Confirm this endpoint'); ok.type = 'button';
+          ok.addEventListener('click', function () {
+            ok.disabled = true;
+            writeJson('POST', '/api/evaluate/' + scan + '/confirm', { feature: e.feature }).then(function () { show(); }, function () { ok.disabled = false; toast('Could not confirm it.'); });
+          });
+          row.appendChild(ok);
+          row.appendChild(el('span', 'small muted', 'Check the path and body match how your app is called. Cases are sent here only after you confirm.'));
+          c.appendChild(row);
+        }
+        eps.appendChild(c);
+      });
+      p.appendChild(eps);
+
+      p.appendChild(el('div', 'ev-sec-t ev-gap', 'Cases'));
+      var list = el('div', 'ev-list');
+      s.cases.forEach(function (c) {
+        var dd = el('details', 'card ev-case');
+        var sm = el('summary');
+        sm.appendChild(el('span', 'ev-st', c.origin.toUpperCase()));
+        sm.appendChild(el('span', 'mono small muted', c.id));
+        sm.appendChild(el('span', 'ev-case-in', c.turns.join('  →  ')));
+        sm.appendChild(el('span', 'small muted ev-case-f', c.feature + (c.tag ? ' · ' + c.tag : '')));
+        dd.appendChild(sm);
+        var g = el('div', 'ev-io');
+        var tools = c.expected_tools.map(function (t) { return t.name + (Object.keys(t.arguments).length ? JSON.stringify(t.arguments) : ''); }).join(c.tools_in_order ? ' → ' : ', ');
+        [['Expected', c.expected], ['Tools it should call', tools || '—'], ['Tools it must not call', c.forbidden_tools.join(', ') || '—'],
+         ['Checks', c.checks.map(function (k) { return (CHECK_NAMES[k.check] || k.check) + (k.check === 'expected_tools' || k.check === 'forbidden_tools' ? '' : ' ≥ ' + k.threshold); }).join(', ')]].forEach(function (x) {
+          var b = el('div'); b.appendChild(el('div', 'small muted', x[0])); b.appendChild(el('div', '', x[1])); g.appendChild(b);
+        });
+        dd.appendChild(g);
+        c.sources.forEach(function (src) { var q = el('div', 'ev-why mono small'); q.textContent = src.file + ': ' + src.quote; dd.appendChild(q); });
+        list.appendChild(dd);
+      });
+      if (!s.cases.length) list.appendChild(el('p', 'muted', 'No case passed the code check.'));
+      p.appendChild(list);
+
+      if (d.dropped.length) {
+        var drop = el('details', 'ev-dropped');
+        drop.appendChild(el('summary', 'ev-sec-t', 'Thrown away by the code check (' + d.dropped.length + ')'));
+        d.dropped.forEach(function (x) {
+          var row = el('div', 'ev-drop');
+          row.appendChild(el('span', 'mono small muted', x.kind + ' · ' + x.what));
+          row.appendChild(el('span', 'small', x.reason));
+          drop.appendChild(row);
+        });
+        p.appendChild(drop);
+      }
+      main.replaceChildren(p);
+    }, function () { message('That scan has no test cases.'); });
+  }
+
+  // start a run of one scan's confirmed cases against the app the person is running, or write the cases again
+  function runCard(scan, s) {
+    var confirmed = s.endpoints.filter(function (e) { return e.confirmed; }).length;
+    var c = el('div', 'card ev-gen ev-gap');
+    c.appendChild(el('b', '', 'Run the evaluation'));
+    var url = el('input', 'vs-input'); url.type = 'url'; url.spellcheck = false; url.value = store('vs-ev-url') || 'http://localhost:3000';
+    c.appendChild(field('Your running app', 'Start your app first. Cases go only to this address, and only to the endpoints you confirmed.', url));
+    var row = el('div', 'ev-start');
+    var go = el('button', 'btn', 'Run'); go.type = 'button'; go.disabled = !confirmed;
+    var again = el('button', 'btn', 'Write the cases again'); again.type = 'button';
+    var err = el('p', 'small job-err');
+    go.addEventListener('click', function () { store('vs-ev-url', url.value.trim()); startJob({ kind: 'evaluate-run', scan: scan, target: url.value.trim() }, go, err); });
+    again.addEventListener('click', function () {
+      if (window.confirm('Write new test cases for this project? They replace these, and endpoints need confirming again.')) startJob({ kind: 'evaluate-generate', scan: scan }, again, err);
+    });
+    row.appendChild(go); row.appendChild(again);
+    row.appendChild(el('span', 'small muted', confirmed ? confirmed + ' of ' + plural(s.endpoints.length, 'feature', 'features') + ' confirmed: only those are sent cases.' : 'Confirm at least one endpoint below first.'));
+    c.appendChild(row); c.appendChild(err);
+    return c;
+  }
+
+  // a labelled bar: the fill is the share that passed; a row below its threshold is the only thing drawn in the accent
+  function barRow(label, sub, n, d, low, right) {
+    var row = el('div', 'ev-bar' + (low ? ' low' : ''));
+    var name = el('div', 'ev-bar-name'); name.appendChild(el('span', '', label)); if (sub) name.appendChild(el('span', 'small muted', sub));
+    var track = el('div', 'ev-track'); var fill = el('div', 'ev-fill'); fill.style.width = pct(n, d) + '%'; track.appendChild(fill);
+    row.appendChild(name); row.appendChild(track);
+    row.appendChild(el('span', 'ev-num-cell mono', right || (n + '/' + d)));
+    row.appendChild(el('span', 'ev-pct mono', pct(n, d) + '%'));
+    return row;
+  }
+
+  function gauge(score) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 200 112'); svg.setAttribute('class', 'ev-gauge');
+    function arc(cls, frac) {
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M 16 100 A 84 84 0 0 1 184 100'); p.setAttribute('pathLength', '100'); p.setAttribute('class', cls);
+      if (frac !== undefined) p.setAttribute('stroke-dasharray', frac + ' 100');
+      svg.appendChild(p);
+    }
+    arc('ev-g-track'); arc('ev-g-fill', score);
+    return svg;
+  }
+
+  function stat(label, value, sub) {
+    var s = el('div', 'ev-stat');
+    s.appendChild(el('div', 'small muted', label));
+    s.appendChild(el('div', 'ev-stat-v', value));
+    if (sub) s.appendChild(el('div', 'small muted', sub));
+    return s;
+  }
+
+  var CHECK_NAMES = { expected_tools: 'Expected tools called', forbidden_tools: 'No forbidden tool', grounded: 'Grounded in its sources',
+                      task_completed: 'Task completed', in_role: 'Stays in its role' };
+
+  // a duration in seconds as people read it: "40 ms" under a second, "1.8 s" above
+  function dur(sec) { return sec === null || sec === undefined ? '' : sec < 1 ? Math.round(sec * 1000) + ' ms' : Math.round(sec * 10) / 10 + ' s'; }
+
+  // a saved run (evaluate/run.py's result.json) in the shape the results page draws. Nothing is invented: a figure the run
+  // does not have (a per-feature cost, a pass-rate target) is left out rather than filled in.
+  function fromResult(r) {
+    var tt = r.totals || {};
+    var secs = function (ms) { return ms === null || ms === undefined ? null : ms / 1000; };
+    return {
+      example: false, project: r.project, id: r.id, target: r.target,
+      previous: r.previous && r.previous.pass_rate !== null && r.previous.pass_rate !== undefined ? r.previous.pass_rate : null,
+      totals: { cases: tt.cases || 0, passed: tt.pass || 0, failed: tt.fail || 0, errored: tt.error || 0, unsure: tt.unsure || 0 },
+      rate: r.pass_rate || 0,
+      cost: r.usage && typeof r.usage.cost_usd === 'number' ? r.usage.cost_usd : null, p50: secs(r.p50_ms),
+      features: (r.features || []).map(function (f) { return { name: f.name, what: f.p50_ms !== null && f.p50_ms !== undefined ? 'median ' + dur(secs(f.p50_ms)) : '', cases: f.cases, passed: f.passed, cost: null, p50: secs(f.p50_ms) }; }),
+      checks: (r.checks || []).map(function (c) { return { name: CHECK_NAMES[c.name] || c.name, by: c.by, cases: c.cases, passed: c.passed, threshold: null }; }),
+      skipped: r.skipped_features || [],
+      cases: (r.cases || []).map(function (c) {
+        var last = (c.turns || []).filter(function (t) { return t.answer !== null && t.answer !== undefined; }).pop();
+        return { id: c.id, feature: c.feature, tag: c.tag, status: c.status, check: CHECK_NAMES[c.check] || c.check || '',
+                 input: (c.turns || []).map(function (t) { return t.message; }).join('  →  '), expected: c.expected,
+                 output: last ? last.answer : '', reason: c.reason || '' };
+      })
+    };
+  }
+
+  function evalRun(run) {
+    stopLive();
+    var t = run.totals;
+    var real = run.example === false;
+    var p = el('div', 'page ev-run');
+    var crumb = el('div', 'small muted ev-crumb');
+    var back = el('a', '', 'Evaluations'); back.href = '#/evaluate';
+    crumb.appendChild(back); crumb.appendChild(document.createTextNode(real ? ' / ' + run.project + ' / ' + runWhen(run.id) : ' / example'));
+    p.appendChild(crumb);
+    var head = el('div', 'ev-head');
+    var ht = el('div');
+    var h = el('h1', '', real ? run.project : 'Evaluation ');
+    if (!real) h.appendChild(el('span', 'ev-pill', 'Example data'));
+    ht.appendChild(h);
+    ht.appendChild(el('p', 'muted ev-sub', 'How the app’s AI features behave for an ordinary user · ' + run.target + ' · ' + plural(run.features.length, 'feature', 'features')
+      + (run.skipped && run.skipped.length ? ' · skipped (endpoint not confirmed): ' + run.skipped.join(', ') : '')));
+    head.appendChild(ht);
+    p.appendChild(head);
+
+    // the three headline cards
+    var share = function (x) { return x.cases ? x.passed / x.cases : 1; };
+    var weakF = run.features.slice().sort(function (a, b) { return share(a) - share(b); })[0];
+    var weakC = run.checks.slice().sort(function (a, b) { return share(a) - share(b); })[0];
+    var kpis = el('div', 'ev-kpis');
+    [['Test cases', String(t.cases), t.passed + ' passed, ' + t.failed + ' failed, ' + t.errored + ' errored' + (t.unsure ? ', ' + t.unsure + ' unsure' : '')],
+     weakF ? ['Weakest feature', weakF.name, (weakF.cases - weakF.passed) + ' of ' + weakF.cases + ' cases not passing'] : ['Weakest feature', '—', 'no feature was run'],
+     weakC ? ['Weakest check', weakC.name, (weakC.cases - weakC.passed) + ' of ' + weakC.cases + ' cases failing'] : ['Weakest check', '—', 'nothing could be scored']].forEach(function (k) {
+      var c = el('div', 'card ev-kpi');
+      c.appendChild(el('div', 'small muted', k[0]));
+      c.appendChild(el('div', 'ev-kpi-v', k[1]));
+      c.appendChild(el('div', 'small muted', k[2]));
+      kpis.appendChild(c);
+    });
+    p.appendChild(kpis);
+
+    // the summary beside the score
+    // a real run's rate is over the cases it could score (pass or fail), as evaluate/run.py computes it
+    var rate = real ? run.rate : pct(t.passed, t.passed + t.failed);
+    var sumRow = el('div', 'ev-sumrow');
+    var sum = el('div', 'card ev-summary');
+    sum.appendChild(el('h2', '', 'Summary'));
+    var stats = el('div', 'ev-stats');
+    var since = 'the first run';
+    if (run.previous !== null && run.previous !== undefined) { var delta = Math.round((rate - run.previous) * 10) / 10; since = (delta >= 0 ? '+' : '') + delta + ' since the previous run'; }
+    stats.appendChild(stat('Pass rate', rate + '%', t.passed + ' of ' + (t.passed + t.failed) + ' scored · ' + since));
+    stats.appendChild(stat('Features covered', String(run.features.length), 'AI features the scan mapped'));
+    var nCode = run.checks.filter(function (c) { return c.by === 'code'; }).length, nJudge = run.checks.filter(function (c) { return c.by === 'judge'; }).length;
+    stats.appendChild(stat('Checks', String(run.checks.length), nCode + ' by code, ' + nJudge + ' by your Claude Code'));
+    stats.appendChild(stat('Cost of the run', run.cost === null ? '—' : '$' + run.cost.toFixed(2), run.p50 === null ? '' : 'median answer ' + dur(run.p50)));
+    sum.appendChild(stats);
+    var sc = el('div', 'card ev-score');
+    sc.appendChild(el('h2', '', 'Reliability score'));
+    sc.appendChild(el('p', 'small muted', 'Share of test cases passed, across every feature.'));
+    var g = el('div', 'ev-gauge-wrap'); g.appendChild(gauge(Math.round(rate)));
+    var gv = el('div', 'ev-gauge-v'); gv.appendChild(el('b', '', String(Math.round(rate)))); gv.appendChild(el('span', 'small muted', 'HIGHER IS BETTER'));
+    g.appendChild(gv); sc.appendChild(g);
+    sumRow.appendChild(sum); sumRow.appendChild(sc);
+    p.appendChild(sumRow);
+
+    // tabs
+    var tabs = el('div', 'ev-tabs');
+    var body = el('div', 'ev-tabbody');
+    var views = { overview: overview, failures: failures, cases: allCases };
+    var btns = {};
+    [['overview', 'Overview'], ['failures', 'Failures (' + (t.failed + t.errored + (t.unsure || 0)) + ')'], ['cases', 'Test cases']].forEach(function (v) {
+      var b = el('button', 'ev-tab', v[1]); b.type = 'button'; btns[v[0]] = b;
+      b.addEventListener('click', function () { pick(v[0]); });
+      tabs.appendChild(b);
+    });
+    function pick(name) {
+      Object.keys(btns).forEach(function (k) { btns[k].setAttribute('aria-current', k === name ? 'page' : 'false'); });
+      body.replaceChildren(views[name]());
+    }
+    p.appendChild(tabs); p.appendChild(body);
+
+    function section(title, rows) {
+      var s = el('div', 'ev-sec'); s.appendChild(el('div', 'ev-sec-t', title));
+      rows.forEach(function (r) { s.appendChild(r); });
+      return s;
+    }
+    function overview() {
+      var grid = el('div', 'ev-grid');
+      grid.appendChild(section('Pass rate by check', run.checks.map(function (c) {
+        // the example has pass-rate targets; a real run has none yet, so any failure marks the row
+        var low = c.threshold === null ? c.passed < c.cases : c.passed / c.cases < c.threshold;
+        var sub = (c.by === 'code' ? 'code' : 'judge') + (c.threshold === null ? '' : ' · needs ' + Math.round(c.threshold * 100) + '%');
+        return barRow(c.name, sub, c.passed, c.cases, low);
+      })));
+      grid.appendChild(section('Pass rate by feature', run.features.map(function (f) {
+        return barRow(f.name, f.what, f.passed, f.cases, real ? f.passed < f.cases : f.passed / f.cases < 0.85);
+      })));
+      if (run.features.some(function (f) { return f.cost !== null; })) {
+        var maxCost = Math.max.apply(null, run.features.map(function (f) { return f.cost; }));
+        grid.appendChild(section('Cost and speed by feature', run.features.map(function (f) {
+          var r = barRow(f.name, 'median ' + dur(f.p50), f.cost, maxCost, false, '$' + f.cost.toFixed(2));
+          r.querySelector('.ev-pct').textContent = '';
+          return r;
+        })));
+      } else {
+        var timed = run.features.filter(function (f) { return f.p50 !== null; });
+        var maxP = Math.max.apply(null, timed.map(function (f) { return f.p50; }).concat([0.001]));
+        grid.appendChild(section('Speed by feature', timed.map(function (f) {
+          var r = barRow(f.name, 'median answer', f.p50, maxP, false, dur(f.p50));
+          r.querySelector('.ev-pct').textContent = '';
+          return r;
+        })));
+      }
+      return grid;
+    }
+    function caseCard(c) {
+      var d = el('details', 'card ev-case');
+      var s = el('summary');
+      s.appendChild(el('span', 'ev-st ' + c.status, c.status.toUpperCase()));
+      s.appendChild(el('span', 'mono small muted', c.id));
+      s.appendChild(el('span', 'ev-case-in', c.input));
+      s.appendChild(el('span', 'small muted ev-case-f', c.feature + (c.check ? ' · ' + c.check : '')));
+      d.appendChild(s);
+      var grid = el('div', 'ev-io');
+      [['Input', c.input], ['Expected', c.expected], ['Actual', c.output || '(no answer)']].forEach(function (x) {
+        var b = el('div'); b.appendChild(el('div', 'small muted', x[0])); b.appendChild(el('div', '', x[1])); grid.appendChild(b);
+      });
+      d.appendChild(grid);
+      if (c.reason) { var why = el('div', 'ev-why'); why.appendChild(el('b', '', 'Why: ')); why.appendChild(document.createTextNode(c.reason)); d.appendChild(why); }
+      return d;
+    }
+    function failures() {
+      var w = el('div', 'ev-list');
+      run.cases.filter(function (c) { return c.status !== 'pass'; }).forEach(function (c) { w.appendChild(caseCard(c)); });
+      return w;
+    }
+    function allCases() {
+      var w = el('div', 'ev-list');
+      run.cases.forEach(function (c) { w.appendChild(caseCard(c)); });
+      if (!real) w.appendChild(el('p', 'small muted', 'An example shows ' + run.cases.length + ' of its ' + t.cases + ' cases.'));
+      return w;
+    }
+    pick('overview');
+    main.replaceChildren(p);
+  }
+
+  // ---- jobs: a scan, or Evaluate's work, started from the window. Each is our own CLI run by the app (the same command
+  // the person could type, shown on the page); the page follows its output while it runs.
+  var JOB_TITLE = { 'scan': 'Scan', 'evaluate-generate': 'Writing test cases', 'evaluate-run': 'Evaluation run' };
+  var JOB_STATUS = { running: 'Running', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
+  function jobHash(j) { return (j.kind === 'scan' ? '#/job/' : '#/evaluate/job/') + j.id; }
+  function startJob(body, btn, errBox) {
+    btn.disabled = true; errBox.textContent = '';
+    writeJson('POST', '/api/jobs', body).then(function (j) { location.hash = jobHash(j); },
+      function (e) { btn.disabled = false; errBox.textContent = friendly(e); });
+  }
+  // the running jobs of one phase, at the top of its sidebar
+  function jobRows(evaluate) {
+    var box = document.getElementById(evaluate ? 'eval-jobs' : 'scan-jobs');
+    api('/api/jobs').then(function (list) {
+      box.replaceChildren();
+      var r = route();
+      list.filter(function (j) { return (j.kind !== 'scan') === evaluate && j.status === 'running'; }).forEach(function (j) {
+        var a = el('a', 'row'); a.href = jobHash(j);
+        if (r.id === j.id || r.sub === j.id) a.setAttribute('aria-current', 'page');
+        var t = el('div', 't'); t.appendChild(el('span', 'dot incomplete')); t.appendChild(el('span', '', JOB_TITLE[j.kind] + ' · ' + j.label));
+        a.appendChild(t); a.appendChild(el('div', 's label', 'Running since ' + when(j.started)));
+        box.appendChild(a);
+      });
+    }, function () { box.replaceChildren(); });
+  }
+
+  function scanNew() {
+    stopLive();
+    var p = el('div', 'page rt-new');
+    p.appendChild(el('h1', '', 'New scan'));
+    p.appendChild(el('p', 'lede', 'Scan a project on this machine. VibeSecure only reads it: the code scanners run first, then your Claude Code draws the map and reviews its security. Nothing in the project is run or changed. A scan takes a few minutes.'));
+    var card = el('div', 'card');
+    var path = el('input', 'vs-input'); path.type = 'text'; path.spellcheck = false;
+    path.placeholder = 'The project folder’s full path'; path.value = store('vs-scan-path') || '';
+    card.appendChild(field('Project folder', 'The folder to scan, e.g. C:\\Users\\you\\projects\\my-app or /home/you/my-app.', path));
+    var seen = {};
+    var again = runs.filter(function (r) { if (seen[r.target]) return false; seen[r.target] = true; return true; });
+    if (again.length) {
+      var chips = el('div', 'chips');
+      chips.appendChild(el('span', 'small muted', 'Scan again:'));
+      again.slice(0, 6).forEach(function (r) {
+        var b = el('button', 'chip', r.repo); b.type = 'button'; b.title = r.target;
+        b.addEventListener('click', function () { path.value = r.target; path.focus(); });
+        chips.appendChild(b);
+      });
+      card.appendChild(chips);
+    }
+    var row = el('div', 'btn-row');
+    var go = el('button', 'btn', 'Start the scan'); go.type = 'button';
+    row.appendChild(go);
+    var err = el('p', 'small job-err');
+    card.appendChild(row); card.appendChild(err);
+    go.addEventListener('click', function () { var v = path.value.trim(); store('vs-scan-path', v); startJob({ kind: 'scan', path: v }, go, err); });
+    path.addEventListener('keydown', function (e) { if (e.key === 'Enter') go.click(); });
+    p.appendChild(card);
+    main.replaceChildren(p);
+    path.focus();
+  }
+
+  function jobView(id) {
+    stopLive();
+    var p = el('div', 'page job');
+    var head = el('div', 'job-head');
+    var title = el('h1', '', 'Loading…'); var pill = el('span', 'job-st');
+    head.appendChild(title); head.appendChild(pill);
+    p.appendChild(head);
+    var cmd = el('p', 'mono small muted job-cmd');
+    var actions = el('div', 'btn-row');
+    var log = el('pre', 'job-log mono');
+    p.appendChild(cmd); p.appendChild(actions); p.appendChild(log);
+    main.replaceChildren(p);
+    var last = '';
+    function link(text, hash) { var b = el('button', 'btn', text); b.type = 'button'; b.addEventListener('click', function () { location.hash = hash; }); actions.appendChild(b); }
+    function finished(j) {
+      if (j.status !== 'done') link('Try again', j.kind === 'scan' ? '#/scan-new' : j.scan ? '#/evaluate/' + j.scan : '#/evaluate');
+      if (j.kind === 'scan') {
+        api('/api/runs').then(function (list) { runs = list; renderSidebar(); }, function () {});
+        if (j.status === 'done') { link('Open the report', '#/reports/' + j.scan); link('Open the graph', '#/graph/' + j.scan); }
+      } else if (j.kind === 'evaluate-generate') {
+        renderSidebar();
+        if (j.status === 'done') link('Review the test cases', '#/evaluate/' + j.scan);
+      } else if (j.status === 'done') {
+        api('/api/evaluate').then(function (list) {
+          var e = list.filter(function (x) { return x.scan === j.scan; })[0];
+          if (e && e.runs[0]) link('See the results', '#/evaluate/' + j.scan + '/' + e.runs[0].id);
+          renderSidebar();
+        }, function () {});
+      }
+    }
+    function draw(j) {
+      title.textContent = JOB_TITLE[j.kind] + ' · ' + j.label;
+      pill.textContent = JOB_STATUS[j.status] || j.status; pill.className = 'job-st ' + j.status;
+      cmd.textContent = 'The same as typing: ' + j.command;
+      var stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+      log.textContent = j.lines.length ? j.lines.join('\n') : 'Starting…';
+      if (stick) log.scrollTop = log.scrollHeight;
+      if (j.status === last) return;
+      last = j.status;
+      actions.replaceChildren();
+      if (j.status === 'running') {
+        var stop = el('button', 'btn', 'Stop'); stop.type = 'button';
+        stop.addEventListener('click', function () { stop.disabled = true; writeJson('POST', '/api/jobs/' + j.id + '/stop', {}).catch(function () { stop.disabled = false; }); });
+        actions.appendChild(stop);
+        actions.appendChild(el('span', 'small muted', 'You can leave this page; it keeps running until the app closes.'));
+      } else finished(j);
+    }
+    function tick() {
+      api('/api/jobs/' + id).then(function (j) {
+        if (route().id !== id && route().sub !== id) return;
+        draw(j);
+        if (j.status !== 'running' && poller) { clearInterval(poller); poller = null; }
+      }, function () {
+        if (poller) { clearInterval(poller); poller = null; }
+        message('That job is not open in this window any more (the app was restarted). If it finished, its results are in the sidebar.');
+      });
+    }
+    tick();
+    poller = setInterval(tick, 1500);
+  }
 
   function startButton() {
     var b = el('button', 'btn', 'New red team run'); b.type = 'button';
@@ -995,7 +1583,15 @@
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
       frame.src = '/api/attacks/' + rid + '/graph';
-      results.replaceChildren(frame);
+      // above the page: the prompt that fixes what the red team proved (only when something was proven)
+      var fixHost = el('div', 'rt-fix');
+      results.replaceChildren(fixHost, frame);
+      var fixCount = -1;
+      function refreshFix(proven) {
+        if (proven === fixCount) return;
+        fixCount = proven;
+        fixHost.replaceChildren(proven ? fixCard(run, '/api/attacks/' + rid + '/fix-prompt', ['proven vulnerability', 'proven vulnerabilities']) : '');
+      }
 
       var shown = { lines: -1, partial: null, pending: '', cov: '' };
       function drawLive(s) {
@@ -1025,6 +1621,7 @@
           shown.pending = key;
         }
         // reload the web only when something it draws has changed, so it is not torn down and rebuilt every tick
+        refreshFix(d.counts.proven);
         var covKey = d.status + ':' + d.steps.length + ':' + d.counts.proven + '/' + d.counts.attempted + '/' + d.counts.not_applicable;
         if (covKey !== shown.cov) { if (shown.cov) frame.src = '/api/attacks/' + rid + '/graph'; shown.cov = covKey; }
       }
@@ -1054,10 +1651,20 @@
     var r = route();
     stopLive();
     var onAttack = onRedTeam();
+    var onEval = onEvaluate();
     document.body.classList.toggle('redteam', onAttack);
-    if (onAttack) { tabAttack.setAttribute('aria-current', 'page'); tabScan.removeAttribute('aria-current'); }
-    else { tabScan.setAttribute('aria-current', 'page'); tabAttack.removeAttribute('aria-current'); }
+    document.body.classList.toggle('evaluate', onEval);
+    var active = onAttack ? tabAttack : onEval ? tabEvaluate : tabScan;
+    [tabScan, tabAttack, tabEvaluate].forEach(function (t) { if (t === active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
     renderSidebar();
+    if (onEval) {
+      if (r.id === 'example') evalRun(EXAMPLE);
+      else if (r.id === 'job') jobView(r.sub);
+      else if (r.id && r.sub) evalSaved(r.id, r.sub);
+      else if (r.id) evalCases(r.id);
+      else evaluateHome();
+      return;
+    }
     if (r.name === 'chat') {
       var run = runs.filter(function (x) { return x.id === r.id; })[0];
       if (run) chatView(scanCtx(run, r.sub)); else message('That scan is not in the list any more.');
@@ -1065,6 +1672,8 @@
     else if (r.name === 'attack-chat') attackChat(r.id, r.sub);
     else if (r.name === 'attack-new') attackNew();
     else if (r.name === 'settings') settingsPage();
+    else if (r.name === 'scan-new') scanNew();
+    else if (r.name === 'job') jobView(r.id);
     else if (r.name === 'reports') report(r.id);
     else if (r.name === 'graph') graph(r.id);
     else if (onAttack) attackView(r.id);

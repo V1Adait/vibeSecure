@@ -358,7 +358,11 @@ body.redteam .btn:hover { background: rgba(255, 80, 90, .14); }
 .rt-seg-badge { min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; text-align: center; border-radius: 999px; background: #e0484f; color: #fff; font-size: 11px; font-weight: 600; }
 .rt-seg-badge.hidden { display: none; }
 /* the Results screen is the attack web, served as its own page inside this frame */
-.rt-screen.graph-body { overflow: hidden; }
+.rt-screen.graph-body { overflow: hidden; display: flex; flex-direction: column; }
+.rt-screen.graph-body.hidden { display: none; }
+.rt-fix:empty { display: none; }
+.rt-fix { padding: 0 16px 8px; }
+.rt-screen.graph-body iframe { flex: 1; min-height: 0; }
 .rt-act { color: var(--muted); padding: 2px 4px 6px 10px; border-left: 2px solid rgba(255, 80, 90, .35); margin: 0 0 6px; overflow-wrap: anywhere; }
 .rt-note { padding: 4px 4px 0; }
 .rt-new { max-width: 760px; }
@@ -375,8 +379,128 @@ body.redteam .rt-sel option:checked { background: #5a1418; color: #fff; }
 .rt-approve .mono { display: block; margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); }
 .rt-empty { padding: 36px 24px; }
 
+/* ---------- Evaluate: the same pattern again, in dark navy, its accent a brighter navy-family blue (switched to when the Evaluate phase is active).
+   The user: "navy blue is the color". ---------- */
+body.evaluate {
+  --ink: #e8edf7; --muted: #9aa8c4; --line: rgba(120, 150, 220, .16);
+  --card: rgba(14, 22, 48, .55); --side: transparent; --bg: #050a1a;
+  --hover: rgba(120, 150, 220, .1); --active: rgba(110, 155, 255, .14); --accent: #6e9bff;
+  --glass: linear-gradient(180deg, rgba(22, 34, 72, .62), rgba(10, 16, 40, .44));
+  --glass-edge: inset 0 1px 0 rgba(150, 180, 255, .2), 0 14px 34px -16px rgba(0, 0, 0, .8), 0 0 0 .5px rgba(120, 150, 220, .18);
+  background:
+    radial-gradient(760px 560px at 8% 0%, rgba(40, 80, 200, .3), transparent 70%),
+    radial-gradient(680px 520px at 66% -8%, rgba(10, 30, 110, .5), transparent 70%),
+    radial-gradient(820px 600px at 100% 40%, rgba(110, 155, 255, .08), transparent 70%),
+    radial-gradient(900px 640px at 20% 108%, rgba(8, 20, 70, .65), transparent 70%),
+    #050a1a;
+  background-attachment: fixed;
+  color-scheme: dark;
+}
+body.evaluate .phase-tab { color: var(--ink); }
+body.evaluate .phase-tab[aria-current="page"] { background: rgba(110, 155, 255, .18); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 0 16px -4px rgba(110, 155, 255, .55); }
+body.evaluate .search, body.evaluate .btn { background: rgba(255, 255, 255, .06); box-shadow: 0 0 0 .5px rgba(120, 150, 220, .22); color: var(--ink); }
+body.evaluate .btn:hover:not(:disabled) { background: rgba(110, 155, 255, .14); }
+body.evaluate .btn:disabled { opacity: .5; cursor: default; }
+.ev-home { padding: 36px 24px; max-width: 900px; }
+.ev-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 22px; }
+.ev-step { display: flex; flex-direction: column; gap: 6px; }
+.ev-steps > .card + .card { margin-top: 0; }  /* a grid row, not a stack */
+body.evaluate .agent img { filter: invert(1); }  /* the black mark would vanish on navy */
+.ev-step p { margin: 0; }
+.ev-num { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; color: #050a1a; background: var(--accent); }
+.ev-start { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+
+/* a run's results: headline cards, a summary beside the score, then tabs. Neutral throughout; the blue accent marks only what is
+   below its threshold, so the eye goes straight to what needs work. */
+.ev-run { padding: 24px 28px 40px; max-width: 1240px; }
+.ev-crumb a { color: inherit; text-decoration: none; }
+.ev-crumb a:hover { color: var(--ink); }
+.ev-head h1 { font-size: 26px; margin: 6px 0 2px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+.ev-sub { margin: 0; overflow-wrap: anywhere; }
+.ev-pill { font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 9px; border-radius: 999px; color: var(--accent); box-shadow: 0 0 0 1px rgba(110, 155, 255, .45); }
+.ev-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 18px; }
+.ev-kpis > .card + .card, .ev-sumrow > .card + .card, .ev-list > .card + .card { margin-top: 0; }
+.ev-kpi { display: flex; flex-direction: column; gap: 4px; }
+.ev-kpi-v { font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
+.ev-sumrow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 12px; margin-top: 12px; }
+@media (max-width: 900px) { .ev-sumrow { grid-template-columns: 1fr; } }
+.ev-summary h2, .ev-score h2 { font-size: 15px; margin: 0 0 4px; text-align: center; }
+.ev-score p { text-align: center; margin: 0; }
+.ev-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px; margin-top: 26px; }
+.ev-stat-v { font-size: 28px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.ev-gauge-wrap { position: relative; max-width: 260px; margin: 14px auto 0; }
+.ev-gauge { width: 100%; display: block; }
+.ev-g-track, .ev-g-fill { fill: none; stroke-width: 12; stroke-linecap: round; }
+.ev-g-track { stroke: rgba(150, 170, 220, .14); }
+.ev-g-fill { stroke: var(--accent); }
+.ev-gauge-v { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; flex-direction: column; align-items: center; }
+.ev-gauge-v b { font-size: 34px; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ev-tabs { display: flex; gap: 18px; margin-top: 26px; border-bottom: 1px solid var(--line); }
+.ev-tab { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 8px 2px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ev-tab:hover { color: var(--ink); }
+.ev-tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+.ev-tabbody { margin-top: 18px; }
+.ev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px; }
+.ev-sec-t { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ev-bar { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) auto 46px; gap: 10px; align-items: center; padding: 6px 0; }
+.ev-bar-name { display: flex; flex-direction: column; min-width: 0; }
+.ev-bar-name span:first-child { font-weight: 600; }
+.ev-track { height: 8px; border-radius: 999px; background: rgba(150, 170, 220, .12); overflow: hidden; }
+.ev-fill { height: 100%; border-radius: 999px; background: rgba(232, 237, 247, .5); }
+.ev-bar.low .ev-fill { background: var(--accent); }
+.ev-bar.low .ev-pct { color: var(--accent); }
+.ev-num-cell, .ev-pct { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.ev-pct { color: var(--muted); }
+.ev-list { display: flex; flex-direction: column; gap: 8px; }
+.ev-case summary { display: flex; gap: 12px; align-items: baseline; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.ev-case summary::-webkit-details-marker { display: none; }
+.ev-case-in { flex: 1; min-width: 200px; }
+.ev-case-f { margin-left: auto; }
+.ev-st { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; padding: 1px 8px; border-radius: 999px; box-shadow: 0 0 0 1px var(--line); color: var(--muted); }
+.ev-st.fail, .ev-st.error { color: var(--accent); box-shadow: 0 0 0 1px rgba(110, 155, 255, .45); }
+.ev-io { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ev-io > div > div:last-child { margin-top: 3px; overflow-wrap: anywhere; }
+.ev-gap { margin-top: 26px; }
+body.evaluate .dot.issues_found { background: var(--accent); }  /* one accent: a run with failures */
+.ev-ep-top { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.ev-ep-top .ev-st { margin-left: auto; }
+.ev-st.pass { color: var(--ink); }
+.ev-proj { text-decoration: none; color: inherit; }
+.ev-proj:hover { box-shadow: 0 0 0 1px rgba(110, 155, 255, .45); }
+.ev-dropped { margin-top: 26px; }
+.ev-dropped summary { cursor: pointer; }
+.ev-drop { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ev-why { margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(110, 155, 255, .08); }
+
 /* right-click menu on a finding, and the question box it opens */
 .ctx-menu { position: fixed; z-index: 50; min-width: 190px; padding: 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .16); }
 .ctx-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
 .ctx-item:hover, .ctx-item:focus-visible { background: var(--side); outline: 0; }
 .find-ask { margin: 8px 0 6px; }
+
+/* ---- starting work from the window: the scan form, Evaluate's start cards, and a job's live output ---- */
+.vs-input { border: 0; border-radius: 12px; padding: 9px 12px; font: inherit; background: rgba(255, 255, 255, .7); color: var(--ink); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12); min-width: 0; }
+.vs-input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+select.vs-input { border-radius: 999px; padding: 8px 14px; }
+body.evaluate .vs-input { background: rgba(255, 255, 255, .06); box-shadow: 0 0 0 .5px rgba(120, 150, 220, .22); }
+body.evaluate .vs-input:focus { outline-color: var(--accent); }
+body.evaluate select.vs-input option { background: #0b1430; color: var(--ink); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: -6px 0 14px; }
+.home-acts { justify-content: center; margin-top: 18px; }
+.job-err { color: #c2410c; margin: 8px 0 0; min-height: 1em; }
+body.evaluate .job-err { color: var(--accent); }
+.ev-gen { margin-top: 22px; }
+.ev-gen > b { display: block; margin-bottom: 4px; }
+.ev-gen .ev-start { margin-top: 12px; }
+.ev-gen .field { margin: 12px 0 0; }
+.job { max-width: 980px; }
+.job-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.job-head h1 { margin-bottom: 4px; }
+.job-st { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; box-shadow: 0 0 0 1px var(--line); color: var(--muted); }
+.job-st.running { color: var(--ink); }
+.job-st.failed { color: #c2410c; box-shadow: 0 0 0 1px rgba(194, 65, 12, .4); }
+body.evaluate .job-st.failed { color: var(--accent); box-shadow: 0 0 0 1px rgba(110, 155, 255, .45); }
+.job-cmd { overflow-wrap: anywhere; margin: 4px 0 0; }
+.job-log { margin: 14px 0 0; padding: 14px 16px; border-radius: 14px; max-height: 62vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: rgba(0, 0, 0, .04); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08); line-height: 1.5; }
+body.evaluate .job-log { background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 .5px rgba(120, 150, 220, .2); }

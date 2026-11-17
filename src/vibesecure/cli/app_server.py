@@ -3,8 +3,11 @@
 Python standard library only. It listens on 127.0.0.1 and nothing else, wants a random token (given in the address it
 opens, then kept in a cookie), and refuses a request whose Host header is not this machine's (a web page on another
 site cannot reach it through DNS tricks). It serves a fixed list of files from the scan folders recorded in `runs.json`;
-the browser names a run by its id and a file by a fixed key, never by a path. It runs no scan; the one thing it writes is `settings.json` (caps and chat route), by a stricter route than reading.
-No logic lives here: it hands out what the scan already wrote.
+the browser names a run by its id and a file by a fixed key, never by a path. What it changes (settings,
+memory, conversations, red team approvals) goes by a stricter route than reading: the cookie only, JSON only, this
+page's own origin. It starts a live red team session (attack/live.py, decided 2026-11-16) and, by the same strict route, a scan or an
+Evaluate job (cli/jobs.py: our own CLI as a child process, 2026-11-17); both live in this process and stop when it closes.
+No logic lives here: it hands out what the scan already wrote, and the engine's modules do the rest.
 """
 
 import json
@@ -20,10 +23,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from vibesecure.attack import live
 from vibesecure.attack import store as attack_store
 from vibesecure.attack.approve import write_decision
+from vibesecure.attack.ledger import Ledger
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import agent_runner, chats, map_ask, memory, runs
+from vibesecure.cli import agent_runner, chats, jobs, map_ask, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
 from vibesecure.report.fix_prompt import fix_prompt
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
@@ -68,6 +73,8 @@ class AppServer(ThreadingHTTPServer):
         self.ask_runs: dict[str, str] = {}  # ask token -> the run whose map page holds it
         self.asking: dict[str, threading.Event] = {}  # run -> how to stop the question being answered
         self.conversations = map_ask.Conversations()
+        self.live = live.Sessions()  # open red team sessions the operator steers from the window
+        self.jobs = jobs.Jobs()  # scans and Evaluate work the person started from the window (our own CLI as a child)
 
     def start_ask(self, rid: str) -> threading.Event:
         """One question per map at a time: a new one stops the one before (the page does the same)."""
@@ -162,7 +169,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._fix_prompt(parts[2], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
-        elif len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "chats":
+        elif len(parts) >= 4 and parts[:2] in (["api", "runs"], ["api", "attacks"]) and parts[3] == "chats":
             self._chats_get(parts)
         elif parts == ["api", "attacks"]:
             self._send(HTTPStatus.OK, json.dumps(attack_store.list_runs(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
@@ -174,8 +181,55 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, json.dumps(detail).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] == "graph":
             self._attack_graph(parts[2], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] == "fix-prompt":
+            self._attack_fix_prompt(parts[2], cookie)
+        elif len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] == "live":
+            self._live_get(parts[2], cookie)
+        elif parts[:2] == ["api", "evaluate"]:
+            self._evaluate_get(parts, cookie)
+        elif parts == ["api", "jobs"]:
+            self._send(HTTPStatus.OK, json.dumps(self.server.jobs.listing()).encode("utf-8"), "application/json", cookie)
+        elif len(parts) == 3 and parts[:2] == ["api", "jobs"] and (job := self.server.jobs.get(parts[2])) is not None:
+            self._send(HTTPStatus.OK, json.dumps(job.state()).encode("utf-8"), "application/json", cookie)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _evaluate_get(self, parts: list[str], cookie: dict[str, str]) -> None:
+        """Evaluate, read-only: every scan's cases and runs (/api/evaluate), one scan's cases (/api/evaluate/<scan>/cases),
+        one run's result (/api/evaluate/<scan>/runs/<run id>)."""
+        from vibesecure.evaluate import store as ev_store  # imported here: Evaluate loads only when its tab is used
+
+        if parts == ["api", "evaluate"]:
+            self._send(HTTPStatus.OK, json.dumps(ev_store.overview(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
+            return
+        out = self._run_dir(parts[2]) if len(parts) >= 4 else None
+        if out is None or not ev_store.has_cases(out):
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan has no Evaluate cases"})
+        elif len(parts) == 4 and parts[3] == "cases":
+            self._send(HTTPStatus.OK, json.dumps(ev_store.cases(out)).encode("utf-8"), "application/json", cookie)
+        elif len(parts) == 5 and parts[3] == "runs" and (res := ev_store.run_result(out, parts[4])) is not None:
+            self._send(HTTPStatus.OK, json.dumps(res).encode("utf-8"), "application/json", cookie)
+        else:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _evaluate_confirm(self, scan: str) -> None:
+        """The person confirms one feature's endpoint from the app: a strict write (cookie only, this page's origin, JSON)."""
+        from vibesecure.evaluate import run as ev_run
+        from vibesecure.evaluate import store as ev_store
+
+        if (body := self._write_body()) is None:
+            return
+        out = self._run_dir(scan)
+        feature = body.get("feature")
+        if out is None or not ev_store.has_cases(out) or not isinstance(feature, str):
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan or feature does not exist"})
+            return
+        try:
+            ep = ev_run.confirm(out, feature)
+        except KeyError:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that feature has no endpoint"})
+            return
+        self._json(HTTPStatus.OK, {"feature": ep.feature, "confirmed": ep.confirmed})
 
     def _settings(self) -> dict[str, Any]:
         return {**load_settings(self._cache_dir()), "launch_available": agent_runner.available("claude-code")}
@@ -215,6 +269,11 @@ class _Handler(BaseHTTPRequestHandler):
         run = runs.find_run(rid, self.server.cache_dir)
         return Path(str(run["path"])) if run else None
 
+    def _chat_dir(self, kind: str, rid: str) -> Path | None:
+        """The folder a conversation belongs to: a scan's (`runs`) or a red team run's (`attacks`). Conversations are keyed
+        by that folder, so a scan and a red team run never share one."""
+        return attack_store.find_dir(self.server.cache_dir, rid) if kind == "attacks" else self._run_dir(rid)
+
     def do_POST(self) -> None:  # noqa: N802 (the name the base class calls)
         """Ask a question (a new conversation, or the next question in one), or withdraw the open one."""
         parts = [p for p in urlparse(self.path).path.split("/") if p]
@@ -227,6 +286,15 @@ class _Handler(BaseHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] in ("approve", "reject"):
             self._attack_decide(parts[2], parts[3] == "approve")
             return
+        if len(parts) == 4 and parts[:2] == ["api", "evaluate"] and parts[3] == "confirm":
+            self._evaluate_confirm(parts[2])
+            return
+        if parts == ["api", "jobs"] or (len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop"):
+            self._jobs_post(parts)
+            return
+        if parts == ["api", "attacks", "live"] or (len(parts) == 5 and parts[:2] == ["api", "attacks"] and parts[3] == "live"):
+            self._live_post(parts)
+            return
         if parts == ["api", "cancel"]:
             if (rid := self._ask_run()) is not None:
                 with self.server._lock:
@@ -235,12 +303,13 @@ class _Handler(BaseHTTPRequestHandler):
                     stop.set()
                 self._json(HTTPStatus.OK, {"ok": True})
             return
-        if not (len(parts) in (4, 6) and parts[:2] == ["api", "runs"] and parts[3] == "chats"):
+        if not (len(parts) in (4, 6) and parts[:2] in (["api", "runs"], ["api", "attacks"]) and parts[3] == "chats"):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
         if (body := self._write_body()) is None:
             return
-        out_dir = self._run_dir(parts[2])
+        attack = parts[1] == "attacks"
+        out_dir = self._chat_dir(parts[1], parts[2])
         if out_dir is None:
             self._json(HTTPStatus.NOT_FOUND, {"error": "that run does not exist"})
             return
@@ -248,14 +317,16 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                # the page may pick the route for one question; Settings holds the default
+                # the page may pick the route for one question; Settings holds the default. A red team question is always
+                # answered by Claude Code started here (on Sonnet 4.6): the agent route's front door serves scans only.
                 asked = body.get("route")
-                route = asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
+                route = "launch" if attack else asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
                 if route == "launch" and not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
                     return
                 cid = body.get("conversation_id")
-                self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, cid=cid if isinstance(cid, str) else None, cache_dir=self.server.cache_dir))
+                tab = "attack" if attack else "scan"
+                self._json(HTTPStatus.OK, chats.ask(out_dir, body.get("text"), route, tab=tab, cid=cid if isinstance(cid, str) else None, cache_dir=self.server.cache_dir))
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except chats.ChatError as exc:
@@ -281,6 +352,102 @@ class _Handler(BaseHTTPRequestHandler):
         write_decision(d, step_id, approve)
         self._json(HTTPStatus.OK, {"ok": True})
 
+    def _live_get(self, rid: str, cookie: dict[str, str]) -> None:
+        """A red team session's chat: the transcript, the reply streaming in, and whether it is still open."""
+        session = self.server.live.get(rid)
+        if session is not None:
+            state = session.state()
+        elif (d := attack_store.find_dir(self.server.cache_dir, rid)) is not None:
+            state = {"running": False, "busy": False, "partial": "", "cost_usd": None, "transcript": live.read_transcript(d)}
+        else:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
+            return
+        self._send(HTTPStatus.OK, json.dumps(state).encode("utf-8"), "application/json", cookie)
+
+    def _live_post(self, parts: list[str]) -> None:
+        """Start a red team session (POST /api/attacks/live), send it a message (/<id>/live/send), or end it
+        (/<id>/live/stop, or /finish to let it close cleanly). A strict write, like settings: this page's own origin only."""
+        if (body := self._write_body()) is None:
+            return
+        try:
+            if len(parts) == 3:
+                if not agent_runner.available("claude-code"):
+                    self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
+                    return
+                workdir, map_dir = Path.cwd(), None
+                project = body.get("project")
+                if isinstance(project, str) and project:
+                    run = runs.find_run(project, self.server.cache_dir)
+                    if run is None:
+                        raise live.LiveError("that scanned project is not in the list")
+                    workdir = Path(str(run.get("target") or Path.cwd()))  # scripts (starting the app) run in the project
+                    map_dir = Path(str(run["path"])) if (Path(str(run["path"])) / "graph.json").is_file() else None
+                session = self.server.live.start(
+                    self.server.cache_dir, target_url=body.get("url"), mode=body.get("mode", "manual"), request=body.get("text"),
+                    workdir=workdir, map_dir=map_dir,
+                )  # fmt: skip
+                self._json(HTTPStatus.OK, {"id": Ledger.load(session.out_dir).run.id})
+                return
+            open_session = self.server.live.get(parts[2])
+            if open_session is None:
+                raise live.LiveError("this red team session is not open in this window")
+            if parts[4] == "send":
+                open_session.send(body.get("text"))
+            elif parts[4] == "stop":
+                open_session.stop()
+            elif parts[4] == "finish":
+                open_session.finish()
+            else:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            self._json(HTTPStatus.OK, open_session.state())
+        except live.LiveError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    def _jobs_post(self, parts: list[str]) -> None:
+        """Start a scan or an Evaluate job (POST /api/jobs), or stop one (/api/jobs/<id>/stop). A strict write. The job is
+        our own CLI with the arguments built here from checked values: a folder that exists, a scan from the list, a URL."""
+        if (body := self._write_body()) is None:
+            return
+        if len(parts) == 4:
+            job = self.server.jobs.get(parts[2])
+            if job is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "that job is not open in this window"})
+                return
+            job.stop()
+            self._json(HTTPStatus.OK, {k: v for k, v in job.state().items() if k != "lines"})
+            return
+        kind = body.get("kind")
+        try:
+            if kind == "scan":
+                argv, label = jobs.scan_argv(self.server.cache_dir, body.get("path"))
+                scan = runs.run_id(Path(argv[3]))
+            elif kind in ("evaluate-generate", "evaluate-run"):
+                scan = str(body.get("scan") or "")
+                run = runs.find_run(scan, self.server.cache_dir)
+                if run is None:
+                    raise jobs.JobError("that scanned project is not in the list")
+                out = str(run["path"])
+                if not (Path(out) / ".cache" / "scan.json").is_file():
+                    raise jobs.JobError("that scan has no map scan: scan the project again")
+                if not agent_runner.available("claude-code"):
+                    self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
+                    return
+                label = str(run.get("repo") or scan)
+                if kind == "evaluate-generate":
+                    argv = ["evaluate", "generate", out]
+                else:
+                    if not (Path(out) / "evaluate" / "cases.json").is_file():
+                        raise jobs.JobError("write the test cases first")
+                    argv = ["evaluate", "run", out, "--target", jobs.target_url(body.get("target"))]
+            else:
+                raise jobs.JobError("unknown job")
+            job = self.server.jobs.start(str(kind), argv, label, scan)
+        except jobs.JobError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        self._json(HTTPStatus.OK, {k: v for k, v in job.state().items() if k != "lines"})
+
     def _memory_write(self, method: str, rest: list[str]) -> None:
         """Notes the person keeps: add one, approve or reject a suggestion, delete a note. Only the page does this."""
         if (body := self._write_body()) is None:
@@ -302,8 +469,9 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, {"items": memory.items(cache), "pending": memory.pending(cache)})
 
     def _chats_get(self, parts: list[str]) -> None:
-        """/api/runs/<id>/chats, /chats/<cid>, and /chats/<cid>/stream (the key route's answer, as server-sent events)."""
-        out_dir = self._run_dir(parts[2])
+        """/api/runs/<id>/chats, /chats/<cid>, and /chats/<cid>/stream (the key route's answer, as server-sent events);
+        the same under /api/attacks/<id> for a red team run's conversations."""
+        out_dir = self._chat_dir(parts[1], parts[2])
         try:
             if out_dir is None:
                 raise chats.ChatError("that run does not exist")
@@ -312,7 +480,7 @@ class _Handler(BaseHTTPRequestHandler):
             elif len(parts) == 5:
                 self._json(HTTPStatus.OK, chats.get(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 6 and parts[5] == "stream":
-                self._stream(out_dir, parts[4])
+                self._stream(out_dir, parts[4], attack=parts[1] == "attacks")
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except chats.ChatError as exc:
@@ -322,14 +490,14 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"data: " + json.dumps(data).encode("utf-8") + b"\n\n")
         self.wfile.flush()
 
-    def _stream(self, out_dir: Path, cid: str) -> None:
+    def _stream(self, out_dir: Path, cid: str, attack: bool = False) -> None:
         chat = chats.get(out_dir, cid, self.server.cache_dir)
         waiting, route = chats.next_waiting(chat), chat.get("route")
         if waiting is None or route != "launch" or not self.server.begin_stream(cid):
             self._json(HTTPStatus.CONFLICT, {"error": "nothing to stream"})
             return
         try:
-            self._stream_launch(out_dir, cid, chat, waiting)
+            self._stream_launch(out_dir, cid, chat, waiting, attack)
         finally:
             self.server.end_stream(cid)
 
@@ -339,21 +507,30 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
 
-    def _stream_launch(self, out_dir: Path, cid: str, chat: dict[str, Any], waiting: dict[str, Any]) -> None:
-        """The launch route: the person's own coding agent is started, read-only, inside the scan folder, and its answer is streamed.
-        The agent's own plan pays, so the call is traced with the cost the agent reports."""
+    def _stream_launch(self, out_dir: Path, cid: str, chat: dict[str, Any], waiting: dict[str, Any], attack: bool = False) -> None:
+        """The launch route: the person's own coding agent is started, read-only, inside the scan (or red team run) folder,
+        and its answer is streamed. The agent's own plan pays, so the call is traced with the cost the agent reports."""
         from vibesecure.cli import agent_runner, chat_model
 
         self._sse_headers()
-        summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)
-        covered = summary["upto_message_id"] if summary else 0
-        earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
-        user = chat_model.build_user(out_dir, str(waiting["text"]), earlier, summary["text"] if summary else "", memory.notes_text(self.server.cache_dir))
-        prompt = chat_model.AGENT_PREFIX + "\n\n" + user
+        notes = memory.notes_text(self.server.cache_dir)
+        model: str | None = None
+        if attack:
+            from vibesecure.attack import chat as attack_chat
+            from vibesecure.attack.ledger import Ledger
+
+            prompt = attack_chat.prompt(Ledger.load(out_dir).run, str(waiting["text"]), chat["messages"][:-1], notes)
+            model = attack_chat.MODEL
+        else:
+            summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)
+            covered = summary["upto_message_id"] if summary else 0
+            earlier = [m for m in chat["messages"][:-1] if m["id"] > covered]
+            user = chat_model.build_user(out_dir, str(waiting["text"]), earlier, summary["text"] if summary else "", notes)
+            prompt = chat_model.AGENT_PREFIX + "\n\n" + user
         started, began = chats.now(), perf_counter()
-        trace: dict[str, Any] = {"model": "claude-code", "prompt": prompt, "message_id": waiting["id"]}
+        trace: dict[str, Any] = {"model": model or "claude-code", "prompt": prompt, "message_id": waiting["id"]}
         outcome, text = "interrupted", ""
-        events = agent_runner.run("claude-code", prompt, out_dir)
+        events = agent_runner.run("claude-code", prompt, out_dir, model=model)
         try:
             for event in events:
                 if "final" in event:
@@ -407,6 +584,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
             return
         self._send(HTTPStatus.OK, attack_page(run).encode("utf-8"), "text/html; charset=utf-8", cookie)
+
+    def _attack_fix_prompt(self, rid: str, cookie: dict[str, str]) -> None:
+        """The text the person copies into their own coding agent to fix what a red team run proved, built by code."""
+        from vibesecure.attack.fix_prompt import attack_fix_prompt
+        from vibesecure.attack.ledger import Ledger
+
+        d = attack_store.find_dir(self.server.cache_dir, rid)
+        try:
+            run = Ledger.load(d).run if d is not None else None
+        except (OSError, ValueError):
+            run = None
+        if run is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
+            return
+        self._send(HTTPStatus.OK, json.dumps(attack_fix_prompt(run)).encode("utf-8"), "application/json", cookie)
 
     def _fix_prompt(self, rid: str, cookie: dict[str, str]) -> None:
         """The text the person copies into their own coding agent to fix the findings, built by code from the report."""
@@ -517,5 +709,7 @@ def serve(port: int = 0, open_browser: bool = True, cache_dir: Path | None = Non
     except KeyboardInterrupt:
         pass
     finally:
+        server.live.stop_all()  # a red team session lives in this process: closing the app stops it, marked stopped
+        server.jobs.stop_all()  # so does a scan or an Evaluate job started from the window
         server.server_close()
     return 0

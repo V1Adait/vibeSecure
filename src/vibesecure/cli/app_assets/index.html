@@ -12,7 +12,7 @@
   <nav class="phases" aria-label="Phases">
     <button class="phase-tab" id="tab-scan" type="button" aria-current="page">Scan</button>
     <button class="phase-tab" id="tab-attack" type="button" title="Red team your running app: IDOR, XSS, RCE and its agents, across the OWASP Top 10.">Red team</button>
-    <button class="phase-tab" type="button" aria-disabled="true" title="Not designed yet.">Evaluate <span class="soon">soon</span></button>
+    <button class="phase-tab" id="tab-evaluate" type="button" title="Use your running app like a normal user and score whether its AI does what it promises.">Evaluate</button>
     <button class="phase-tab" type="button" aria-disabled="true" title="A roadmap for your security posture. Not built yet.">Improve <span class="soon">soon</span></button>
   </nav>
 </header>
@@ -32,7 +32,13 @@
       <span class="agent-name">VibeSecure</span>
     </a>
 
-    <nav class="nav" aria-label="Main">
+    <nav class="nav" id="nav-scan" aria-label="Main">
+      <button class="nav-item" id="nav-newscan" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8v6M8 11h6"/></svg>
+        <span class="label">New scan</span>
+      </button>
+      <div class="list" id="scan-jobs"></div>
+
       <button class="nav-item" id="nav-graph" type="button" aria-expanded="true">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.3"/><circle cx="18" cy="6" r="2.3"/><circle cx="12" cy="18" r="2.3"/><path d="M8 8l3 8M16.5 8l-3.5 8M8.3 7h7.4"/></svg>
         <span class="label">Graph</span>
@@ -50,6 +56,33 @@
       </button>
       <div class="list" id="reports"></div>
 
+    </nav>
+
+    <nav class="nav hidden" id="nav-redteam" aria-label="Red team">
+      <button class="nav-item" id="nav-attacks" type="button" aria-expanded="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="2.3"/><circle cx="12" cy="7" r="2.3"/><circle cx="18.5" cy="17.5" r="2.3"/><path d="M6.8 15.5l4-6.5M13.2 9l4 6.5"/></svg>
+        <span class="label">Attack paths</span>
+        <svg class="chev label" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="list" id="attack-runs"></div>
+
+      <div class="group-title label">Conversations</div>
+      <div class="list" id="rt-conversations"></div>
+    </nav>
+
+    <nav class="nav hidden" id="nav-evaluate" aria-label="Evaluate">
+      <div class="list" id="eval-jobs"></div>
+      <button class="nav-item" id="nav-evals" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span class="label">Evaluations</span>
+      </button>
+      <div class="list" id="eval-runs"></div>
+
+      <button class="nav-item" id="nav-datasets" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9 9.5v10"/></svg>
+        <span class="label">Test cases</span>
+      </button>
+      <div class="list" id="eval-datasets"></div>
     </nav>
 
     <button class="nav-item" id="nav-settings" type="button">
