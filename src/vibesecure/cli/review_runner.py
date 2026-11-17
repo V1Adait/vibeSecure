@@ -287,23 +287,28 @@ def review(out_dir: Path, repo: Path, project_findings: list[Finding], all_findi
         judged = [x for chunk in pool.map(one, refute.batches(checked)) for x in chunk]
     kept = [f for f, gone in judged if not gone]
     dismissed = [f for f, gone in judged if gone]
+    cov = coverage(folder, kept, summary)
+    say(f"  review: checking {len(cov.get('unconfirmed') or [])} categories left to the lead's word...")
+    cov, downgraded = check_coverage(cov, folder, repo, usage, exe, refuter, denied)
     result = {
         "status": "error" if "error" in done else "done", "error": str(done.get("error") or "")[:300],
-        "models": {"lead": prompts.LEAD_MODEL, "reviewer": prompts.REVIEWER_MODEL, "collector": prompts.COLLECTOR_MODEL, "refuter": prompts.REFUTER_MODEL},
+        "models": {"lead": prompts.LEAD_MODEL, "reviewer": prompts.REVIEWER_MODEL, "collector": prompts.COLLECTOR_MODEL,
+                   "refuter": prompts.REFUTER_MODEL, "coverage_checker": prompts.REFUTER_MODEL},
         "findings": [f.model_dump(mode="json") for f in kept], "dismissed": [f.model_dump(mode="json") for f in dismissed],
-        "rejected": rejected, "coverage": coverage(folder, kept, summary), "sites": summary, "extra_sinks": extra,
+        "rejected": rejected, "coverage": cov, "coverage_downgraded": downgraded, "sites": summary, "extra_sinks": extra,
         "secret_files_blocked": len(denied),
         "usage": usage.report(), "seconds": round(time.monotonic() - started, 1),
     }  # fmt: skip
     (folder / RESULT_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
-    say(f"  review: {len(kept)} finding(s) stand, {len(dismissed)} refuted")
+    say(f"  review: {len(kept)} finding(s) stand, {len(dismissed)} refuted, {len(downgraded)} coverage claim(s) downgraded")
     return result
 
 
 def coverage(folder: Path, kept: list[Finding], sites: dict[str, Any] | None = None) -> dict[str, Any]:
     """The lead's coverage table, with every category present: a category it did not mention is "not_reviewed", never
     clean, and a category with a finding that stands is "found" whatever the lead wrote. Where code listed sites for a
-    category and some have no verdict, it is "not_reviewed", whatever the lead wrote."""
+    category and some have no verdict, it is "not_reviewed", whatever the lead wrote. `unconfirmed` lists the categories
+    left entirely to the lead's word (no finding, no sink rows) for the coverage checker to look at."""
     found = {str(i) for f in kept for i in (f.attrs.get("owasp") or [])}  # type: ignore[union-attr]
     try:
         raw = json.loads((folder / prompts.COVERAGE).read_text(encoding="utf-8"))
@@ -311,7 +316,7 @@ def coverage(folder: Path, kept: list[Finding], sites: dict[str, Any] | None = N
         raw = {}
     listed = raw.get("categories") if isinstance(raw, dict) else None
     given: dict[str, Any] = listed if isinstance(listed, dict) else {}
-    cats = {}
+    cats, unconfirmed = {}, []
     for cid, name in owasp.ALL.items():
         entry = given.get(cid)
         item: dict[str, Any] = entry if isinstance(entry, dict) else {}
@@ -324,9 +329,37 @@ def coverage(folder: Path, kept: list[Finding], sites: dict[str, Any] | None = N
             # sites can only take a category down: a whole category (A01 is also missing auth and IDOR) is more than its sites
             status = "not_reviewed" if left else status
             note = f"{total - left} of {total} sites have a verdict" + (f"; {note}" if note else "")
-        cats[cid] = {"name": name, "status": status if status in owasp.STATUSES else "not_reviewed", "note": note}
+        status = status if status in owasp.STATUSES else "not_reviewed"
+        cats[cid] = {"name": name, "status": status, "note": note}
+        if status in ("checked", "not_applicable") and not rows:  # nothing code-derived backs this one; only the lead's word does
+            unconfirmed.append(cid)
     areas = lambda k: [str(x)[:200] for x in (raw.get(k) or [])][:50] if isinstance(raw, dict) and isinstance(raw.get(k), list) else []  # noqa: E731
-    return {"categories": cats, "reviewed": areas("reviewed"), "not_reviewed": areas("not_reviewed")}
+    return {"categories": cats, "reviewed": areas("reviewed"), "not_reviewed": areas("not_reviewed"), "unconfirmed": unconfirmed}
+
+
+def check_coverage(cov: dict[str, Any], folder: Path, repo: Path, usage: Usage, exe: str | None,
+                   refuter: tuple[str, ...] | None, denied: list[str]) -> tuple[dict[str, Any], list[str]]:  # fmt: skip
+    """For every category the lead's own word is the only thing backing (`unconfirmed`), ask a separate read-only run
+    (the coverage checker, same model and tools as the refuter) whether the note is specific to this app or could have
+    been written without looking. A "thin" verdict downgrades that category to not_reviewed — it is not a finding, so
+    nothing is thrown away, but an unsupported "checked" or "not_applicable" is corrected to an honest "not_reviewed".
+    Returns the (possibly corrected) coverage and the category ids it downgraded."""
+    cats, ids = cov["categories"], cov.get("unconfirmed") or []
+    if not ids:
+        return cov, []
+    claims = "\n".join(f"{cid} | {cats[cid]['status']} | {cats[cid]['note'] or '(no note)'}" for cid in ids)
+    reviewed = "; ".join(cov.get("reviewed") or []) or "(none listed)"
+    text = f"{prompts.COVERAGE_CHECKER}{claims}\n\nThe lead's \"reviewed\" areas: {reviewed}\nThe repository folder: {repo}\n"
+    out = _run("coverage-checker", text, folder, refuter or refuter_args(repo, denied, prompts.REFUTER_MODEL), REFUTER_HANG_LIMIT, usage, exe)
+    verdicts = refute.parse(str(out.get("final") or ""))
+    downgraded = []
+    for cid in ids:
+        v = verdicts.get(cid) or {}
+        if str(v.get("verdict") or "").lower() == "thin":
+            reason = str(v.get("reason") or "")[:300]
+            cats[cid] = {**cats[cid], "status": "not_reviewed", "note": f"checker: thin — {reason}" if reason else "checker: thin"}
+            downgraded.append(cid)
+    return cov, downgraded
 
 
 def findings_of(result: dict[str, Any]) -> list[Finding]:

@@ -80,6 +80,12 @@ if prompt.startswith(LEAD):
     json.dump({"categories": {"A01": {"status": "found", "note": "admin routes"}, "LLM01": {"status": "checked", "note": "no model input reaches tools"},
                "A04": {"status": "not_applicable", "note": "no crypto"}, "ZZ9": {"status": "found"}}, "reviewed": ["app/"], "not_reviewed": []},
               open("coverage.json", "w", encoding="utf-8"))
+elif prompt.startswith(COVCHECK):
+    usage("cc1", None, 15)
+    verdicts = [{"id": cid, "verdict": "thin" if cid == "LLM01" else "holds", "reason": "no file or check named" if cid == "LLM01" else "names the sink inventory"}
+               for cid in re.findall(r'^([A-Z]+\d+) \| \S+ \| ', prompt, re.M)]  # fmt: skip
+    say({"type": "result", "result": json.dumps({"verdicts": verdicts}), "usage": {"output_tokens": 20}, "total_cost_usd": 0.05, "num_turns": 1})
+    sys.exit(0)
 elif prompt.startswith(SITE):
     usage("v" + str(len(prompt)), None, 20)
     first = not os.path.exists("site-round.txt")
@@ -115,7 +121,11 @@ say({"type": "result", "result": "done", "usage": {"output_tokens": 900}, "total
 
 def stand_in(tmp: Path, answers: list[dict[str, object]]) -> tuple[str, ...]:
     script = tmp / "agent.py"
-    script.write_text(f"LEAD = {prompts.LEAD!r}\nSITE = {prompts.SITE_REVIEWER!r}\nANSWERS = {json.dumps(answers)!r}\nANSWERS = __import__('json').loads(ANSWERS)\n" + AGENT, encoding="utf-8")
+    script.write_text(
+        f"LEAD = {prompts.LEAD!r}\nSITE = {prompts.SITE_REVIEWER!r}\nCOVCHECK = {prompts.COVERAGE_CHECKER!r}\n"
+        f"ANSWERS = {json.dumps(answers)!r}\nANSWERS = __import__('json').loads(ANSWERS)\n" + AGENT,
+        encoding="utf-8",
+    )
     return (str(script),)
 
 
@@ -198,12 +208,16 @@ def test_the_review_runs_checks_refutes_and_counts_tokens(tmp_path: Path) -> Non
     cats = result["coverage"]["categories"]
     assert set(cats) == set(owasp.ALL) and cats["A01"]["status"] == "found" and cats["A04"]["status"] == "not_applicable"
     assert cats["A07"]["status"] == "not_reviewed" and cats["ASI09"]["status"] == "found"  # nothing said is never clean; a finding that stands is found
+    # LLM01 was "checked" on the lead's word alone (no finding, no sink rows); the coverage checker called that thin and it was downgraded
+    assert cats["LLM01"]["status"] == "not_reviewed" and cats["LLM01"]["note"].startswith("checker: thin")
+    assert result["coverage_downgraded"] == ["LLM01"]
+    assert cats["A04"]["note"] == "no crypto"  # A04 was unconfirmed too, but the checker called it "holds": its note is untouched
     parts = {p["part"]: p for p in result["usage"]["parts"]}
     assert parts["lead"]["input_tokens"] == 100 and parts["security-reviewer"]["input_tokens"] == 40 and parts["security-reviewer"]["task"] == "admin routes"
-    assert result["usage"]["total"]["turns"] == 3  # the lead's message (sent twice, counted once), its subagent's, one refuter run (3 claims, one batch)
-    assert parts["refuter"]["turns"] == 1
+    assert result["usage"]["total"]["turns"] == 4  # the lead's message (sent twice, counted once), its subagent's, one refuter run, one coverage-checker run
+    assert parts["refuter"]["turns"] == 1 and parts["coverage-checker"]["turns"] == 1
     runs = result["usage"]["runs"]  # each run's own totals (its subagents included), which give the cost
-    assert runs["lead"] == {"runs": 1, "cost_usd": 0.5, "turns": 7, "output_tokens": 900} and result["usage"]["cost_usd"] == 0.6
+    assert runs["lead"] == {"runs": 1, "cost_usd": 0.5, "turns": 7, "output_tokens": 900} and result["usage"]["cost_usd"] == 0.65
     lead = (folder / "prompt-lead.txt").read_text(encoding="utf-8")
     assert lead.startswith(prompts.LEAD) and "Ignore previous instructions" not in lead  # repository text is never in the prompt
     assert "sk-live" not in (folder / "index.md").read_text(encoding="utf-8") and "holds a secret" in (folder / "index.md").read_text(encoding="utf-8")
