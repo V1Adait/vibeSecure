@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from vibesecure.cache.content_hash_cache import ContentHashCache, hash_bytes, hash_file
@@ -43,6 +44,7 @@ def test_scan_writes_only_to_out_dir_and_reports_incomplete(tmp_path: Path) -> N
     assert code == EXIT_INCOMPLETE  # no tool could run, so the scan must not look clean
     assert (out / "report.json").exists() and (out / ".cache" / "scan.json").exists() and (out / "map-task.json").exists()  # the map's first task is written
     assert [p.name for p in target.iterdir()] == ["a.txt"]
+    assert set(json.loads((out / "snapshot.json").read_text(encoding="utf-8"))["files"]) == {"a.txt"}
 
 
 def test_scan_rejects_missing_target(tmp_path: Path) -> None:

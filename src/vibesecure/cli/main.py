@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from vibesecure.cache import snapshot
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import chat_context, chats, memory
 from vibesecure.cli.runs import record_run
@@ -83,6 +84,7 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = cache_dir or default_cache_dir()
     files = list_files(target)
+    snapshot.record(out_dir, target)  # what code this scan read, so later phases can tell when it is out of date
     # the map's first task first (seconds), so the agent can start on it while the scanners run
     print(f"Scanning {len(files)} files: the map's first task, then the code scanners...", file=sys.stderr, flush=True)
     headless = draw_map and agent_runner.available("claude-code")

@@ -27,6 +27,7 @@ from vibesecure.attack import live
 from vibesecure.attack import store as attack_store
 from vibesecure.attack.approve import write_decision
 from vibesecure.attack.ledger import Ledger
+from vibesecure.cache import snapshot
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, jobs, map_ask, memory, runs
 from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
@@ -35,6 +36,7 @@ from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
 
 # the key the browser asks for -> (file name in the scan folder, content type)
+FRESHNESS = ("freshness", "changes")  # is a run current, and what changed since (cache/snapshot.py)
 FILES = {
     "summary": (SUMMARY_FILE, "application/json"),
     "report": (REPORT_FILE, "application/json"),
@@ -167,6 +169,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._graph_link(parts[2], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "fix-prompt":
             self._fix_prompt(parts[2], cookie)
+        elif len(parts) == 4 and parts[:2] in (["api", "runs"], ["api", "attacks"]) and parts[3] in FRESHNESS:
+            self._freshness(self._chat_dir(parts[1], parts[2]), parts[3], cookie)
         elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] in FILES:
             self._run_file(parts[2], parts[3], cookie)
         elif len(parts) >= 4 and parts[:2] in (["api", "runs"], ["api", "attacks"]) and parts[3] == "chats":
@@ -209,8 +213,20 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, json.dumps(ev_store.cases(out)).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 5 and parts[3] == "runs" and (res := ev_store.run_result(out, parts[4])) is not None:
             self._send(HTTPStatus.OK, json.dumps(res).encode("utf-8"), "application/json", cookie)
+        elif len(parts) == 6 and parts[3] == "runs" and parts[5] in FRESHNESS:
+            self._freshness(ev_store.run_dir(out, parts[4]), parts[5], cookie)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _freshness(self, folder: Path | None, what: str, cookie: dict[str, str]) -> None:
+        """Whether a run is current (`freshness`: the hashes decide) and what changed since (`changes`: the diff against
+        the recorded commit, which only explains). Read-only; the paths diffed come from the hashes, never the request."""
+        if folder is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that run does not exist"})
+            return
+        snap = snapshot.load(folder)
+        body: object = snapshot.status(snap) if what == "freshness" else {"files": snapshot.diff(snap) if snap else []}
+        self._send(HTTPStatus.OK, json.dumps(body).encode("utf-8"), "application/json", cookie)
 
     def _evaluate_confirm(self, scan: str) -> None:
         """The person confirms one feature's endpoint from the app: a strict write (cookie only, this page's origin, JSON)."""

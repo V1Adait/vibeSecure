@@ -15,6 +15,7 @@ from vibesecure.attack.coverage import counts, coverage_table
 from vibesecure.attack.launch import orchestrator_args, write_launch_files
 from vibesecure.attack.ledger import Ledger
 from vibesecure.attack.prompts import orchestrator_prompt
+from vibesecure.cache import snapshot
 from vibesecure.schema.attack import AttackMode
 
 ATTACK_TIMEOUT = 3600  # a run is given up to an hour; a time limit only ends a run that hangs
@@ -52,6 +53,7 @@ def run_attack(out_dir: Path, workdir: Path, map_dir: Path | None = None, timeou
         print("error: the red team runs on Claude Code, which was not found", file=sys.stderr)
         return 2
     ledger = Ledger.load(out_dir)
+    snapshot.record(out_dir, workdir.resolve())  # what code this run tests (decided 2026-11-20)
     mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
     args = orchestrator_args(mcp_path, agents_path)
     prompt = orchestrator_prompt(ledger.run, map_available=map_dir is not None)

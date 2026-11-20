@@ -248,3 +248,24 @@ def test_the_fix_prompt_is_built_from_the_report_with_every_finding_fenced_as_da
     block = text[text.index("Finding 1") : text.index("Finding 2")]
     assert block.count("````") == 2 and block.strip().endswith("````") and hostile in block
     assert fix_prompt({"findings": [old, low, crit]}) == got  # the same report gives the same prompt
+
+
+def test_a_scan_says_whether_it_is_out_of_date_and_shows_what_changed(server: tuple[AppServer, str], tmp_path: Path) -> None:
+    from vibesecure.cache import snapshot
+
+    srv, rid = server
+    cookie = {"Cookie": f"{COOKIE}=secret-token"}
+    # a scan from before snapshots were recorded is never current
+    assert json.loads(get(srv, f"/api/runs/{rid}/freshness", cookie)[1])["current"] is False
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+    snapshot.record(tmp_path / "out", repo)
+    assert json.loads(get(srv, f"/api/runs/{rid}/freshness", cookie)[1])["current"] is True
+    (repo / "a.py").write_text("x = 2\n", encoding="utf-8")
+    fresh = json.loads(get(srv, f"/api/runs/{rid}/freshness", cookie)[1])
+    assert fresh["current"] is False and fresh["changes"]["modified"] == ["a.py"]
+    files = json.loads(get(srv, f"/api/runs/{rid}/changes", cookie)[1])["files"]
+    assert [f["file"] for f in files] == ["a.py"]
+    assert get(srv, f"/api/runs/{rid}/freshness")[0] == 401
+    assert get(srv, "/api/runs/nope/freshness", cookie)[0] == 404

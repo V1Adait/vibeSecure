@@ -28,6 +28,7 @@ from vibesecure.attack.minions import SERVER
 from vibesecure.attack.prompts import live_prompt
 from vibesecure.attack.runner import ATTACK_TIMEOUT, _serve_command
 from vibesecure.attack.store import attacks_dir
+from vibesecure.cache import snapshot
 from vibesecure.cli.agent_runner import SCRUBBED_ENV, ClaudeCode
 from vibesecure.schema.attack import AttackMode, AttackScope
 
@@ -221,6 +222,8 @@ class Sessions:
         host = re.sub(r"[^A-Za-z0-9._-]+", "_", url.split("://", 1)[1]) or "target"
         out_dir = (attacks_dir(cache_dir) / f"{host}-{datetime.now():%Y%m%d-%H%M%S-%f}").resolve()
         ledger = Ledger.create(out_dir, target_url=url, scope=AttackScope.REPO, mode=AttackMode(mode))
+        # what code this run tests (decided 2026-11-20); hashed beside the session so a large repo never delays its start
+        threading.Thread(target=snapshot.record, args=(out_dir, workdir.resolve()), daemon=True).start()
         mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(

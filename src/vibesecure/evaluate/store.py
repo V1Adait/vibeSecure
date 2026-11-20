@@ -64,5 +64,13 @@ def run_result(out_dir: Path, run_id: str) -> dict[str, Any] | None:
         return None
 
 
+def run_dir(out_dir: Path, run_id: str) -> Path | None:
+    """One run's folder, or None; the id is checked like run_result's before it reaches the file system."""
+    if not _RUN_ID.match(run_id):
+        return None
+    d = out_dir / FOLDER / RUNS / run_id
+    return d if d.is_dir() else None
+
+
 def has_cases(out_dir: Path) -> bool:
     return (out_dir / FOLDER / CASES).is_file()

@@ -409,6 +409,7 @@
     if (narration.ai_summary) { var ai = el('p', 'muted', narration.ai_summary); ai.style.marginTop = '10px'; lead.appendChild(ai); }
     if (summary && summary.source) lead.appendChild(el('div', 'source', 'Wording: ' + summary.source));
     page.appendChild(lead);
+    page.appendChild(freshCard('/api/runs/' + run.id));
     page.appendChild(fixCard(run));
 
     var state = { sev: '', q: '', shown: PAGE };
@@ -491,6 +492,48 @@
       });
       card.appendChild(copy);
       card.appendChild(box);
+    }, function () {});
+    return card;
+  }
+
+  // Is this run still about the code on disk? The server compares the file hashes it saved when the run started (they
+  // decide); "Show changes" fetches the diff against the commit it recorded (that only explains). Hidden when current.
+  function freshCard(base) {
+    var card = el('div', 'card fresh-card');
+    card.hidden = true;
+    api(base + '/freshness').then(function (res) {
+      if (!res || res.current) return;
+      var ch = res.changes || {};
+      var files = [].concat(ch.modified || [], ch.added || [], ch.removed || []);
+      card.hidden = false;
+      card.appendChild(el('b', '', 'Out of date'));
+      var why = files.length ? plural(files.length, 'file', 'files') + ' changed since this run' + (res.commit ? ' (recorded at commit ' + String(res.commit).slice(0, 12) + ')' : '') + '. Run it again to check the code as it is now.'
+        : (res.reason || 'This run cannot be matched to the code on disk.') + '. Run it again to check the code as it is now.';
+      card.appendChild(el('p', 'small muted', why));
+      if (!files.length) return;
+      var list = el('div', 'small mono fresh-files');
+      files.slice(0, 20).forEach(function (f) {
+        var tag = (ch.added || []).indexOf(f) >= 0 ? 'added' : (ch.removed || []).indexOf(f) >= 0 ? 'removed' : 'changed';
+        list.appendChild(el('div', '', tag + '  ' + f));
+      });
+      if (files.length > 20) list.appendChild(el('div', 'muted', '… and ' + (files.length - 20) + ' more'));
+      card.appendChild(list);
+      var show = el('button', 'btn', 'Show changes');
+      show.type = 'button';
+      var host = el('div');
+      show.addEventListener('click', function () {
+        show.disabled = true;
+        api(base + '/changes').then(function (d) {
+          show.hidden = true;
+          (d.files || []).forEach(function (f) {
+            host.appendChild(el('div', 'small mono', f.file));
+            if (f.diff) host.appendChild(el('pre', 'mono diff-text', f.diff + (f.truncated ? '\n…' : '')));
+            else host.appendChild(el('p', 'small muted', f.note || 'No difference to show.'));
+          });
+        }, function () { show.disabled = false; toast('Could not read the changes.'); });
+      });
+      card.appendChild(show);
+      card.appendChild(host);
     }, function () {});
     return card;
   }
@@ -1002,7 +1045,10 @@
   function evalSaved(scan, id) {
     stopLive();
     api('/api/evaluate/' + scan + '/runs/' + id).then(function (r) {
-      if (route().id === scan && route().sub === id) evalRun(fromResult(r));
+      if (route().id !== scan || route().sub !== id) return;
+      var shown = fromResult(r);
+      shown.freshBase = '/api/evaluate/' + scan + '/runs/' + id;
+      evalRun(shown);
     }, function () { message('That evaluation run is not there any more.'); });
   }
 
@@ -1189,6 +1235,7 @@
       + (run.skipped && run.skipped.length ? ' · skipped (endpoint not confirmed): ' + run.skipped.join(', ') : '')));
     head.appendChild(ht);
     p.appendChild(head);
+    if (run.freshBase) p.appendChild(freshCard(run.freshBase));
 
     // the three headline cards
     var share = function (x) { return x.cases ? x.passed / x.cases : 1; };
@@ -1585,7 +1632,8 @@
       frame.src = '/api/attacks/' + rid + '/graph';
       // above the page: the prompt that fixes what the red team proved (only when something was proven)
       var fixHost = el('div', 'rt-fix');
-      results.replaceChildren(fixHost, frame);
+      // a running session is still hashing its code in the background, so only an ended run is compared with the disk
+      results.replaceChildren(run.status === 'running' ? '' : freshCard('/api/attacks/' + rid), fixHost, frame);
       var fixCount = -1;
       function refreshFix(proven) {
         if (proven === fixCount) return;

@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from vibesecure.cache import snapshot
 from vibesecure.cli import agent_runner
 from vibesecure.cli.review_runner import Usage, refuter_args
 from vibesecure.evaluate import prompts, score
@@ -106,7 +107,8 @@ def evaluate(out_dir: Path, target_url: str, say: Callable[[str], None] = lambda
         folder = out_dir / FOLDER / RUNS / f"{run_id}-{n}"
     run_id = folder.name
     folder.mkdir(parents=True)
-    eps = {e.feature: e for e in s.endpoints}
+    snapshot.record(folder, repo)  # what code this run tested (decided 2026-11-20)
+    eps ={e.feature: e for e in s.endpoints}
     todo = [c for c in s.cases if eps.get(c.feature) and eps[c.feature].confirmed]
     skipped = sorted({c.feature for c in s.cases} - {c.feature for c in todo})
     say(f"  evaluate: sending {len(todo)} case(s) to {target_url}" + (f"; {len(skipped)} feature(s) skipped, endpoint not confirmed" if skipped else ""))

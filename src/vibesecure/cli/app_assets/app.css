@@ -314,6 +314,12 @@ body {
 /* the fix prompt, at the top of a report */
 .fix-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .fix-card[hidden], .fix-text[hidden] { display: none; }
+/* a run whose code changed since: the hashes decide, the diff only explains */
+.fresh-card { margin-top: 12px; border-left: 3px solid #c58a00; }
+.fresh-card[hidden] { display: none; }
+.fresh-card p { margin: 4px 0 8px; }
+.fresh-files { margin-bottom: 10px; overflow-wrap: anywhere; }
+.diff-text { white-space: pre; overflow-x: auto; max-height: 360px; margin: 6px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 12px; }
 .fix-card p { margin: 4px 0 0; }
 .fix-text { flex-basis: 100%; height: 220px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); color: inherit; }
 

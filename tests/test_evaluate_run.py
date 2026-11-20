@@ -145,6 +145,7 @@ def test_a_run_sends_only_confirmed_cases_scores_them_and_compares_with_the_last
     assert first["previous"] is None and first["usage"]["cost_usd"] == 0.03
     saved = out / FOLDER / run.RUNS / first["id"] / run.RESULT
     assert json.loads(saved.read_text(encoding="utf-8"))["pass_rate"] == 50.0
+    assert (saved.parent / "snapshot.json").is_file()  # what code this run tested, so a later change marks it out of date
     second = run.evaluate(out, app, say=lambda s: None, exe=sys.executable, judge_args=(str(judge),))
     assert second["id"] != first["id"]  # same second or not, the first run is kept
     assert second["previous"] == {"id": first["id"], "pass_rate": 50.0}
