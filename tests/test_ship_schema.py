@@ -19,20 +19,21 @@ from vibesecure.schema.ship import (
 )
 
 
-def test_the_checklist_is_the_28_approved_items_plus_the_three_added() -> None:
+def test_the_checklist_is_the_approved_items_with_the_later_changes() -> None:
     ids = [i.id for i in CHECKLIST]
     assert ids == (
-        [f"W{n}" for n in range(1, 15)] + [f"A{n}" for n in range(1, 12)] + [f"I{n}" for n in range(1, 8)]
+        [f"W{n}" for n in range(1, 15)] + [f"A{n}" for n in range(1, 12)] + ["I1", "I2", "I3", "I5", "I6", "I7"]
     )
     # the kill switch, secret rotation, and Supabase and Vercel config (one item each for the two, as they differ in
     # severity: an open table blocks, a Vercel issue warns)
     assert {"A11", "I7", "W13", "W14"} <= BY_ID.keys()
     assert "A12" not in BY_ID  # the EU AI Act disclosure was dropped
+    assert "I4" not in BY_ID  # IaC misconfiguration was dropped with Trivy (2026-11-20)
 
 
 def test_severities_follow_the_decisions() -> None:
     blocks = {i.id for i in CHECKLIST if i.severity is Severity.BLOCKS}
-    assert blocks == {"W1", "W2", "W4", "W6", "W7", "W8", "W11", "W13", "A1", "A2", "A5", "A6", "I1", "I4", "I5", "I7"}
+    assert blocks == {"W1", "W2", "W4", "W6", "W7", "W8", "W11", "W13", "A1", "A2", "A5", "A6", "I1", "I5", "I7"}
     assert BY_ID["A3"].block_if is BlockCondition.UNAUTHENTICATED
     assert BY_ID["A11"].block_if is BlockCondition.AGENT_CAN_ACT
 

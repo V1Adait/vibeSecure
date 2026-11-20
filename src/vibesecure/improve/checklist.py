@@ -1,5 +1,6 @@
 """Ship's fixed readiness checklist (docs/decisions.md, 2026-11-20: draft 1 approved as is, then the kill switch, secret
-rotation, and Supabase and Vercel config added). Written from scratch; no rules copied from licensed rule sets.
+rotation, and Supabase and Vercel config added; I4 dropped and
+I3, I5, I6 checked by code instead of scanners). Written from scratch; no rules copied from licensed rule sets.
 
 Sections follow public standards: OWASP ASVS and the web Top 10 for web and production config, the OWASP LLM and Agentic
 Top 10 for AI controls, our own scanners for infrastructure. The `owasp` ids are the review's (l2/owasp.py). Item ids are
@@ -83,20 +84,16 @@ CHECKLIST: tuple[ChecklistItem, ...] = (
     ),
     # Infrastructure
     _item(
-        "I1", "No critical or high vulnerability in production dependencies", [S], BLOCKS, ["A03"],
+        "I1", "No critical or high vulnerability in a production dependency the app uses", [S, A], BLOCKS, ["A03"],
         scanners=["osv-scanner"],
+        note="OSV's critical and high hits in production dependencies, each refuted or confirmed by the agent with a "
+        "quote; only a confirmed hit blocks, an unsettled one warns",
     ),
     _item("I2", "Every package manager has a lockfile", [C], WARNS, ["A03"]),
-    _item("I3", "The container does not run as root and its base image is pinned", [S], WARNS, ["A02"], scanners=["trivy"]),
-    _item("I4", "No high or critical IaC misconfiguration", [S], BLOCKS, ["A02"], scanners=["trivy"]),
-    _item(
-        "I5", "GitHub Actions are free of script injection and `pull_request_target` misuse", [S], BLOCKS, ["A03"],
-        scanners=["zizmor"],
-    ),
-    _item(
-        "I6", "GitHub Actions are pinned and given least token permissions", [S], WARNS, ["A03"],
-        scanners=["zizmor", "actionlint"],
-    ),
+    _item("I3", "The container does not run as root and its base image is pinned", [C], WARNS, ["A02"]),
+    # I4 (IaC misconfiguration) was dropped on 2026-11-20; its id is not reused.
+    _item("I5", "GitHub Actions are free of script injection and `pull_request_target` misuse", [C], BLOCKS, ["A03"]),
+    _item("I6", "GitHub Actions are pinned to a commit and given least token permissions", [C], WARNS, ["A03"]),
     _item(
         "I7", "Every key found in git history has been rotated", [S, C], BLOCKS, ["A02"], scanners=["gitleaks"],
         note="the person marks each key rotated (its fingerprint is kept, never the key); a key still in the working "

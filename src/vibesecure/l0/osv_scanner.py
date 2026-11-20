@@ -19,6 +19,8 @@ from vibesecure.l0.common import (
 from vibesecure.l0.runner import run
 from vibesecure.l0.types import ToolRun, ToolStatus
 from vibesecure.schema.evidence import Evidence, SyntaxSpan
+from pydantic import JsonValue
+
 from vibesecure.schema.finding import Finding, FixType, Severity
 
 TOOL = "osv-scanner"
@@ -96,6 +98,8 @@ def parse_osv(raw: dict[str, Any], root: str) -> ParsedOsv:
                                 "advisory_ids": ids,
                                 "aliases": sorted(group.get("aliases", [])),
                                 "max_cvss": group.get("max_severity") or None,
+                                # the lockfile's groups for this package ("dev" for npm, Poetry, uv); empty = production
+                                "dependency_groups": list[JsonValue](sorted(str(g) for g in pkg.get("dependency_groups") or [])),
                             },
                         )
                     )

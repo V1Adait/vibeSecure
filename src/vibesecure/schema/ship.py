@@ -149,6 +149,21 @@ class RotationMark(Frozen):
     at: NonEmpty  # ISO 8601 time
 
 
+class HitVerdict(StrEnum):
+    REFUTED = "refuted"  # the app never uses the package where the advisory bites: the hit is dropped and listed
+    CONFIRMED = "confirmed"  # the agent quotes where the app imports or calls it: the hit blocks
+
+
+class DependencyVerdict(Frozen):
+    """The agent's answer on one I1 hit (decided 2026-11-20). It counts only when code finds every quote; a hit with no
+    counted verdict stays a warning."""
+
+    finding: NonEmpty  # the OSV finding's stable id
+    verdict: HitVerdict
+    reason: NonEmpty
+    quotes: Annotated[list[Quote], Field(min_length=1)]
+
+
 class Verdict(StrEnum):
     GO = "go"
     NO_GO = "no_go"  # code's rule: cannot be dismissed
