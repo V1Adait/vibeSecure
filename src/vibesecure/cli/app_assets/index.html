@@ -13,7 +13,7 @@
     <button class="phase-tab" id="tab-scan" type="button" aria-current="page">Scan</button>
     <button class="phase-tab" id="tab-attack" type="button" title="Red team your running app: IDOR, XSS, RCE and its agents, across the OWASP Top 10.">Red team</button>
     <button class="phase-tab" id="tab-evaluate" type="button" title="Use your running app like a normal user and score whether its AI does what it promises.">Evaluate</button>
-    <button class="phase-tab" type="button" aria-disabled="true" title="A roadmap for your security posture. Not built yet.">Improve <span class="soon">soon</span></button>
+    <button class="phase-tab" id="tab-improve" type="button" title="Is it safe to deploy? A readiness checklist and one go/no-go verdict built from every phase.">Improve</button>
   </nav>
 </header>
 <div class="shell" id="shell">
@@ -83,6 +83,17 @@
         <span class="label">Test cases</span>
       </button>
       <div class="list" id="eval-datasets"></div>
+    </nav>
+
+    <nav class="nav hidden" id="nav-improve" aria-label="Improve">
+      <div class="list" id="ship-jobs"></div>
+      <button class="nav-item" id="nav-ship" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.2-3 7.8-7 9-4-1.2-7-4.8-7-9V6z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/></svg>
+        <span class="label">Ship</span>
+      </button>
+      <div class="list" id="ship-runs"></div>
+      <div class="group-title label">Posture</div>
+      <div class="empty-note label">Not designed yet.</div>
     </nav>
 
     <button class="nav-item" id="nav-settings" type="button">

@@ -204,6 +204,27 @@ def _scanned_name(out_dir: Path) -> str:
         return out_dir.name
 
 
+def ship_dispatch(args: argparse.Namespace) -> int:
+    """`ship`: one Ship run on a finished scan. Exit 0 on go, 1 on no-go, 3 when not ready to call, 2 on a usage error."""
+    from vibesecure.improve import ship as ship_run
+
+    try:
+        shown = ship_run.run(args.out, url=args.url, supabase_url=args.supabase_url, supabase_key=ship_run.supabase_key_from_env())
+    except ValueError as exc:  # ShipError, and a bad address
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    v = shown["verdict"]
+    for line in [*v["rule_blockers"], *[f"agent: {c['title']}" for c in shown["concerns"] if c["id"] in v["agent_blockers"]]][:20]:
+        print(f"  blocks: {line}")
+    for line in v["not_checked"][:20]:
+        print(f"  not checked: {line}")
+    if shown.get("explanation"):
+        print(f"\n{shown['explanation']}")
+    print(f"\nShip: {v['verdict'].replace('_', '-')}{' (repository only: give --url to check the deployed site)' if v['repository_only'] else ''}. "
+          "See it in the app: run vibesecure (no command).")
+    return {"go": 0, "no_go": 1, "no_go_agent": 1}.get(v["verdict"], 3)
+
+
 def review(args: argparse.Namespace) -> int:
     """`review run`: the security review of a finished scan. `review chat`: questions people asked in the app, for the
     user's coding agent (the waiting-tool route)."""
@@ -404,7 +425,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     evaluate_run = evaluate_sub.add_parser("run", help="send the confirmed cases to your running app and score them (Claude Code, Sonnet 5.5, judges)")
     evaluate_run.add_argument("out", type=Path, help="the scan's output directory")
     evaluate_run.add_argument("--target", required=True, help="the running app's URL, e.g. http://localhost:3000; nothing else is contacted")
+    ship_parser = sub.add_parser("ship", help="is this safe to deploy? the readiness checklist, read-only checks of the deployed URL, and one go/no-go verdict (Claude Code, Sonnet 5.5)")
+    ship_parser.add_argument("out", type=Path, help="the scan's output directory")
+    ship_parser.add_argument("--url", help="the deployed app's address; only read-only requests to its origin (and plain http:// on the same host)")
+    ship_parser.add_argument("--supabase-url", help="the Supabase project URL, to count the rows the anon user can read (its anon key in VIBESECURE_SUPABASE_ANON_KEY)")
     args = parser.parse_args(argv)
+    if args.command == "ship":
+        return ship_dispatch(args)
     if args.command is None:  # `vibesecure` (or `uvx vibesecure`) on its own opens the dashboard
         from vibesecure.cli.app_server import serve as serve_app
 

@@ -191,6 +191,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._live_get(parts[2], cookie)
         elif parts[:2] == ["api", "evaluate"]:
             self._evaluate_get(parts, cookie)
+        elif parts[:2] == ["api", "ship"]:
+            self._ship_get(parts, cookie)
         elif parts == ["api", "jobs"]:
             self._send(HTTPStatus.OK, json.dumps(self.server.jobs.listing()).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 3 and parts[:2] == ["api", "jobs"] and (job := self.server.jobs.get(parts[2])) is not None:
@@ -217,6 +219,45 @@ class _Handler(BaseHTTPRequestHandler):
             self._freshness(ev_store.run_dir(out, parts[4]), parts[5], cookie)
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def _ship_get(self, parts: list[str], cookie: dict[str, str]) -> None:
+        """Ship, read-only: every project's runs (/api/ship), one run with its verdict built now (/api/ship/<scan>/runs/<id>)."""
+        from vibesecure.improve import ship  # imported here: Ship loads only when its tab is used
+
+        if parts == ["api", "ship"]:
+            self._send(HTTPStatus.OK, json.dumps(ship.overview(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
+            return
+        if len(parts) == 6 and parts[3] == "runs" and parts[5] in FRESHNESS and (out := self._run_dir(parts[2])) is not None:
+            ok = parts[4] in ship.runs(out)  # an id from the list only: nothing else reaches the file system
+            self._freshness(out / "ship" / ship.RUNS / parts[4] if ok else None, parts[5], cookie)
+            return
+        out = self._run_dir(parts[2]) if len(parts) == 5 and parts[3] == "runs" else None
+        shown = ship.view(out, parts[4], self.server.cache_dir) if out is not None else None
+        if shown is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that Ship run does not exist"})
+        else:
+            self._send(HTTPStatus.OK, json.dumps(shown).encode("utf-8"), "application/json", cookie)
+
+    def _ship_post(self, parts: list[str]) -> None:
+        """The person's two writes on a Ship run, both strict (cookie only, this page's origin, JSON): dismiss a blocking
+        agent concern with a reason (/api/ship/<scan>/runs/<id>/dismiss), mark a key from git history rotated (/rotated)."""
+        from vibesecure.improve import ship
+
+        if (body := self._write_body()) is None:
+            return
+        out = self._run_dir(parts[2])
+        if out is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan does not exist"})
+            return
+        try:
+            if parts[5] == "dismiss":
+                shown = ship.dismiss(out, parts[4], str(body.get("concern") or ""), str(body.get("reason") or ""))
+            else:
+                shown = ship.mark_rotated(out, parts[4], str(body.get("finding") or ""))
+        except ValueError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        self._json(HTTPStatus.OK, shown)
 
     def _freshness(self, folder: Path | None, what: str, cookie: dict[str, str]) -> None:
         """Whether a run is current (`freshness`: the hashes decide) and what changed since (`changes`: the diff against
@@ -304,6 +345,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if len(parts) == 4 and parts[:2] == ["api", "evaluate"] and parts[3] == "confirm":
             self._evaluate_confirm(parts[2])
+            return
+        if len(parts) == 6 and parts[:2] == ["api", "ship"] and parts[3] == "runs" and parts[5] in ("dismiss", "rotated"):
+            self._ship_post(parts)
             return
         if parts == ["api", "jobs"] or (len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "stop"):
             self._jobs_post(parts)
@@ -456,6 +500,28 @@ class _Handler(BaseHTTPRequestHandler):
                     if not (Path(out) / "evaluate" / "cases.json").is_file():
                         raise jobs.JobError("write the test cases first")
                     argv = ["evaluate", "run", out, "--target", jobs.target_url(body.get("target"))]
+            elif kind == "ship":
+                scan = str(body.get("scan") or "")
+                run = runs.find_run(scan, self.server.cache_dir)
+                if run is None:
+                    raise jobs.JobError("that scanned project is not in the list")
+                out = str(run["path"])
+                if not (Path(out) / "l0.json").is_file() or not (Path(out) / ".cache" / "scan.json").is_file():
+                    raise jobs.JobError("that scan is not finished: scan the project again")
+                label = str(run.get("repo") or scan)
+                argv = ["ship", out]
+                secret: dict[str, str] = {}
+                if (url := str(body.get("url") or "").strip()):
+                    argv += ["--url", jobs.target_url(url)]
+                if (sb := str(body.get("supabase_url") or "").strip()):
+                    key = str(body.get("supabase_key") or "").strip()
+                    if not key:
+                        raise jobs.JobError("give the Supabase anon key with its URL")
+                    argv += ["--supabase-url", jobs.target_url(sb)]
+                    secret = {"VIBESECURE_SUPABASE_ANON_KEY": key}  # in the child's environment only, never its arguments
+                job = self.server.jobs.start("ship", argv, label, scan, secret_env=secret)
+                self._json(HTTPStatus.OK, {k: v for k, v in job.state().items() if k != "lines"})
+                return
             else:
                 raise jobs.JobError("unknown job")
             job = self.server.jobs.start(str(kind), argv, label, scan)

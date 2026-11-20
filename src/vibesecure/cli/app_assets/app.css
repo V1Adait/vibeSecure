@@ -510,3 +510,53 @@ body.evaluate .job-st.failed { color: var(--accent); box-shadow: 0 0 0 1px rgba(
 .job-log { margin: 14px 0 0; padding: 14px 16px; border-radius: 14px; max-height: 62vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   background: rgba(0, 0, 0, .04); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08); line-height: 1.5; }
 body.evaluate .job-log { background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 .5px rgba(120, 150, 220, .2); }
+
+/* ---- Improve (Ship): bright like Scan, with a green accent (decided 2026-11-20); a no-go still shows in red ---- */
+body.improve { --accent: #1f8a4c; }
+body.improve .phase-tab[aria-current="page"] { background: var(--accent); color: #fff; }
+body.improve .nav-item[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
+.sh-go { background: var(--accent); color: #fff; }
+body.improve .btn.sh-go:hover:not(:disabled) { background: #187340; }
+.sh-hero { margin-top: 14px; border-left: 6px solid var(--muted); }
+.sh-hero.sh-go { border-left-color: var(--accent); background: #f1faf4; }
+.sh-hero.sh-no_go, .sh-hero.sh-no_go_agent { border-left-color: var(--critical); background: #fdf2f3; }
+.sh-hero.sh-not_ready { border-left-color: var(--medium); background: #fdf8ec; }
+.sh-word { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.sh-go .sh-word { color: var(--accent); }
+.sh-no_go .sh-word, .sh-no_go_agent .sh-word { color: var(--critical); }
+.sh-not_ready .sh-word { color: var(--medium); }
+.sh-sub { margin: 6px 0 4px; }
+.sh-expl { margin-top: 12px; }
+.sh-expl p { margin: 6px 0 0; }
+.sh-line { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sh-line:last-child { border-bottom: 0; }
+.card.sh-block { border-left: 3px solid var(--critical); }
+.sh-concern { margin-top: 10px; }
+.sh-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.sh-row .vs-input { flex: 1; min-width: 200px; }
+.sh-quotes { margin-top: 6px; }
+.sh-quote { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--side); font-size: 12px; }
+.sh-key { padding: 8px 0; border-top: 1px solid var(--line); }
+.sh-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.sh-phase { border-top: 3px solid var(--muted); }
+.sh-phase.sh-current { border-top-color: var(--accent); }
+.sh-phase.sh-out_of_date, .sh-phase.sh-not_run { border-top-color: var(--medium); }
+.sh-sec { margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+.sh-items { padding-top: 4px; padding-bottom: 4px; }
+.sh-item { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.sh-item:last-child { border-bottom: 0; }
+.sh-item summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.sh-item summary::-webkit-details-marker { display: none; }
+.sh-item p { margin: 6px 0 4px 30px; }
+.sh-item > div, .sh-item > .sh-quotes { margin-left: 30px; }
+.sh-sym { width: 20px; text-align: center; font-weight: 700; color: var(--muted); }
+.sh-passed .sh-sym { color: var(--accent); }
+.sh-failed .sh-sym { color: var(--medium); }
+.sh-failed.sh-blocks .sh-sym, .sh-failed.sh-blocks .sh-title { color: var(--critical); }
+.sh-id { color: var(--muted); min-width: 30px; }
+.sh-title { flex: 1; min-width: 180px; }
+.sh-dropped { margin-top: 16px; }
+.sh-foot { margin-top: 18px; }
+.sh-run > div > a { color: inherit; }
+.sh-key-in { width: 100%; margin-top: 8px; }
+.sh-dismiss { margin-top: 10px; justify-content: flex-start; }

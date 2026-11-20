@@ -3,7 +3,7 @@ CLI run as a child process (`python -m vibesecure ...`), the exact command the p
 only in the app (one engine, every front door wraps it). The app keeps the job's output while it runs and shows it.
 
 A job lives in the app's process, like a live red team session: closing the app stops it. One scan and one Evaluate
-job run at a time; they would compete for the person's Claude Code and, for Evaluate, the target app.
+or Ship job run at a time; they would compete for the person's Claude Code and, for Evaluate, the target app.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli.agent_runner import SCRUBBED_ENV
 
-KINDS = ("scan", "evaluate-generate", "evaluate-run")
+KINDS = ("scan", "evaluate-generate", "evaluate-run", "ship")
 MAX_LINES = 400  # output lines kept per job; the scan's files hold everything else
 URL_RE = re.compile(r"^https?://[^\s/]+", re.IGNORECASE)
 
@@ -67,7 +67,7 @@ class Job:
         if self.stopped:
             return "stopped"
         # the scan exits 1 when it found something and 3 when a scanner did not run: both finished with a report
-        return "done" if self.code == 0 or (self.kind == "scan" and self.code in (1, 3)) else "failed"
+        return "done" if self.code == 0 or (self.kind in ("scan", "ship") and self.code in (1, 3)) else "failed"  # findings, no-go: a finished run
 
     def stop(self) -> None:
         if self.code is None:
@@ -101,13 +101,15 @@ class Jobs:
         with self._lock:
             return [{k: v for k, v in j.state().items() if k != "lines"} for j in self._jobs]
 
-    def start(self, kind: str, argv: list[str], label: str, scan: str | None) -> Job:
+    def start(self, kind: str, argv: list[str], label: str, scan: str | None, secret_env: dict[str, str] | None = None) -> Job:
+        """`secret_env` reaches the child's environment only: never its arguments, which the page shows."""
         group = "scan" if kind == "scan" else "evaluate"
         with self._lock:
             if any(j.running() and (j.kind == "scan") == (group == "scan") for j in self._jobs):
                 raise JobError(f"a {'scan' if group == 'scan' else 'Evaluate job'} is already running; wait for it or stop it")
             env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
             env["PYTHONUNBUFFERED"] = "1"  # so its lines arrive as they are printed
+            env.update(secret_env or {})
             proc = subprocess.Popen(
                 [*self.cmd, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                 encoding="utf-8", errors="replace", **_group(),

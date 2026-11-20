@@ -76,12 +76,14 @@
   document.getElementById('new-chat').addEventListener('click', function () {
     if (onRedTeam()) { location.hash = '#/attack-new'; return; }
     if (onEvaluate()) { location.hash = '#/evaluate'; return; }
+    if (onImprove()) { location.hash = '#/improve'; return; }
     var id = activeRunId(); location.hash = id ? '#/chat/' + id : '#/home';
   });
   // the mark goes to the phase's own start: the scan's home, or the red team's attack path
   document.getElementById('agent').addEventListener('click', function (e) {
     if (onRedTeam()) { e.preventDefault(); location.hash = '#/attack'; }
     else if (onEvaluate()) { e.preventDefault(); location.hash = '#/evaluate'; }
+    else if (onImprove()) { e.preventDefault(); location.hash = '#/improve'; }
   });
   var graphBtn = document.getElementById('nav-graph');
   var graphsList = document.getElementById('graphs');
@@ -103,6 +105,7 @@
   function currentRun() { var r = route(); return r.id; }
   function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new'; }
   function onEvaluate() { return route().name === 'evaluate'; }
+  function onImprove() { return route().name === 'improve'; }
   var attacks = [];  // red team runs, newest first
   // the red team run the sidebar's conversations belong to: the one being viewed, else the latest
   function activeAttackId() {
@@ -159,15 +162,18 @@
     var r = route();
     var red = onRedTeam();
     var ev = onEvaluate();
-    navScan.classList.toggle('hidden', red || ev);
+    var imp = onImprove();
+    navScan.classList.toggle('hidden', red || ev || imp);
     navRed.classList.toggle('hidden', !red);
     navEval.classList.toggle('hidden', !ev);
+    navImprove.classList.toggle('hidden', !imp);
     var st = document.getElementById('nav-settings');
     if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
     if (red) { renderRedSidebar(); return; }
     if (ev) { renderEvalSidebar(); return; }
+    if (imp) { renderShipSidebar(); return; }
     renderConversations();
-    jobRows(false);
+    jobRows('scan');
     var ns = document.getElementById('nav-newscan');
     if (r.name === 'scan-new') ns.setAttribute('aria-current', 'page'); else ns.removeAttribute('aria-current');
 
@@ -208,7 +214,7 @@
   var evals = [];  // one row per scan that has test cases
   function renderEvalSidebar() {
     var r = route();
-    jobRows(true);
+    jobRows('evaluate');
     api('/api/evaluate').then(function (list) { evals = list; }, function () { evals = []; }).then(function () {
       if (!onEvaluate()) return;
       var runsList = document.getElementById('eval-runs');
@@ -246,6 +252,37 @@
     return m ? when(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00') : id;
   }
   document.getElementById('nav-evals').addEventListener('click', function () { location.hash = '#/evaluate'; });
+
+  // Improve's own sidebar: each project's Ship runs, read from /api/ship (the verdict saved at the run; opening one builds it again)
+  var navImprove = document.getElementById('nav-improve');
+  var VERDICT = { go: 'Go', no_go: 'No-go', no_go_agent: 'No-go (agent)', not_ready: 'Not ready to call' };
+  var VERDICT_DOT = { go: 'no_issues_found', no_go: 'issues_found', no_go_agent: 'issues_found', not_ready: 'incomplete' };
+  function renderShipSidebar() {
+    var r = route();
+    jobRows('improve');
+    api('/api/ship').then(function (list) {
+      if (!onImprove()) return;
+      var box = document.getElementById('ship-runs');
+      box.replaceChildren();
+      var any = false;
+      list.forEach(function (p) {
+        p.runs.forEach(function (run) {
+          any = true;
+          var a = el('a', 'row'); a.href = '#/improve/' + p.scan + '/' + run.id;
+          if (r.id === p.scan && r.sub === run.id) a.setAttribute('aria-current', 'page');
+          var t = el('div', 't');
+          t.appendChild(el('span', 'dot ' + (VERDICT_DOT[run.verdict] || '')));
+          t.appendChild(el('span', '', p.project + ' · ' + (VERDICT[run.verdict] || 'Run')));
+          a.appendChild(t); a.appendChild(el('div', 's label', runWhen(run.id) + (run.repository_only ? ' · repository only' : '')));
+          box.appendChild(a);
+        });
+      });
+      if (!any) box.appendChild(el('div', 'empty-note label', 'No Ship runs yet.'));
+      var nav = document.getElementById('nav-ship');
+      if (!r.id || r.id === 'job') nav.setAttribute('aria-current', 'page'); else nav.removeAttribute('aria-current');
+    }, function () {});
+  }
+  document.getElementById('nav-ship').addEventListener('click', function () { location.hash = '#/improve'; });
   document.getElementById('nav-datasets').addEventListener('click', function () { location.hash = '#/evaluate'; });
 
   // the conversations sidebar list, for whichever phase is showing: the scan's or the red team's
@@ -947,7 +984,9 @@
   var tabScan = document.getElementById('tab-scan');
   var tabAttack = document.getElementById('tab-attack');
   var tabEvaluate = document.getElementById('tab-evaluate');
-  tabScan.addEventListener('click', function () { if (onRedTeam() || onEvaluate()) location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
+  var tabImprove = document.getElementById('tab-improve');
+  tabImprove.addEventListener('click', function () { if (!onImprove()) location.hash = '#/improve'; });
+  tabScan.addEventListener('click', function () { if (onRedTeam() || onEvaluate() || onImprove()) location.hash = runs[0] ? '#/graph/' + runs[0].id : '#/home'; });
   tabAttack.addEventListener('click', function () { if (!onRedTeam()) location.hash = '#/attack'; });
   tabEvaluate.addEventListener('click', function () { if (!onEvaluate()) location.hash = '#/evaluate'; });
 
@@ -1358,23 +1397,213 @@
     main.replaceChildren(p);
   }
 
+  // ---- Improve: Ship first (is this safe to deploy?), on a bright page with a green accent. A Ship check is our own CLI
+  // run as a job; a run's page shows code's verdict (built again on each read), what blocks it, the checklist and the
+  // agent's concerns. The person's two writes, dismissing an agent blocker and marking a key rotated, are strict writes.
+  var SECTION = { web: 'Web and production config', ai: 'AI controls', infra: 'Infrastructure' };
+  var STATE = { passed: ['✓', 'Passed'], failed: ['✕', 'Failed'], not_applicable: ['–', 'Not applicable'], not_checked: ['?', 'Not checked'] };
+  var BY = { code: 'our code', scanner: 'OSV-Scanner', url: 'the deployed site', supabase: 'Supabase, as the anon user', agent: 'your Claude Code' };
+
+  function improveHome() {
+    stopLive();
+    var p = el('div', 'page sh-home');
+    p.appendChild(el('h1', '', 'Ship'));
+    p.appendChild(el('p', 'lede', 'Is it safe to deploy? Ship runs a fixed readiness checklist on your project: production config, AI controls and infrastructure. It reads your deployed site when you give its address, and joins what the scan, the red team and Evaluate found into one verdict: go, no-go, or not ready to call.'));
+    var card = el('div', 'card');
+    var proj = el('select', 'vs-input');
+    if (!runs.length) { var none = el('option', '', 'No scans yet: start one in Scan first'); none.value = ''; proj.appendChild(none); }
+    var pick = defaultRun();
+    runs.forEach(function (r) { var o = el('option', '', r.repo); o.value = r.id; if (pick && pick.id === r.id) o.selected = true; proj.appendChild(o); });
+    card.appendChild(field('Project', 'A scanned project. Ship reads its scan and the repository; nothing in it is run.', proj));
+    var url = el('input', 'vs-input'); url.type = 'url'; url.placeholder = 'https://your-app.example (optional)'; url.spellcheck = false;
+    card.appendChild(field('Deployed address', 'Optional. Only read-only requests to this address: headers, CORS, cookies, HTTPS, and whether /.env, /.git or source maps answer. Without it the verdict covers the repository only.', url));
+    var sbUrl = el('input', 'vs-input'); sbUrl.type = 'url'; sbUrl.placeholder = 'https://<project>.supabase.co (optional)'; sbUrl.spellcheck = false;
+    var sbKey = el('input', 'vs-input sh-key-in'); sbKey.type = 'password'; sbKey.placeholder = 'anon key'; sbKey.autocomplete = 'off';
+    card.appendChild(field('Supabase', 'Optional. With the project URL and its public anon key, Ship counts the rows anyone could read from each table. Only counts: no row is read, and the key is never saved.', sbUrl));
+    card.appendChild(sbKey);
+    var row = el('div', 'btn-row');
+    var go = el('button', 'btn sh-go', 'Check before deploying'); go.type = 'button'; go.disabled = !runs.length;
+    row.appendChild(go);
+    var err = el('p', 'small job-err');
+    card.appendChild(row); card.appendChild(err);
+    go.addEventListener('click', function () {
+      var body = { kind: 'ship', scan: proj.value };
+      if (url.value.trim()) body.url = url.value.trim();
+      if (sbUrl.value.trim()) { body.supabase_url = sbUrl.value.trim(); body.supabase_key = sbKey.value.trim(); }
+      startJob(body, go, err);
+    });
+    p.appendChild(card);
+    main.replaceChildren(p);
+  }
+
+  function quoteBox(quotes) {
+    var box = el('div', 'sh-quotes');
+    (quotes || []).forEach(function (q) {
+      box.appendChild(el('div', 'small mono muted', q.file));
+      box.appendChild(el('pre', 'mono sh-quote', q.quote));
+    });
+    return box;
+  }
+
+  function shipRun(scan, id) {
+    stopLive();
+    message('Building the verdict…');
+    api('/api/ship/' + scan + '/runs/' + id).then(function (r) {
+      if (route().id !== scan || route().sub !== id) return;
+      main.replaceChildren(shipPage(scan, r));
+      main.scrollTop = 0;
+    }, function () { message('That Ship run is not there any more.'); });
+  }
+
+  function shipPage(scan, r) {
+    var v = r.verdict;
+    var base = '/api/ship/' + scan + '/runs/' + r.id;
+    var p = el('div', 'page sh-run');
+    var crumb = el('div', 'small muted');
+    var back = el('a', '', 'Ship'); back.href = '#/improve';
+    crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + r.project + ' / ' + runWhen(r.id)));
+    p.appendChild(crumb);
+
+    var hero = el('div', 'card sh-hero sh-' + v.verdict);
+    hero.appendChild(el('div', 'sh-word', VERDICT[v.verdict] || v.verdict));
+    var sub = v.verdict === 'go' ? 'Nothing blocks this release.' : v.verdict === 'no_go' ? 'Fix what is listed under “Blocks the release” first. These cannot be dismissed.'
+      : v.verdict === 'no_go_agent' ? 'Only your Claude Code’s concerns stand in the way. Dismiss one with a reason if it does not apply.'
+      : 'Something that could have been checked was not, or a phase has not run on this code. Nothing blocks yet, but there is no answer.';
+    hero.appendChild(el('p', 'sh-sub', sub));
+    hero.appendChild(el('p', 'small muted', (v.repository_only ? 'Repository only: give the deployed address to check the live site. ' : 'Checked ' + r.url + '. ') + 'Built just now from code’s rule.'));
+    p.appendChild(hero);
+    p.appendChild(freshCard(base));
+    if (r.explanation) {
+      var ex = el('div', 'card sh-expl');
+      ex.appendChild(el('b', '', 'Your Claude Code’s summary'));
+      ex.appendChild(el('p', '', r.explanation));
+      p.appendChild(ex);
+    }
+
+    function list(title, rows, cls) {
+      if (!rows.length) return;
+      p.appendChild(el('h2', '', title));
+      var c = el('div', 'card ' + (cls || ''));
+      rows.forEach(function (x) { c.appendChild(el('div', 'sh-line', x)); });
+      p.appendChild(c);
+    }
+    list('Blocks the release', v.rule_blockers, 'sh-block');
+
+    if (r.concerns.length) {
+      p.appendChild(el('h2', '', 'Your Claude Code’s concerns'));
+      r.concerns.forEach(function (c) {
+        var card = el('div', 'card sh-concern' + (c.blocking && !c.dismissed ? ' sh-block' : ''));
+        var head = el('div', 'sh-row');
+        head.appendChild(el('b', '', c.title));
+        head.appendChild(el('span', 'pill', c.dismissed ? 'Dismissed' : c.blocking ? 'Blocks' : 'Concern'));
+        card.appendChild(head);
+        card.appendChild(el('p', 'small', c.explanation));
+        card.appendChild(quoteBox(c.quotes));
+        if (c.dismissed) card.appendChild(el('p', 'small muted', 'You dismissed it: “' + c.dismissed.reason + '”'));
+        else if (c.blocking) {
+          var why = el('input', 'vs-input'); why.placeholder = 'Why it does not apply (saved with the verdict)';
+          var b = el('button', 'btn', 'Dismiss with a reason'); b.type = 'button';
+          b.addEventListener('click', function () {
+            if (!why.value.trim()) { why.focus(); return; }
+            b.disabled = true;
+            writeJson('POST', base + '/dismiss', { concern: c.id, reason: why.value.trim() }).then(function () { shipRun(scan, r.id); renderSidebar(); },
+              function (e) { b.disabled = false; toast(friendly(e)); });
+          });
+          var fr = el('div', 'sh-row sh-dismiss'); fr.appendChild(why); fr.appendChild(b); card.appendChild(fr);
+        }
+        p.appendChild(card);
+      });
+    }
+
+    var open = (r.keys || []).filter(function (k) { return !k.rotated; });
+    if ((r.keys || []).length) {
+      p.appendChild(el('h2', '', 'Keys found in git history'));
+      var kc = el('div', 'card');
+      kc.appendChild(el('p', 'small muted', 'Deleting a key from the code does not remove it from history: anyone with a copy of the repository has it. Rotate it at its provider, then mark it here. ' + plural(open.length, 'key is', 'keys are') + ' not marked yet.'));
+      r.keys.forEach(function (k) {
+        var row = el('div', 'sh-row sh-key');
+        row.appendChild(el('span', 'mono small', k.rule + ' · ' + k.file + (k.commit ? ' · ' + k.commit : '')));
+        if (k.rotate_at) { var a = el('a', 'small', 'Rotate it'); a.href = k.rotate_at; a.target = '_blank'; a.rel = 'noopener noreferrer'; row.appendChild(a); }
+        if (k.rotated) row.appendChild(el('span', 'pill', 'Rotated'));
+        else {
+          var mb = el('button', 'btn', 'Mark rotated'); mb.type = 'button';
+          mb.addEventListener('click', function () {
+            mb.disabled = true;
+            writeJson('POST', base + '/rotated', { finding: k.finding }).then(function () { shipRun(scan, r.id); }, function (e) { mb.disabled = false; toast(friendly(e)); });
+          });
+          row.appendChild(mb);
+        }
+        kc.appendChild(row);
+      });
+      p.appendChild(kc);
+    }
+
+    list('Not checked', v.not_checked);
+    list('Warnings', v.warnings);
+
+    p.appendChild(el('h2', '', 'The other phases'));
+    var ph = el('div', 'sh-phases');
+    var PH = { scan: 'Scan', red_team: 'Red team', evaluate: 'Evaluate' };
+    var PS = { current: 'On this code', out_of_date: 'Out of date', not_run: 'Not run' };
+    v.phases.forEach(function (x) {
+      var c = el('div', 'card sh-phase sh-' + x.state);
+      c.appendChild(el('b', '', PH[x.phase] || x.phase));
+      c.appendChild(el('div', 'small', PS[x.state] || x.state));
+      if (x.state === 'current') c.appendChild(el('div', 'small muted', plural(x.blockers.length, 'blocker', 'blockers') + ' · ' + plural(x.warnings.length, 'warning', 'warnings')));
+      ph.appendChild(c);
+    });
+    p.appendChild(ph);
+
+    p.appendChild(el('h2', '', 'The checklist'));
+    ['web', 'ai', 'infra'].forEach(function (sec) {
+      var rows = r.items.filter(function (i) { return i.section === sec; });
+      p.appendChild(el('div', 'sh-sec small muted', SECTION[sec]));
+      var c = el('div', 'card sh-items');
+      rows.forEach(function (i) {
+        var it = el('details', 'sh-item sh-' + i.state + (i.blocks ? ' sh-blocks' : ''));
+        var s = el('summary');
+        s.appendChild(el('span', 'sh-sym', STATE[i.state][0]));
+        s.appendChild(el('span', 'mono small sh-id', i.item));
+        s.appendChild(el('span', 'sh-title', i.title.replace(/`/g, '')));
+        s.appendChild(el('span', 'small muted', STATE[i.state][1] + (i.state === 'failed' ? (i.blocks ? ' · blocks' : ' · warns') : '')));
+        it.appendChild(s);
+        it.appendChild(el('p', 'small', i.reason + (i.by ? ' (checked by ' + BY[i.by] + ')' : '')));
+        (i.observations || []).forEach(function (o) { it.appendChild(el('div', 'small mono muted', o)); });
+        it.appendChild(quoteBox(i.quotes));
+        c.appendChild(it);
+      });
+      p.appendChild(c);
+    });
+
+    if ((r.dropped || []).length) {
+      var d = el('details', 'card sh-dropped');
+      d.appendChild(el('summary', 'small', plural(r.dropped.length, 'answer', 'answers') + ' from your Claude Code thrown away by the code check'));
+      r.dropped.forEach(function (x) { d.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
+      p.appendChild(d);
+    }
+    var foot = 'Agent: ' + r.agent + (r.usage && typeof r.usage.cost_usd === 'number' ? ' · $' + r.usage.cost_usd.toFixed(2) : '') + ' · ' + r.seconds + ' s';
+    p.appendChild(el('p', 'small muted sh-foot', foot));
+    return p;
+  }
+
   // ---- jobs: a scan, or Evaluate's work, started from the window. Each is our own CLI run by the app (the same command
   // the person could type, shown on the page); the page follows its output while it runs.
-  var JOB_TITLE = { 'scan': 'Scan', 'evaluate-generate': 'Writing test cases', 'evaluate-run': 'Evaluation run' };
+  var JOB_TITLE = { 'scan': 'Scan', 'evaluate-generate': 'Writing test cases', 'evaluate-run': 'Evaluation run', 'ship': 'Ship check' };
+  function jobPhase(kind) { return kind === 'scan' ? 'scan' : kind === 'ship' ? 'improve' : 'evaluate'; }
   var JOB_STATUS = { running: 'Running', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
-  function jobHash(j) { return (j.kind === 'scan' ? '#/job/' : '#/evaluate/job/') + j.id; }
+  function jobHash(j) { return ({ scan: '#/job/', evaluate: '#/evaluate/job/', improve: '#/improve/job/' })[jobPhase(j.kind)] + j.id; }
   function startJob(body, btn, errBox) {
     btn.disabled = true; errBox.textContent = '';
     writeJson('POST', '/api/jobs', body).then(function (j) { location.hash = jobHash(j); },
       function (e) { btn.disabled = false; errBox.textContent = friendly(e); });
   }
   // the running jobs of one phase, at the top of its sidebar
-  function jobRows(evaluate) {
-    var box = document.getElementById(evaluate ? 'eval-jobs' : 'scan-jobs');
+  function jobRows(phase) {
+    var box = document.getElementById(({ scan: 'scan-jobs', evaluate: 'eval-jobs', improve: 'ship-jobs' })[phase]);
     api('/api/jobs').then(function (list) {
       box.replaceChildren();
       var r = route();
-      list.filter(function (j) { return (j.kind !== 'scan') === evaluate && j.status === 'running'; }).forEach(function (j) {
+      list.filter(function (j) { return jobPhase(j.kind) === phase && j.status === 'running'; }).forEach(function (j) {
         var a = el('a', 'row'); a.href = jobHash(j);
         if (r.id === j.id || r.sub === j.id) a.setAttribute('aria-current', 'page');
         var t = el('div', 't'); t.appendChild(el('span', 'dot incomplete')); t.appendChild(el('span', '', JOB_TITLE[j.kind] + ' · ' + j.label));
@@ -1432,8 +1661,14 @@
     var last = '';
     function link(text, hash) { var b = el('button', 'btn', text); b.type = 'button'; b.addEventListener('click', function () { location.hash = hash; }); actions.appendChild(b); }
     function finished(j) {
-      if (j.status !== 'done') link('Try again', j.kind === 'scan' ? '#/scan-new' : j.scan ? '#/evaluate/' + j.scan : '#/evaluate');
-      if (j.kind === 'scan') {
+      if (j.status !== 'done') link('Try again', j.kind === 'scan' ? '#/scan-new' : j.kind === 'ship' ? '#/improve' : j.scan ? '#/evaluate/' + j.scan : '#/evaluate');
+      if (j.kind === 'ship') {
+        renderSidebar();
+        if (j.status === 'done') api('/api/ship').then(function (list) {
+          var p = list.filter(function (x) { return x.scan === j.scan; })[0];
+          if (p && p.runs[0]) link('See the verdict', '#/improve/' + j.scan + '/' + p.runs[0].id);
+        }, function () {});
+      } else if (j.kind === 'scan') {
         api('/api/runs').then(function (list) { runs = list; renderSidebar(); }, function () {});
         if (j.status === 'done') { link('Open the report', '#/reports/' + j.scan); link('Open the graph', '#/graph/' + j.scan); }
       } else if (j.kind === 'evaluate-generate') {
@@ -1700,10 +1935,12 @@
     stopLive();
     var onAttack = onRedTeam();
     var onEval = onEvaluate();
+    var onImp = onImprove();
     document.body.classList.toggle('redteam', onAttack);
     document.body.classList.toggle('evaluate', onEval);
-    var active = onAttack ? tabAttack : onEval ? tabEvaluate : tabScan;
-    [tabScan, tabAttack, tabEvaluate].forEach(function (t) { if (t === active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+    document.body.classList.toggle('improve', onImp);
+    var active = onAttack ? tabAttack : onEval ? tabEvaluate : onImp ? tabImprove : tabScan;
+    [tabScan, tabAttack, tabEvaluate, tabImprove].forEach(function (t) { if (t === active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
     renderSidebar();
     if (onEval) {
       if (r.id === 'example') evalRun(EXAMPLE);
@@ -1711,6 +1948,12 @@
       else if (r.id && r.sub) evalSaved(r.id, r.sub);
       else if (r.id) evalCases(r.id);
       else evaluateHome();
+      return;
+    }
+    if (onImp) {
+      if (r.id === 'job') jobView(r.sub);
+      else if (r.id && r.sub) shipRun(r.id, r.sub);
+      else improveHome();
       return;
     }
     if (r.name === 'chat') {
