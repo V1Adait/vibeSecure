@@ -19,6 +19,13 @@ def test_no_env_file_has_ever_been_committed_at_the_root() -> None:
     assert _git("log", "--all", "--oneline", "--", ".env").stdout.strip() == ""
 
 
+def test_internal_notes_are_ignored_and_never_committed() -> None:
+    # docs/ and claude.md stay on the developer's disk only (the user, 2026-11-20).
+    for path in ("docs/decisions.md", "claude.md"):
+        assert _git("check-ignore", "-q", path).returncode == 0, f"{path} must stay in .gitignore"
+        assert _git("log", "--all", "--oneline", "--", path).stdout.strip() == "", f"{path} is in git history"
+
+
 def test_no_tracked_file_mentions_a_real_openrouter_key() -> None:
     # A real OpenRouter key is the sk-or-v1- prefix followed by a long hex string. Mentioning the
     # prefix in documentation is fine; a prefix with a 32+ character hex tail is not.
