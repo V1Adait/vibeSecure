@@ -6,3 +6,7 @@ __pycache__/
 dist/
 docs/decisions.md
 .env
+# Internal notes, kept out of the repository (2026-11-20)
+docs/
+claude.md
+CLAUDE.md
