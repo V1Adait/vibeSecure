@@ -69,7 +69,7 @@ def _hashes(repo: Path) -> dict[str, str]:
     return out
 
 
-def _git(repo: Path, *args: str, binary: bool = False) -> bytes | None:
+def git_read(repo: Path, *args: str, binary: bool = False) -> bytes | None:
     """One read-only git question about `repo`, or None if git is missing or says no. Never a command from the repo's
     config: no pager, no fsmonitor, no hooks, no external diff or textconv, and no index lock taken."""
     env = {**os.environ, "GIT_PAGER": "cat", "PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
@@ -84,8 +84,8 @@ def _git(repo: Path, *args: str, binary: bool = False) -> bytes | None:
 
 
 def _commit(repo: Path) -> tuple[str | None, str]:
-    head = _git(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    prefix = _git(repo, "rev-parse", "--show-prefix")
+    head = git_read(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    prefix = git_read(repo, "rev-parse", "--show-prefix")
     if head is None or prefix is None:
         return None, ""
     sha = head.decode("ascii", "replace").strip()
@@ -170,7 +170,7 @@ def diff(snap: Snapshot, only: list[str] | None = None) -> list[dict[str, object
         old: bytes | None = None
         if snap.commit:
             # a missing blob (a file added since the commit) reads as empty
-            old = _git(repo, "cat-file", "blob", f"{snap.commit}:{snap.git_prefix}{rel}") or b""
+            old = git_read(repo, "cat-file", "blob", f"{snap.commit}:{snap.git_prefix}{rel}") or b""
         try:
             new = (repo / rel).read_bytes() if (repo / rel).is_file() and not (repo / rel).is_symlink() else b""
         except OSError:
