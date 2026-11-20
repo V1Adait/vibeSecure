@@ -168,4 +168,34 @@ class Verdict(StrEnum):
     GO = "go"
     NO_GO = "no_go"  # code's rule: cannot be dismissed
     NO_GO_AGENT = "no_go_agent"  # only the agent's checked blockers stand in the way
-    NOT_READY = "not_ready"  # a phase is missing or out of date, or a blocking item was not checked: never "go"
+    NOT_READY = "not_ready"  # a phase is missing or out of date, or a blocking item this run could have checked was not
+
+
+class PhaseState(StrEnum):
+    CURRENT = "current"
+    OUT_OF_DATE = "out_of_date"  # ran on code that has changed since (cache/snapshot.py)
+    NOT_RUN = "not_run"
+
+
+class PhaseStatus(Frozen):
+    """What one other phase contributes to the verdict. Only a current phase's counts are used."""
+
+    phase: Annotated[str, Field(pattern=r"^(scan|red_team|evaluate)$")]
+    state: PhaseState
+    run: str | None = None  # its run id or folder name, when there is one
+    blockers: list[NonEmpty] = []  # open critical or high findings, red team proofs
+    warnings: list[NonEmpty] = []  # medium findings, Evaluate failures
+
+
+class ShipVerdict(Frozen):
+    """Code's verdict (docs/decisions.md, 2026-11-20). `rule_blockers` cannot be dismissed; `agent_blockers` are the
+    blocking concerns still standing (not dismissed). `repository_only`: no deployed URL was given, so the URL checks are
+    listed in `not_checked` and do not stop a go."""
+
+    verdict: Verdict
+    repository_only: bool
+    rule_blockers: list[NonEmpty] = []
+    agent_blockers: list[NonEmpty] = []  # concern ids
+    not_checked: list[NonEmpty] = []  # why the verdict is not ready, or the checks that needed an input not given
+    warnings: list[NonEmpty] = []
+    phases: list[PhaseStatus] = []
