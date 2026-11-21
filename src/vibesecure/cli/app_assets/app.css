@@ -315,7 +315,10 @@ body {
 .fix-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .fix-card[hidden], .fix-text[hidden] { display: none; }
 /* a run whose code changed since: the hashes decide, the diff only explains */
-.fresh-card { margin-top: 12px; border-left: 3px solid #c58a00; }
+.fresh-card { margin-top: 12px; }
+.fresh-card > b { display: inline-flex; align-items: center; gap: 8px; color: #8f5d00; }
+.fresh-card > b::before { content: '!'; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; color: #fff; background: #d99a1c; }
+body.redteam .fresh-card > b, body.evaluate .fresh-card > b { color: #f0b443; }
 .fresh-card[hidden] { display: none; }
 .fresh-card p { margin: 4px 0 8px; }
 .fresh-files { margin-bottom: 10px; overflow-wrap: anywhere; }
@@ -511,48 +514,77 @@ body.evaluate .job-st.failed { color: var(--accent); box-shadow: 0 0 0 1px rgba(
   background: rgba(0, 0, 0, .04); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08); line-height: 1.5; }
 body.evaluate .job-log { background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 .5px rgba(120, 150, 220, .2); }
 
-/* ---- Improve (Ship): bright like Scan, with a green accent (decided 2026-11-20); a no-go still shows in red ---- */
-body.improve { --accent: #1f8a4c; }
+/* ---- Improve (Ship): bright like Scan, with a green accent (decided 2026-11-20); a no-go still shows in red.
+   No coloured edge strips: state is carried by a mark (a glyph in a disc, or a tick in the checklist strip) beside its text,
+   so it never rests on colour alone. Text colours are the darker shades, each at least 4.5:1 on the page. ---- */
+body.improve { --accent: #1b7a43; --sh-go: #1b7a43; --sh-block: #c22d3a; --sh-warn: #8f5d00; --sh-warn-fill: #d99a1c; --sh-none: rgba(60, 60, 67, .32); }
 body.improve .phase-tab[aria-current="page"] { background: var(--accent); color: #fff; }
-body.improve .nav-item[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
 .sh-go { background: var(--accent); color: #fff; }
-body.improve .btn.sh-go:hover:not(:disabled) { background: #187340; }
-.sh-hero { margin-top: 14px; border-left: 6px solid var(--muted); }
-.sh-hero.sh-go { border-left-color: var(--accent); background: #f1faf4; }
-.sh-hero.sh-no_go, .sh-hero.sh-no_go_agent { border-left-color: var(--critical); background: #fdf2f3; }
-.sh-hero.sh-not_ready { border-left-color: var(--medium); background: #fdf8ec; }
+body.improve .btn.sh-go:hover:not(:disabled) { background: #146236; }
+.sh-hero { margin-top: 14px; padding: 22px 24px 18px; }
+.sh-hero-head { display: flex; align-items: center; gap: 12px; }
+.sh-mark { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 700; color: #fff; background: var(--sh-none); }
+.sh-go .sh-mark { background: var(--sh-go); }
+.sh-no_go .sh-mark, .sh-no_go_agent .sh-mark { background: var(--sh-block); }
+.sh-not_ready .sh-mark { background: transparent; color: var(--sh-warn); box-shadow: inset 0 0 0 2px var(--sh-warn-fill); }
 .sh-word { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
-.sh-go .sh-word { color: var(--accent); }
-.sh-no_go .sh-word, .sh-no_go_agent .sh-word { color: var(--critical); }
-.sh-not_ready .sh-word { color: var(--medium); }
-.sh-sub { margin: 6px 0 4px; }
+.sh-go .sh-word { color: var(--sh-go); }
+.sh-no_go .sh-word, .sh-no_go_agent .sh-word { color: var(--sh-block); }
+.sh-not_ready .sh-word { color: var(--sh-warn); }
+.sh-sub { margin: 8px 0 16px 46px; }
+.sh-hero > .small { margin: 12px 0 0 46px; }
+/* the checklist strip: one tick per item, sections apart; a failure that blocks stands taller than the rest */
+.sh-strip { display: flex; gap: 10px; margin-left: 46px; align-items: flex-end; flex-wrap: wrap; }
+.sh-strip-sec { display: flex; gap: 3px; align-items: flex-end; }
+.sh-tick { display: inline-block; width: 8px; height: 18px; border-radius: 3px; background: var(--sh-none); flex: none; }
+.sh-t-passed { background: var(--sh-go); }
+.sh-t-blocks { background: var(--sh-block); height: 26px; }
+.sh-t-warns { background: var(--sh-warn-fill); }
+.sh-t-not_checked { background: transparent; box-shadow: inset 0 0 0 1.5px var(--sh-none); }
+.sh-t-not_applicable { height: 6px; }
+.sh-tally { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0 46px; color: var(--muted); }
+.sh-tally-i { display: inline-flex; align-items: center; gap: 6px; }
+.sh-tally .sh-tick { width: 6px; height: 12px; border-radius: 2px; }
+.sh-tally .sh-t-blocks { height: 12px; }
+.sh-tally .sh-t-not_applicable { height: 4px; }
 .sh-expl { margin-top: 12px; }
 .sh-expl p { margin: 6px 0 0; }
-.sh-line { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sh-line { display: flex; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .sh-line:last-child { border-bottom: 0; }
-.card.sh-block { border-left: 3px solid var(--critical); }
 .sh-concern { margin-top: 10px; }
 .sh-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
 .sh-row .vs-input { flex: 1; min-width: 200px; }
+.sh-tag { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; color: var(--muted); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; }
+.sh-tag-block { color: var(--sh-block); box-shadow: 0 0 0 1px rgba(194, 45, 58, .4); }
 .sh-quotes { margin-top: 6px; }
-.sh-quote { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--side); font-size: 12px; }
+.sh-quote { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .04); font-size: 12px; }
 .sh-key { padding: 8px 0; border-top: 1px solid var(--line); }
-.sh-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.sh-phase { border-top: 3px solid var(--muted); }
-.sh-phase.sh-current { border-top-color: var(--accent); }
-.sh-phase.sh-out_of_date, .sh-phase.sh-not_run { border-top-color: var(--medium); }
-.sh-sec { margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+.sh-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0; padding: 6px 4px; }
+.sh-phase { padding: 10px 16px; }
+.sh-phase + .sh-phase { box-shadow: inset 1px 0 0 var(--line); }
+.sh-phase-h { justify-content: flex-start; gap: 4px 12px; margin-bottom: 2px; }
+.sh-phase-st { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.sh-pdot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--sh-none); }
+.sh-phase.sh-current .sh-pdot { background: var(--sh-go); box-shadow: none; }
+.sh-phase.sh-out_of_date .sh-pdot { background: linear-gradient(90deg, var(--sh-warn-fill) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--sh-warn-fill); }
+.sh-phase.sh-out_of_date .sh-phase-st { color: var(--sh-warn); }
+.sh-sec { margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
 .sh-items { padding-top: 4px; padding-bottom: 4px; }
-.sh-item { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.sh-item { border-bottom: 1px solid var(--line); padding: 9px 0; }
 .sh-item:last-child { border-bottom: 0; }
-.sh-item summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.sh-item summary { display: flex; gap: 10px; align-items: center; cursor: pointer; list-style: none; flex-wrap: wrap; }
 .sh-item summary::-webkit-details-marker { display: none; }
-.sh-item p { margin: 6px 0 4px 30px; }
-.sh-item > div, .sh-item > .sh-quotes { margin-left: 30px; }
-.sh-sym { width: 20px; text-align: center; font-weight: 700; color: var(--muted); }
-.sh-passed .sh-sym { color: var(--accent); }
-.sh-failed .sh-sym { color: var(--medium); }
-.sh-failed.sh-blocks .sh-sym, .sh-failed.sh-blocks .sh-title { color: var(--critical); }
+.sh-item summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sh-item p { margin: 8px 0 4px 32px; }
+.sh-item > div, .sh-item > .sh-quotes { margin-left: 32px; }
+/* the item's mark: filled for an answer, a ring for not checked, a dash for not applicable */
+.sh-sym { width: 20px; height: 20px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--muted); }
+.sh-passed .sh-sym { background: var(--sh-go); color: #fff; }
+.sh-failed .sh-sym { background: var(--sh-warn-fill); color: #fff; }
+.sh-failed.sh-blocks .sh-sym, .sh-sym.sh-block { background: var(--sh-block); color: #fff; }
+.sh-failed.sh-blocks .sh-title { font-weight: 600; }
+.sh-not_checked .sh-sym { box-shadow: inset 0 0 0 1.5px var(--sh-none); }
+.sh-line .sh-sym { width: 18px; height: 18px; font-size: 10px; transform: translateY(3px); }
 .sh-id { color: var(--muted); min-width: 30px; }
 .sh-title { flex: 1; min-width: 180px; }
 .sh-dropped { margin-top: 16px; }
@@ -560,3 +592,10 @@ body.improve .btn.sh-go:hover:not(:disabled) { background: #187340; }
 .sh-run > div > a { color: inherit; }
 .sh-key-in { width: 100%; margin-top: 8px; }
 .sh-dismiss { margin-top: 10px; justify-content: flex-start; }
+@media (max-width: 560px) {
+  .sh-sub, .sh-hero > .small, .sh-strip, .sh-tally { margin-left: 0; }
+  .sh-phase + .sh-phase { box-shadow: inset 0 1px 0 var(--line); }
+}
+/* the app marks the open row with the accent colour; in Improve that is green, which must not colour a no-go run */
+body.improve .row[aria-current="page"] { color: var(--ink); }
+body.improve .dot.issues_found { background: var(--sh-block); }

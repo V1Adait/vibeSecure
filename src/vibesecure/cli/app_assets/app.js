@@ -1464,12 +1464,36 @@
     crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + r.project + ' / ' + runWhen(r.id)));
     p.appendChild(crumb);
 
+    // the verdict, then the whole checklist as one strip of marks (one per item, by section), so the size of what passed,
+    // failed and went unchecked is visible at once; the counts under it say the same in words
     var hero = el('div', 'card sh-hero sh-' + v.verdict);
-    hero.appendChild(el('div', 'sh-word', VERDICT[v.verdict] || v.verdict));
+    var head = el('div', 'sh-hero-head');
+    head.appendChild(el('span', 'sh-mark', ({ go: '✓', no_go: '✕', no_go_agent: '✕' })[v.verdict] || '?'));
+    head.appendChild(el('div', 'sh-word', VERDICT[v.verdict] || v.verdict));
+    hero.appendChild(head);
     var sub = v.verdict === 'go' ? 'Nothing blocks this release.' : v.verdict === 'no_go' ? 'Fix what is listed under “Blocks the release” first. These cannot be dismissed.'
       : v.verdict === 'no_go_agent' ? 'Only your Claude Code’s concerns stand in the way. Dismiss one with a reason if it does not apply.'
       : 'Something that could have been checked was not, or a phase has not run on this code. Nothing blocks yet, but there is no answer.';
     hero.appendChild(el('p', 'sh-sub', sub));
+    var strip = el('div', 'sh-strip'); strip.setAttribute('aria-hidden', 'true');
+    var count = { blocks: 0, warns: 0, not_checked: 0, passed: 0, not_applicable: 0 };
+    ['web', 'ai', 'infra'].forEach(function (sec) {
+      var g = el('div', 'sh-strip-sec');
+      r.items.filter(function (i) { return i.section === sec; }).forEach(function (i) {
+        var k = i.state === 'failed' ? (i.blocks ? 'blocks' : 'warns') : i.state;
+        count[k] = (count[k] || 0) + 1;
+        var t = el('span', 'sh-tick sh-t-' + k); t.title = i.item + ' · ' + STATE[i.state][1]; g.appendChild(t);
+      });
+      strip.appendChild(g);
+    });
+    hero.appendChild(strip);
+    var tally = el('div', 'sh-tally small');
+    [['blocks', 'block'], ['warns', 'warn'], ['not_checked', 'not checked'], ['passed', 'passed'], ['not_applicable', 'not applicable']].forEach(function (x) {
+      if (!count[x[0]]) return;
+      var s = el('span', 'sh-tally-i'); s.appendChild(el('span', 'sh-tick sh-t-' + x[0])); s.appendChild(document.createTextNode(count[x[0]] + ' ' + x[1]));
+      tally.appendChild(s);
+    });
+    hero.appendChild(tally);
     hero.appendChild(el('p', 'small muted', (v.repository_only ? 'Repository only: give the deployed address to check the live site. ' : 'Checked ' + r.url + '. ') + 'Built just now from code’s rule.'));
     p.appendChild(hero);
     p.appendChild(freshCard(base));
@@ -1484,7 +1508,11 @@
       if (!rows.length) return;
       p.appendChild(el('h2', '', title));
       var c = el('div', 'card ' + (cls || ''));
-      rows.forEach(function (x) { c.appendChild(el('div', 'sh-line', x)); });
+      rows.forEach(function (x) {
+        var line = el('div', 'sh-line');
+        if (cls) line.appendChild(el('span', 'sh-sym ' + cls, '✕'));
+        line.appendChild(el('span', '', x)); c.appendChild(line);
+      });
       p.appendChild(c);
     }
     list('Blocks the release', v.rule_blockers, 'sh-block');
@@ -1492,10 +1520,10 @@
     if (r.concerns.length) {
       p.appendChild(el('h2', '', 'Your Claude Code’s concerns'));
       r.concerns.forEach(function (c) {
-        var card = el('div', 'card sh-concern' + (c.blocking && !c.dismissed ? ' sh-block' : ''));
+        var card = el('div', 'card sh-concern');
         var head = el('div', 'sh-row');
         head.appendChild(el('b', '', c.title));
-        head.appendChild(el('span', 'pill', c.dismissed ? 'Dismissed' : c.blocking ? 'Blocks' : 'Concern'));
+        head.appendChild(el('span', 'sh-tag' + (c.blocking && !c.dismissed ? ' sh-tag-block' : ''), c.dismissed ? 'Dismissed' : c.blocking ? 'Blocks the release' : 'Concern'));
         card.appendChild(head);
         card.appendChild(el('p', 'small', c.explanation));
         card.appendChild(quoteBox(c.quotes));
@@ -1542,13 +1570,15 @@
     list('Warnings', v.warnings);
 
     p.appendChild(el('h2', '', 'The other phases'));
-    var ph = el('div', 'sh-phases');
+    var ph = el('div', 'card sh-phases');
     var PH = { scan: 'Scan', red_team: 'Red team', evaluate: 'Evaluate' };
     var PS = { current: 'On this code', out_of_date: 'Out of date', not_run: 'Not run' };
     v.phases.forEach(function (x) {
-      var c = el('div', 'card sh-phase sh-' + x.state);
-      c.appendChild(el('b', '', PH[x.phase] || x.phase));
-      c.appendChild(el('div', 'small', PS[x.state] || x.state));
+      var c = el('div', 'sh-phase sh-' + x.state);
+      var t = el('div', 'sh-row sh-phase-h');
+      t.appendChild(el('b', '', PH[x.phase] || x.phase));
+      var st = el('span', 'small sh-phase-st'); st.appendChild(el('span', 'sh-pdot')); st.appendChild(document.createTextNode(PS[x.state] || x.state));
+      t.appendChild(st); c.appendChild(t);
       if (x.state === 'current') c.appendChild(el('div', 'small muted', plural(x.blockers.length, 'blocker', 'blockers') + ' · ' + plural(x.warnings.length, 'warning', 'warnings')));
       ph.appendChild(c);
     });
@@ -1562,7 +1592,7 @@
       rows.forEach(function (i) {
         var it = el('details', 'sh-item sh-' + i.state + (i.blocks ? ' sh-blocks' : ''));
         var s = el('summary');
-        s.appendChild(el('span', 'sh-sym', STATE[i.state][0]));
+        s.appendChild(el('span', 'sh-sym', i.state === 'failed' && !i.blocks ? '!' : STATE[i.state][0]));
         s.appendChild(el('span', 'mono small sh-id', i.item));
         s.appendChild(el('span', 'sh-title', i.title.replace(/`/g, '')));
         s.appendChild(el('span', 'small muted', STATE[i.state][1] + (i.state === 'failed' ? (i.blocks ? ' · blocks' : ' · warns') : '')));
