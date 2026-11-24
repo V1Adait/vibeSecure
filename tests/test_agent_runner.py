@@ -27,7 +27,8 @@ def test_the_agents_output_lines_become_text_pieces_an_answer_or_an_error() -> N
     assert cc.parse(json.dumps({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Hi"}}})) == {"delta": "Hi"}
     assert cc.parse(json.dumps({"type": "stream_event", "event": {"delta": {"type": "thinking_delta", "thinking": "hmm"}}})) is None  # thinking is not shown
     done = cc.parse(json.dumps({"type": "result", "subtype": "success", "result": "Answer", "total_cost_usd": 0.04, "usage": {"input_tokens": 2, "output_tokens": 9}}))
-    assert done == {"final": "Answer", "cost_usd": 0.04, "input_tokens": 2, "output_tokens": 9}
+    assert done == {"final": "Answer", "cost_usd": 0.04, "input_tokens": 2, "output_tokens": 9,
+                    "cache_read_tokens": None, "cache_write_tokens": None, "turns": None}
     assert "error" in (cc.parse(json.dumps({"type": "result", "is_error": True, "result": "boom"})) or {})
     assert "error" in (cc.parse(json.dumps({"type": "result", "result": "API Error: safeguards flagged this session"})) or {})  # seen once in testing
     assert cc.parse("plain text") is None and cc.parse("[1, 2]") is None
