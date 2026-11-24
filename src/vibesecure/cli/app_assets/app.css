@@ -517,6 +517,7 @@ body.evaluate .job-log { background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0
 /* ---- Improve (Ship): bright like Scan, with a green accent (decided 2026-11-20); a no-go still shows in red.
    No coloured edge strips: state is carried by a mark (a glyph in a disc, or a tick in the checklist strip) beside its text,
    so it never rests on colour alone. Text colours are the darker shades, each at least 4.5:1 on the page. ---- */
+body.improve .phase-tab[aria-current="page"] { color: #0071e3; }  /* the same blue as the Scan tab's active tab */
 body.improve { --accent: var(--ok); --sh-go: var(--ok); --sh-block: #c22d3a; --sh-warn: #8f5d00; --sh-warn-fill: #d99a1c; --sh-none: rgba(60, 60, 67, .32); }
 .sh-go { background: var(--accent); color: #fff; }
 body.improve .btn.sh-go:hover:not(:disabled) { background: #266f49; }
