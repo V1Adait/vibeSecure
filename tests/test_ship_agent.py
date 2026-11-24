@@ -128,3 +128,8 @@ def test_a_failed_agent_leaves_every_item_unanswered(tmp_path: Path) -> None:
     script.write_text('import json\nprint(json.dumps({"type": "result", "is_error": True, "result": "API Error: overloaded"}))\n', encoding="utf-8")
     checked, outcome, _ = agent.run(tmp_path / "f", repo, [], None, agent.context([], {}, [], []), exe=sys.executable, args=(str(script),))
     assert "error" in outcome and checked.items == [] and checked.dependencies == []
+
+
+def test_the_prompt_asks_for_every_item_and_treats_nothing_found_as_not_applicable() -> None:
+    assert "Answer every item" in prompts.SHIP and '"not_applicable"' in prompts.SHIP
+    assert "not a reason to leave it" in prompts.SHIP

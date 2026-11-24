@@ -395,5 +395,21 @@ def supabase_tables(repo: Repo) -> list[dict[str, object]]:
     return list(tables.values())
 
 
+_MANIFESTS = ("package.json", "pyproject.toml", "deno.json", "deno.jsonc")
+
+
+def w13_not_applicable(repo: Repo) -> ItemResult | None:
+    """W13 is settled by code when nothing in the project mentions Supabase: no supabase/ folder, and no code file or
+    manifest that names it. Anything that does mention it is left to the agent and the live check."""
+    if supabase_files(repo):
+        return None
+    code = set(repo.code())
+    for rel in repo.own():
+        name = PurePosixPath(rel).name
+        if (rel in code or name in _MANIFESTS or name.startswith("requirements")) and "supabase" in repo.text(rel).lower():
+            return None
+    return ItemResult(item="W13", state=ItemState.NOT_APPLICABLE, by=How.CODE, reason="the project does not use Supabase")
+
+
 def vercel_files(repo: Repo) -> list[str]:
     return [f for f in repo.own() if PurePosixPath(f).name == "vercel.json"]

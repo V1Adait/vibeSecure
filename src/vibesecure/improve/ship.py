@@ -129,6 +129,8 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
         say(f"  ship: read-only checks of {probe.origin_of(url)}...")
         for r in probe.probe(url, get=get):
             add(r)
+    if (no_supabase := code_checks.w13_not_applicable(code)) is not None:
+        add(no_supabase)
     tables = code_checks.supabase_tables(code)
     if supabase_url and supabase_key:
         say(f"  ship: counting rows the anon user can read in {len(tables)} Supabase table(s)...")

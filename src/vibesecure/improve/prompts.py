@@ -21,8 +21,11 @@ Read context.json in your working directory first. It holds:
 - "vercel": the vercel.json files.
 - "settled_by_code": the checks our own code already settled, for context only; do not answer them again.
 
-1. For each item, read the code and decide: "passed", "failed" or "not_applicable" (the app has nothing the item is about,
-   e.g. no Supabase, no tools with side effects). If you cannot tell, leave the item out. For a passed or failed item,
+1. Answer every item in "items". Read the code and decide: "passed", "failed" or "not_applicable" (the app has nothing
+   the item is about, e.g. no Supabase, no admin routes, no login, no debug setting, no tools with side effects, no model
+   output shown to a user). Finding nothing of the kind the item is about is "not_applicable", not a reason to leave it
+   out. A "not_applicable" answer needs no quote. Leave an item out only when the code that decides it cannot be read.
+   An item left out counts as not checked and can stop the app from being called ready. For a passed or failed item,
    quote the code that shows it. For A3, also say whether the AI endpoint answers without a login ("condition": true when
    it does). For A11, say whether the app has tools with side effects or an agent that acts on its own ("condition").
    - W13: every table in "supabase.tables" needs row-level security enabled, and no policy may let everyone through

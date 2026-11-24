@@ -129,6 +129,16 @@ def test_i7_blocks_on_keys_in_history_until_marked_rotated_and_always_on_keys_in
     assert cc.i7([], True, []).state is ItemState.PASSED
 
 
+def test_w13_is_not_applicable_only_when_nothing_mentions_supabase(tmp_path: Path) -> None:
+    plain = _repo(tmp_path / "plain", {"app.py": "print('hi')\n", "package.json": '{"dependencies": {"express": "4"}}'})
+    r = cc.w13_not_applicable(plain)
+    assert r is not None and r.state is ItemState.NOT_APPLICABLE and not r.blocks
+    # a Supabase client in the code or manifest, or a supabase/ folder, leaves W13 to the agent and the live check
+    assert cc.w13_not_applicable(_repo(tmp_path / "client", {"lib/db.ts": "import { createClient } from '@supabase/supabase-js'"})) is None
+    assert cc.w13_not_applicable(_repo(tmp_path / "manifest", {"package.json": '{"dependencies": {"@supabase/supabase-js": "2"}}'})) is None
+    assert cc.w13_not_applicable(_repo(tmp_path / "folder", {"supabase/migrations/001.sql": "select 1;"})) is None
+
+
 def test_supabase_tables_and_where_rls_is_enabled(tmp_path: Path) -> None:
     repo = _repo(tmp_path, {
         "supabase/migrations/001.sql": "create table public.profiles (id uuid);\nCREATE TABLE IF NOT EXISTS notes (id int);\n"
