@@ -172,3 +172,14 @@ def test_supabase_with_no_rows_readable_passes_and_without_tables_is_not_checked
     assert supabase.check(url, "k", ["not valid"]).state is ItemState.NOT_CHECKED
     with pytest.raises(ValueError):
         supabase.check(url, " ", ["profiles"])
+
+
+def test_a_chain_this_machine_cannot_verify_is_not_checked_but_a_bad_certificate_fails() -> None:
+    def w4(error: str) -> ItemResult:
+        return probe.probe("https://app.example", get=lambda url, **kw: probe.Response(url, None, error=error))[0]
+
+    local = w4("SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate")
+    assert local.item == "W4" and local.state is ItemState.NOT_CHECKED and not local.blocks
+    for bad in ("SSLCertVerificationError: certificate has expired", "SSLCertVerificationError: Hostname mismatch"):
+        failed = w4(bad)
+        assert failed.state is ItemState.FAILED and failed.blocks

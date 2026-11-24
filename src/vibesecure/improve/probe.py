@@ -91,8 +91,16 @@ def _result(item: str, state: ItemState, reason: str, observations: list[str]) -
     return ItemResult(item=item, state=state, blocks=blocks, by=by, reason=reason, observations=observations)
 
 
+_LOCAL_TRUST = "unable to get local issuer certificate"  # OpenSSL verify code 20
+
+
 def _w4(origin: str, home: Response, get: Fetch) -> ItemResult:
     if home.status is None:
+        if home.error and _LOCAL_TRUST in home.error:
+            # This machine could not build the chain to a root it trusts. That says as much about this machine (a root
+            # the OS has not installed yet, a proxy) as about the site, so it is never a blocker on its own.
+            return _result("W4", ItemState.NOT_CHECKED,
+                           "this machine could not verify the site's certificate chain; open the site in a browser to check", [home.error])  # fmt: skip
         if home.error and ("SSL" in home.error or "Certificate" in home.error):
             return _result("W4", ItemState.FAILED, "the HTTPS certificate was refused", [home.error])
         return _result("W4", ItemState.NOT_CHECKED, "the site did not answer", [home.error] if home.error else [])
