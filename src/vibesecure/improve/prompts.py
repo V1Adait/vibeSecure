@@ -31,10 +31,13 @@ Read context.json in your working directory first. It holds:
    - W13: every table in "supabase.tables" needs row-level security enabled, and no policy may let everyone through
      (`using (true)` for select, update or delete counts as off). Quote the statements.
    - W14: quote any header or rewrite in vercel.json that weakens security or exposes an internal route.
-2. For each OSV hit, try to refute it: is the package imported only by tests, scripts or build tooling, or never called
-   in the way the advisory needs? Then "refuted", quoting what shows it. If the application's own code imports or calls
-   the package, "confirmed", quoting that import or call in a code file (a lockfile or manifest line is not enough). If you
-   cannot tell, leave the hit out.
+2. Answer every OSV hit. Try to refute it: is the package imported only by tests, scripts or build tooling, never
+   imported by the application at all, or never called in the way the advisory needs? Then "refuted". An absence cannot be
+   quoted, so quote what shows it: the import lines of the application's own files that do not include the package, or
+   the line that puts it in a dev or test group. Search the whole repository for the package's name first (also as a
+   string, a settings entry or a framework convention that loads it by name); if anything loads it, it is not refuted.
+   If the application's own code imports or calls the package, "confirmed", quoting that import or call in a code file
+   (a lockfile or manifest line is not enough). Leave a hit out only when you cannot read the code that decides it.
 3. Name up to 8 other risks to deploying this app that the items do not cover ("concerns"), each with the code it rests
    on. Mark one "blocking" only if it would put users or their data at real risk on the day of launch.
 4. Write a short explanation (at most 150 words) for the person: what matters most before deploying and what to fix

@@ -372,8 +372,14 @@ def i7(findings: list[Finding], gitleaks_ran: bool, marks: list[RotationMark]) -
 
 # --- what the agent reads for W13 and W14 -------------------------------------------------------------------------
 
-_CREATE = re.compile(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:\"?public\"?\.)?\"?([A-Za-z_][A-Za-z0-9_]*)\"?")
-_RLS_ON = re.compile(r"(?i)\balter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?(?:\"?public\"?\.)?\"?([A-Za-z_][A-Za-z0-9_]*)\"?\s+enable\s+row\s+level\s+security")
+_NAME = r"(?:\"?([A-Za-z_][A-Za-z0-9_]*)\"?\.)?\"?([A-Za-z_][A-Za-z0-9_]*)\"?"  # [schema.]table, optionally quoted
+_CREATE = re.compile(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?" + _NAME)
+_RLS_ON = re.compile(r"(?i)\balter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?" + _NAME + r"\s+enable\s+row\s+level\s+security")
+
+
+def _public(m: re.Match[str]) -> str | None:
+    """The table's name when it is in the public schema (what the REST API exposes), else None."""
+    return m.group(2) if m.group(1) is None or m.group(1).lower() == "public" else None
 
 
 def supabase_files(repo: Repo) -> list[str]:
@@ -388,10 +394,11 @@ def supabase_tables(repo: Repo) -> list[dict[str, object]]:
     for rel in sorted(f for f in supabase_files(repo) if f.endswith(".sql")):
         text = repo.text(rel)
         for m in _CREATE.finditer(text):
-            tables.setdefault(m.group(1), {"table": m.group(1), "created_in": rel, "rls_enabled_in": None})
+            if (name := _public(m)) is not None:
+                tables.setdefault(name, {"table": name, "created_in": rel, "rls_enabled_in": None})
         for m in _RLS_ON.finditer(text):
-            if m.group(1) in tables:
-                tables[m.group(1)]["rls_enabled_in"] = rel
+            if (name := _public(m)) in tables:
+                tables[name]["rls_enabled_in"] = rel
     return list(tables.values())
 
 

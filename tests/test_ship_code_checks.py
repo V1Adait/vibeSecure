@@ -129,6 +129,18 @@ def test_i7_blocks_on_keys_in_history_until_marked_rotated_and_always_on_keys_in
     assert cc.i7([], True, []).state is ItemState.PASSED
 
 
+def test_only_public_schema_tables_are_listed(tmp_path: Path) -> None:
+    sql = "\n".join([
+        "create table private.secrets (id int);",
+        'create table "public"."notes" (id int);',
+        "alter table private.secrets enable row level security;",
+        "alter table public.notes enable row level security;",
+    ])
+    repo = _repo(tmp_path, {"supabase/migrations/001.sql": sql})
+    assert [t["table"] for t in cc.supabase_tables(repo)] == ["notes"]
+    assert cc.supabase_tables(repo)[0]["rls_enabled_in"] == "supabase/migrations/001.sql"
+
+
 def test_w13_is_not_applicable_only_when_nothing_mentions_supabase(tmp_path: Path) -> None:
     plain = _repo(tmp_path / "plain", {"app.py": "print('hi')\n", "package.json": '{"dependencies": {"express": "4"}}'})
     r = cc.w13_not_applicable(plain)
