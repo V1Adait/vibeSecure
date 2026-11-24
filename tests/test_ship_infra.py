@@ -131,3 +131,24 @@ def test_ship_runs_osv_alone_and_a_failed_download_is_not_checked(tmp_path: Path
     assert [r.tool for r in result.runs] == ["osv-scanner"]
     assert not infra.osv_ran(result)
     assert infra.i1(infra.osv_ran(result), infra.osv_hits(result.findings)).state is ItemState.NOT_CHECKED
+
+
+def test_a_refutation_is_doubted_while_shipped_code_still_names_the_package(tmp_path: Path) -> None:
+    hits = infra.osv_hits(_osv([("left-pad", "9.1", []), ("jest-x", "9.1", []), ("ghost", "9.1", []), ("left_over", "9.1", [])]))
+    repo = _repo(tmp_path, {
+        "src/app.js": "const pad = require('left-pad')\n",          # shipped code names it
+        "tests/a.test.js": "require('jest-x')\n",                     # only a test names it
+        "setup.py": "import left_over\n",                             # build tooling names it
+        "src/other.js": "console.log('nothing here')\n",
+    })  # fmt: skip
+
+    def refuted(f: Finding) -> DependencyVerdict:
+        return DependencyVerdict.model_validate({"finding": f.id, "verdict": "refuted", "reason": "unused",
+                                                 "quotes": [{"file": "src/other.js", "quote": "console.log('nothing here')"}]})  # fmt: skip
+
+    verdicts = [refuted(f) for f in hits]
+    doubted = infra.refutations_code_can_doubt(hits, verdicts, repo)
+    names = {str(f.attrs["package"]) for f in hits if any(v.finding == f.id for v in doubted)}
+    assert names == {"left-pad"}  # jest-x (test only), left_over (build only) and ghost (never named) stay refuted
+    confirmed = verdicts[0].model_copy(update={"verdict": "confirmed"})
+    assert infra.refutations_code_can_doubt(hits, [confirmed], repo) == []  # only refutations are doubted

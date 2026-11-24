@@ -52,6 +52,38 @@ def _name(f: Finding) -> str:
     return f"{f.attrs.get('package')} {f.attrs.get('version')} ({f.attrs.get('ecosystem')}): {f.check_id.split('.')[-1]} {f.title.split(': ')[-1]}"
 
 
+# A path where a package may be named without the deployed app using it: tests, scripts, build and tooling config.
+_NOT_SHIPPED = re.compile(
+    r"(?i)(^|/)(tests?|__tests__|spec|specs|e2e|scripts?|tools|docs?|examples?|benchmarks?|\.github)/"
+    r"|(^|/)(test_[^/]*|[^/]*_test\.[^/]*|[^/]*\.(test|spec)\.[^/]*|conftest\.py|setup\.py|noxfile\.py|fabfile\.py"
+    r"|[^/]*\.config\.[a-z]+)$"
+)
+
+
+def _spellings(package: str) -> list[str]:
+    base = package.lower()
+    return sorted({base, base.replace("-", "_"), base.replace("_", "-"), base.replace(".", "_")} - {""})
+
+
+def refutations_code_can_doubt(hits: Collection[Finding], verdicts: Collection[DependencyVerdict], repo: Repo) -> list[DependencyVerdict]:
+    """The refutations whose package the application's own shipped code still names. A quote proves a line exists, not that
+    a package is absent, so a refutation of "never imported" is only believed while no non-test, non-build code file
+    mentions the package. Matching is on the package's name, so a differing import name (PyYAML, imported as yaml) is not
+    caught here; the agent's answer stands then. These are turned back into unsettled hits by the caller: a warning,
+    never a pass."""
+    named = {f.id: str(f.attrs.get("package") or "") for f in hits}
+    shipped = [(rel, repo.text(rel)) for rel in repo.code() if not _NOT_SHIPPED.search(rel)]
+    doubted = []
+    for v in verdicts:
+        package = named.get(v.finding)
+        if v.verdict is not HitVerdict.REFUTED or not package:
+            continue
+        pattern = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in _spellings(package)) + r")(?![A-Za-z0-9_])")
+        if any(pattern.search(text) for _, text in shipped):
+            doubted.append(v)
+    return doubted
+
+
 def i1(ran: bool, hits: list[Finding], verdicts: Collection[DependencyVerdict] = ()) -> ItemResult:
     """`verdicts` are the agent's answers whose quotes code has already found (step 5). A confirmed hit blocks, a refuted
     one is dropped and listed, an unsettled one warns."""

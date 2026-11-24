@@ -151,6 +151,10 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
             add(r)
         verdicts, concerns, explanation, dropped = checked.dependencies, checked.concerns, checked.explanation, checked.dropped
         agent_status = "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done"
+        doubted = infra.refutations_code_can_doubt(hits, verdicts, code)
+        verdicts = [v for v in verdicts if v not in doubted]
+        dropped += [{"part": f"dependency {v.finding[:12]}",
+                     "reason": "refutation not believed: the package's name appears in the application's own shipped code"} for v in doubted]  # fmt: skip
     add(infra.i1(osv_ran, hits, verdicts))
 
     items = [combine(i.id, found[i.id]) for i in CHECKLIST]
