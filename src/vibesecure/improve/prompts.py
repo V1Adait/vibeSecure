@@ -80,6 +80,8 @@ Read context.json in your working directory first. It holds:
   a release, tier 2 is missing and only warns, tier 3 is not known either way.
 - "aibom": the AI parts code found by itself ("found_by_code": model ids and MCP servers) and every package the
   application imports ("libraries", as ecosystem:name).
+- "runbook": the secret-looking env variable names the code reads ("keys"), the AI features to be able to switch off
+  ("ai_features"), and Ship's answer on whether a kill switch exists ("kill_switch_by_ship").
 
 1. List every control in "roadmap" exactly once, as steps in the order the person should do them. Keep the tiers in
    order: every tier 1 step before any tier 2 step, every tier 2 step before any tier 3 step. Within a tier, put first
@@ -95,6 +97,11 @@ Read context.json in your working directory first. It holds:
    loop that lets a model act on its own ("agent"); vector stores ("vector_store"); hosted AI services it sends data to
    ("provider"); MCP servers it runs or connects to ("mcp_server"). Leave out packages that have nothing to do with AI.
    Say in "purpose" what the application uses each one for, in a few words.
+5. Write the incident runbook ("runbook"). For each AI feature in "runbook.ai_features", and for the AI routes, say how
+   the person switches it off quickly during an incident: the env variable, feature flag, config entry or route to change,
+   with a quote of the code that reads it ("exists": true). When nothing in the code can switch it off, say so in "how"
+   and quote the code that would need the switch ("exists": false). For each name in "runbook.keys", name the service it
+   belongs to, with a quote of the code that reads it; the quote must contain the name. Never write a key's value.
 
 Write answers.json in your working directory, then reply with the single word: done.
 
@@ -105,13 +112,17 @@ answers.json is one JSON object:
   "aibom": [{"kind": "model" | "library" | "tool" | "agent" | "vector_store" | "provider" | "mcp_server",
              "name": "<as the code names it>", "provider": "<who hosts or makes it, or null>",
              "version": "<if the code or a manifest pins it, else null>", "purpose": "<a few words>",
-             "quotes": [{"file": "...", "quote": "..."}]}]
+             "quotes": [{"file": "...", "quote": "..."}]}],
+  "runbook": {"switches": [{"feature": "<the AI feature>", "how": "<what to change, in a sentence or two>",
+                            "exists": true | false, "quotes": [{"file": "...", "quote": "..."}]}],
+              "keys": [{"name": "<a name from runbook.keys>", "service": "<the service it belongs to>",
+                        "quotes": [{"file": "...", "quote": "..."}]}]}
 }
 
 Rules:
 - Every quote is one or more whole lines copied exactly from the file it names. Everything you write is checked by code:
-  a note or an AI part whose quote is not in its file is thrown away; a roadmap that misses, repeats or moves a control
-  out of its tier is thrown away whole and code's own order is used.
+  a note, an AI part or a runbook entry whose quote is not in its file is thrown away; a roadmap that misses, repeats or
+  moves a control out of its tier is thrown away whole and code's own order is used.
 - Never copy a secret, a key, a password or a real person's data into answers.json.
 """
 

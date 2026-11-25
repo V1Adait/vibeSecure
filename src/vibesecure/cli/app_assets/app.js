@@ -1763,7 +1763,7 @@
     // the sub-tabs: one view each, so each stays short
     var seg = el('div', 'po-seg'); seg.setAttribute('role', 'tablist');
     var body = el('div', 'po-body');
-    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', aibomView], runbook: ['Runbook', laterView], threat: ['Threat model', laterView] };
+    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', aibomView], runbook: ['Runbook', runbookView], threat: ['Threat model', laterView] };
     var tabs = {};
     function pick(k) {
       Object.keys(tabs).forEach(function (x) { tabs[x].setAttribute('aria-selected', x === k ? 'true' : 'false'); });
@@ -1908,6 +1908,55 @@
         var dr = el('details', 'card sh-dropped');
         dr.appendChild(el('summary', 'small', plural(bom.dropped.length, 'entry', 'entries') + ' from your Claude Code thrown away by the code check'));
         bom.dropped.forEach(function (x) { dr.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
+        v.appendChild(dr);
+      }
+      return v;
+    }
+
+    function runbookView() {
+      var v = el('div'), book = r.runbook || { keys: [], switches: [], dropped: [] };
+      v.appendChild(el('p', 'small muted po-note', 'What to do when something goes wrong: how to switch each AI feature off, and which keys to rotate. Keep a copy where your team will look during an incident.'));
+      v.appendChild(el('div', 'sh-sec small muted', 'Switch it off'));
+      var sc = el('div', 'card sh-items');
+      if (book.kill_switch) {
+        var ks = el('div', 'po-ev-line ' + (book.kill_switch.state === 'passed' ? 'po-for' : book.kill_switch.state === 'failed' ? 'po-against' : ''));
+        ks.appendChild(el('span', 'small po-src', 'Ship A11'));
+        ks.appendChild(el('span', 'small', (STATE[book.kill_switch.state] || ['', book.kill_switch.state])[1] + ': ' + book.kill_switch.reason));
+        sc.appendChild(ks);
+      }
+      book.switches.forEach(function (x) {
+        var it = el('details', 'sh-item ' + (x.exists ? 'sh-passed' : 'sh-failed sh-blocks'));
+        var sm = el('summary');
+        sm.appendChild(el('span', 'sh-sym', x.exists ? '✓' : '✕'));
+        sm.appendChild(el('span', 'sh-title', x.feature));
+        sm.appendChild(el('span', 'small muted', x.exists ? (x.by === 'code' ? 'found by Ship' : 'found by your Claude Code') : 'No switch'));
+        it.appendChild(sm);
+        it.appendChild(el('p', 'small', x.how));
+        it.appendChild(quoteBox(x.quotes));
+        sc.appendChild(it);
+      });
+      if (!book.switches.length) sc.appendChild(el('p', 'small muted', r.agent === 'done' ? 'Your Claude Code named no AI feature to switch off.' : 'Your Claude Code did not run, so no AI feature has its switch named yet.'));
+      v.appendChild(sc);
+      v.appendChild(el('div', 'sh-sec small muted', 'Keys to rotate'));
+      var kc = el('div', 'card sh-items');
+      book.keys.forEach(function (k) {
+        var it = el('details', 'sh-item' + (k.source === 'gitleaks' ? ' sh-failed sh-blocks' : ''));
+        var sm = el('summary');
+        sm.appendChild(el('span', 'sh-sym', k.source === 'gitleaks' ? '!' : '•'));
+        sm.appendChild(el('span', 'mono small sh-title', k.name));
+        sm.appendChild(el('span', 'small muted', k.source === 'gitleaks' ? (k.in_history ? 'committed, in git history' : 'committed, in the code now') : (k.service || 'env variable')));
+        it.appendChild(sm);
+        if (k.file) it.appendChild(el('div', 'small muted', (k.source === 'gitleaks' ? 'Found in ' : 'Declared or first read in ') + k.file));
+        if (k.rotate_at) { var a = el('a', 'small', 'Rotate it at the provider'); a.href = k.rotate_at; a.target = '_blank'; a.rel = 'noopener noreferrer'; var d = el('div'); d.appendChild(a); it.appendChild(d); }
+        it.appendChild(quoteBox(k.used_in));
+        kc.appendChild(it);
+      });
+      if (!book.keys.length) kc.appendChild(el('p', 'small muted', 'No committed key and no secret-looking env variable was found.'));
+      v.appendChild(kc);
+      if ((book.dropped || []).length) {
+        var dr = el('details', 'card sh-dropped');
+        dr.appendChild(el('summary', 'small', plural(book.dropped.length, 'entry', 'entries') + ' from your Claude Code thrown away by the code check'));
+        book.dropped.forEach(function (x) { dr.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
         v.appendChild(dr);
       }
       return v;

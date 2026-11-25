@@ -122,7 +122,10 @@ steps = [{"controls": [c]} for c in ids]
 steps[0] = {"controls": ["C01"], "note": "The admin route is open to anyone.", "quotes": [{"file": "server.py", "quote": "def admin():"}]}
 assert ctx["aibom"]["found_by_code"] == [] and "libraries" in ctx["aibom"]
 aibom = [{"kind": "tool", "name": "users", "purpose": "lists every user", "quotes": [{"file": "server.py", "quote": "return users()"}]}]
-pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps, "aibom": aibom}))
+assert ctx["runbook"]["keys"] == [] and ctx["runbook"]["kill_switch_by_ship"] is not None
+book = {"switches": [{"feature": "users tool", "how": "Nothing turns it off.", "exists": False,
+                      "quotes": [{"file": "server.py", "quote": "return users()"}]}]}
+pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps, "aibom": aibom, "runbook": book}))
 print(json.dumps({"type": "result", "result": "done", "total_cost_usd": 0.01, "num_turns": 1, "usage": {"output_tokens": 5}}))
 '''
 
@@ -141,3 +144,5 @@ def test_the_agent_orders_the_roadmap_and_code_keeps_its_checked_note(scanned: P
     assert tool["kind"] == "tool" and tool["by"] == "agent" and tool["purpose"] == "lists every user"
     cdx = json.loads((scanned / "posture" / "runs" / shown["id"] / posture.CYCLONEDX).read_text(encoding="utf-8"))
     assert cdx["components"][0]["name"] == "users" and shown["has_cyclonedx"]
+    [switch] = shown["runbook"]["switches"]
+    assert switch["feature"] == "users tool" and switch["exists"] is False and switch["by"] == "agent"

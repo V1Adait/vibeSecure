@@ -177,6 +177,38 @@ class AIBOM(Frozen):
     dropped: list[dict[str, str]] = []
 
 
+class RunbookKey(Frozen):
+    """A key to rotate in an incident. Only its name and where it is read are kept, never its value. `source`: a Gitleaks
+    finding (a key that was committed; `in_history` when only git history holds it) or a secret-looking env variable name
+    the code reads. `service` and the extra `used_in` quotes may come from the agent, checked by code."""
+
+    name: NonEmpty
+    source: Annotated[str, Field(pattern=r"^(gitleaks|env)$")]
+    file: str | None = None
+    in_history: bool = False
+    rotate_at: str | None = None
+    service: str = ""
+    used_in: list[Quote] = []
+
+
+class RunbookSwitch(Frozen):
+    """How to switch one AI feature off quickly. `exists` is False when the agent found no switch and quoted the code
+    that would need one."""
+
+    feature: NonEmpty
+    how: NonEmpty
+    exists: bool
+    by: Annotated[str, Field(pattern=r"^(code|agent)$")]
+    quotes: list[Quote] = []
+
+
+class Runbook(Frozen):
+    keys: list[RunbookKey] = []
+    switches: list[RunbookSwitch] = []
+    kill_switch: dict[str, str] | None = None  # Ship's A11 answer: its state and reason, when Ship answered it
+    dropped: list[dict[str, str]] = []
+
+
 class Roadmap(Frozen):
     steps: list[RoadmapStep]
     ordered_by: Annotated[str, Field(pattern=r"^(agent|code)$")]  # code when the agent did not run or its answer failed
