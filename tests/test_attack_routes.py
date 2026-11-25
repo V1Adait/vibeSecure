@@ -120,3 +120,12 @@ def test_results_list_the_ai_routes_no_step_was_sent_to(tmp_path: Path) -> None:
     assert data["ai_routes"] == {"total": 2, "unclassified": 1, "untested": [
         {"method": "POST", "path": "/api/chat", "kind": "agent", "file": "a.ts", "fields": ["messages"]}]}
     assert attack_graph_data(AttackRun(id="x", target_url="http://x", scope=AttackScope.REPO, mode=AttackMode.AUTO))["ai_routes"] is None
+
+
+def test_routes_past_the_cap_are_listed_as_unclassified(scanned: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = json.loads((scanned / ".cache" / "scan.json").read_text(encoding="utf-8"))
+    raw["routes"] = [*raw["routes"], {"file": "app/x.ts", "method": "GET", "path": "/extra", "line": 1}]
+    (scanned / ".cache" / "scan.json").write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setattr(routes, "MAX_ROUTES", 1)  # only /api/chat goes to the agent (the stand-in checks that)
+    rmap = routes.ensure(scanned, exe=sys.executable, args=_agent(tmp_path), use_agent=True)
+    assert rmap is not None and rmap.unclassified == ["GET /extra"] and "more than 1 routes" in rmap.dropped[-1]["reason"]

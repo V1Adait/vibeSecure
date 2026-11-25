@@ -34,8 +34,9 @@ HANG_LIMIT = 1800.0
 MAX_ROUTES = 300
 
 
-def _scan(out_dir: Path) -> tuple[Path, list[dict[str, Any]], list[str]] | None:
-    """(repository, the scan's routes, files no agent may read), or None when this is not a finished scan."""
+def _scan(out_dir: Path) -> tuple[Path, list[dict[str, Any]], list[str], list[str]] | None:
+    """(repository, the scan's routes up to MAX_ROUTES, the routes past it as "METHOD path", files no agent may read), or
+    None when this is not a finished scan. Routes past the cap are listed as unclassified, never dropped silently."""
     try:
         scan = json.loads((out_dir / ".cache" / "scan.json").read_text(encoding="utf-8"))
         repo = Path(str(scan["root"])).resolve()
@@ -49,7 +50,8 @@ def _scan(out_dir: Path) -> tuple[Path, list[dict[str, Any]], list[str]] | None:
     except (OSError, ValueError, TypeError):
         findings = []
     routes = [r for r in scan.get("routes") or [] if isinstance(r, dict) and r.get("path")]
-    return repo, routes[:MAX_ROUTES], secret_files(findings)
+    over = [f"{str(r.get('method') or 'ANY').upper()} {r['path']}" for r in routes[MAX_ROUTES:]]
+    return repo, routes[:MAX_ROUTES], over, secret_files(findings)
 
 
 def _named(out_dir: Path) -> dict[tuple[str, str], dict[str, str]]:
@@ -190,7 +192,7 @@ def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str 
         return None
     if not (use_agent if use_agent is not None else agent_runner.available("claude-code")):
         return None
-    repo, routes, denied = scan
+    repo, routes, over, denied = scan
     folder = out_dir / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     snapshot.record(folder, repo)
@@ -210,7 +212,9 @@ def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str 
     found = check(_answers(folder, str(outcome.get("final") or "")), routes, QuoteRepo(repo, denied, redacted if redacted.is_dir() else None))
     cost = usage.report().get("cost_usd")
     result = found.model_copy(update={"agent": "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done",
-                                      "cost_usd": cost if isinstance(cost, (int, float)) else None})  # fmt: skip
+                                      "cost_usd": cost if isinstance(cost, (int, float)) else None,
+                                      "unclassified": [*found.unclassified, *over],
+                                      "dropped": [*found.dropped, *([{"part": f"{len(over)} route(s)", "reason": f"more than {MAX_ROUTES} routes: not sent to the classification"}] if over else [])]})  # fmt: skip
     (folder / RESULT).write_text(result.model_dump_json(indent=1), encoding="utf-8")
     say(f"  routes: {len(result.ai())} AI route(s), {len(result.routes) - len(result.ai())} not AI, {len(result.unclassified)} not classified")
     return result
