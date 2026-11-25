@@ -125,7 +125,8 @@ aibom = [{"kind": "tool", "name": "users", "purpose": "lists every user", "quote
 assert ctx["runbook"]["keys"] == [] and ctx["runbook"]["kill_switch_by_ship"] is not None
 book = {"switches": [{"feature": "users tool", "how": "Nothing turns it off.", "exists": False,
                       "quotes": [{"file": "server.py", "quote": "return users()"}]}]}
-pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps, "aibom": aibom, "runbook": book}))
+tm = {"boundaries": [{"name": "caller to admin route", "between": "anyone and the user list", "quotes": [{"file": "server.py", "quote": "def admin():"}]}]}
+pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps, "aibom": aibom, "runbook": book, "threat_model": tm}))
 print(json.dumps({"type": "result", "result": "done", "total_cost_usd": 0.01, "num_turns": 1, "usage": {"output_tokens": 5}}))
 '''
 
@@ -146,3 +147,5 @@ def test_the_agent_orders_the_roadmap_and_code_keeps_its_checked_note(scanned: P
     assert cdx["components"][0]["name"] == "users" and shown["has_cyclonedx"]
     [switch] = shown["runbook"]["switches"]
     assert switch["feature"] == "users tool" and switch["exists"] is False and switch["by"] == "agent"
+    assert [b["name"] for b in shown["threat_model"]["boundaries"]] == ["caller to admin route"]
+    assert shown["threat_model"]["review_ran"] is False

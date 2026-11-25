@@ -82,6 +82,8 @@ Read context.json in your working directory first. It holds:
   application imports ("libraries", as ecosystem:name).
 - "runbook": the secret-looking env variable names the code reads ("keys"), the AI features to be able to switch off
   ("ai_features"), and Ship's answer on whether a kill switch exists ("kill_switch_by_ship").
+- "threat_model": the routes code found ("entry_points") and the sites of dangerous operations the security review listed
+  ("sinks").
 
 1. List every control in "roadmap" exactly once, as steps in the order the person should do them. Keep the tiers in
    order: every tier 1 step before any tier 2 step, every tier 2 step before any tier 3 step. Within a tier, put first
@@ -102,6 +104,11 @@ Read context.json in your working directory first. It holds:
    with a quote of the code that reads it ("exists": true). When nothing in the code can switch it off, say so in "how"
    and quote the code that would need the switch ("exists": false). For each name in "runbook.keys", name the service it
    belongs to, with a quote of the code that reads it; the quote must contain the name. Never write a key's value.
+6. For the threat model ("threat_model"), name the trust boundaries the application's data crosses (e.g. the browser to
+   the server, the server to a model provider, a model to the tools it can call, the server to its database or storage,
+   a webhook from another service), each with a quote of the code at the crossing. Then name the untrusted inputs: what
+   comes from outside and must not be trusted (request bodies and parameters, uploaded files, retrieved documents, model
+   output, tool results, webhook payloads), with what each one reaches and a quote of the code that takes it in.
 
 Write answers.json in your working directory, then reply with the single word: done.
 
@@ -116,13 +123,15 @@ answers.json is one JSON object:
   "runbook": {"switches": [{"feature": "<the AI feature>", "how": "<what to change, in a sentence or two>",
                             "exists": true | false, "quotes": [{"file": "...", "quote": "..."}]}],
               "keys": [{"name": "<a name from runbook.keys>", "service": "<the service it belongs to>",
-                        "quotes": [{"file": "...", "quote": "..."}]}]}
+                        "quotes": [{"file": "...", "quote": "..."}]}]},
+  "threat_model": {"boundaries": [{"name": "<short>", "between": "<what and what>", "quotes": [{"file": "...", "quote": "..."}]}],
+                   "inputs": [{"name": "<short>", "reaches": "<what it reaches>", "quotes": [{"file": "...", "quote": "..."}]}]}
 }
 
 Rules:
 - Every quote is one or more whole lines copied exactly from the file it names. Everything you write is checked by code:
-  a note, an AI part or a runbook entry whose quote is not in its file is thrown away; a roadmap that misses, repeats or
-  moves a control out of its tier is thrown away whole and code's own order is used.
+  a note, an AI part, a runbook entry or a threat-model entry whose quote is not in its file is thrown away; a roadmap
+  that misses, repeats or moves a control out of its tier is thrown away whole and code's own order is used.
 - Never copy a secret, a key, a password or a real person's data into answers.json.
 """
 

@@ -209,6 +209,70 @@ class Runbook(Frozen):
     dropped: list[dict[str, str]] = []
 
 
+class EntryPoint(Frozen):
+    """A route the map scan found: where outside input reaches the app."""
+
+    method: str
+    path: NonEmpty
+    file: NonEmpty
+    line: int = 1
+
+
+class Sink(Frozen):
+    """A site of a dangerous operation the review's inventory listed (l2/sinks.py), by class."""
+
+    cls: NonEmpty
+    file: NonEmpty
+    line: int
+    code: str = ""
+
+
+class FlowStep(Frozen):
+    file: NonEmpty
+    line: int
+    quote: str = ""
+    note: str = ""
+
+
+class Flow(Frozen):
+    """A review finding's path from an untrusted input to where it does harm, every step checked by the review's code."""
+
+    finding: NonEmpty  # its stable id
+    title: NonEmpty
+    severity: NonEmpty
+    owasp: list[str] = []
+    steps: list[FlowStep] = []
+
+
+class Boundary(Frozen):
+    """A trust boundary the agent named (e.g. browser to server, server to model provider, model to tools), with quotes
+    code found."""
+
+    name: NonEmpty
+    between: NonEmpty
+    quotes: list[Quote]
+
+
+class UntrustedInput(Frozen):
+    """An input the app must not trust (a request body, an uploaded file, a retrieved document, a tool's result), named by
+    the agent with quotes code found."""
+
+    name: NonEmpty
+    reaches: str = ""
+    quotes: list[Quote]
+
+
+class ThreatModel(Frozen):
+    entry_points: list[EntryPoint] = []
+    sinks: list[Sink] = []
+    sink_classes: dict[str, str] = {}  # class -> what a reviewer looks for
+    flows: list[Flow] = []
+    boundaries: list[Boundary] = []
+    inputs: list[UntrustedInput] = []
+    review_ran: bool = False
+    dropped: list[dict[str, str]] = []
+
+
 class Roadmap(Frozen):
     steps: list[RoadmapStep]
     ordered_by: Annotated[str, Field(pattern=r"^(agent|code)$")]  # code when the agent did not run or its answer failed

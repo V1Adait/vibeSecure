@@ -19,13 +19,13 @@ from typing import Any
 
 from vibesecure.cache import snapshot
 from vibesecure.cli import agent_runner
-from vibesecure.improve import agent, aibom, history, roadmap, runbook, scorecard, ship
+from vibesecure.improve import agent, aibom, history, roadmap, runbook, scorecard, ship, threat_model
 from vibesecure.improve import code_checks
 from vibesecure.improve.controls import BY_CONTROL
 from vibesecure.l0.coverage import list_files
 from vibesecure.l2.prepare import REDACTED
 from vibesecure.l2.verify import Repo as QuoteRepo
-from vibesecure.schema.posture import AIBOM, Roadmap, Runbook, Scorecard, Source
+from vibesecure.schema.posture import AIBOM, Roadmap, Runbook, Scorecard, Source, ThreatModel
 from vibesecure.schema.ship import PhaseState
 
 FOLDER = "posture"
@@ -96,10 +96,16 @@ def run(out_dir: Path, cache_dir: Path | None = None,
     ship_view = ship.view(out_dir, ship_runs[0], cache_dir) if ship_runs else None
     ship_items = {r["item"]: r for r in (ship_view or {}).get("items") or []}
     ship_folder = out_dir / ship.rule.FOLDER / ship.RUNS / ship_runs[0] if ship_runs else None
+    try:
+        report = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        report = None
+    tm: ThreatModel = threat_model.from_code(out_dir, inventory if isinstance(inventory, dict) else {}, report if isinstance(report, dict) else None)
     book: Runbook = runbook.from_code(code_checks.Repo(repo, list_files(repo)), runbook.leaks_from_ship(ship_folder), ship_items)
     agent_status, usage = "not run: Claude Code was not found", dict[str, Any]()
     if use_agent if use_agent is not None else agent_runner.available("claude-code"):
-        ctx = {"roadmap": roadmap.context(card), "aibom": aibom.context(bom), "runbook": runbook.context(book, bom)}
+        ctx = {"roadmap": roadmap.context(card), "aibom": aibom.context(bom), "runbook": runbook.context(book, bom),
+               "threat_model": threat_model.context(tm)}
         answers, outcome, usage = agent.run_posture(folder / "agent", repo, denied, ctx, say=say, exe=exe, args=agent_args)
         redacted = out_dir / "review" / REDACTED
         quotes = QuoteRepo(repo, denied, redacted if redacted.is_dir() else None)
@@ -107,10 +113,12 @@ def run(out_dir: Path, cache_dir: Path | None = None,
             plan = roadmap.check(answers.get("roadmap"), card, quotes)
         bom = aibom.check(answers.get("aibom"), bom, quotes)
         book = runbook.check(answers.get("runbook"), book, quotes)
+        tm = threat_model.check(answers.get("threat_model"), tm, quotes)
         agent_status = "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done"
     result = {"id": folder.name, "project": repo.name, "previous": previous[0] if previous else None,
               "scorecard": card.model_dump(mode="json"), "roadmap": plan.model_dump(mode="json"),
-              "aibom": bom.model_dump(mode="json"), "runbook": book.model_dump(mode="json"), "agent": agent_status, "model": agent.prompts.MODEL, "usage": usage,
+              "aibom": bom.model_dump(mode="json"), "runbook": book.model_dump(mode="json"),
+              "threat_model": tm.model_dump(mode="json"), "agent": agent_status, "model": agent.prompts.MODEL, "usage": usage,
               "seconds": round(time.monotonic() - started, 1)}  # fmt: skip
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     (folder / CYCLONEDX).write_text(json.dumps(aibom.cyclonedx(bom, repo.name), indent=1), encoding="utf-8")
@@ -180,9 +188,13 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
         book = Runbook.model_validate(res.get("runbook") or {})
     except ValueError:
         book = Runbook()
+    try:
+        tm = ThreatModel.model_validate(res.get("threat_model") or {})
+    except ValueError:
+        tm = ThreatModel()
     return {**res, "scorecard": {**card.model_dump(mode="json"), "controls": controls},
             "roadmap": {**plan.model_dump(mode="json"), "steps": steps}, "aibom": bom.model_dump(mode="json"),
-            "runbook": book.model_dump(mode="json"), "has_cyclonedx": (folder / CYCLONEDX).is_file(),
+            "runbook": book.model_dump(mode="json"), "threat_model": tm.model_dump(mode="json"), "has_cyclonedx": (folder / CYCLONEDX).is_file(),
             "previous_score": before.score.percent if before else None, "since": history.compare(card, before),
             "scores": scores(out_dir, run_id),
             "current": bool(snapshot.status(snap)["current"]) if snap else False}  # fmt: skip

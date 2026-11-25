@@ -1763,7 +1763,7 @@
     // the sub-tabs: one view each, so each stays short
     var seg = el('div', 'po-seg'); seg.setAttribute('role', 'tablist');
     var body = el('div', 'po-body');
-    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', aibomView], runbook: ['Runbook', runbookView], threat: ['Threat model', laterView] };
+    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', aibomView], runbook: ['Runbook', runbookView], threat: ['Threat model', threatView] };
     var tabs = {};
     function pick(k) {
       Object.keys(tabs).forEach(function (x) { tabs[x].setAttribute('aria-selected', x === k ? 'true' : 'false'); });
@@ -1962,9 +1962,55 @@
       return v;
     }
 
-    function laterView(k) {
-      var v = el('div', 'card');
-      v.appendChild(el('p', 'small muted', views[k][0] + ' is not built yet: it comes in a later step of Posture.'));
+    function threatView() {
+      var v = el('div'), tm = r.threat_model || { entry_points: [], sinks: [], flows: [], boundaries: [], inputs: [], dropped: [] };
+      v.appendChild(el('p', 'small muted po-note', 'Where outside data enters, which boundaries it crosses, and where it could do harm. Routes come from the scan, sinks and flows from the security review, and the boundaries and inputs from your Claude Code, each with a quote code checked.'));
+      function section(title, rows, empty, draw) {
+        v.appendChild(el('div', 'sh-sec small muted', title));
+        var c = el('div', 'card sh-items');
+        if (!rows.length) c.appendChild(el('p', 'small muted', empty));
+        rows.forEach(function (x) { c.appendChild(draw(x)); });
+        v.appendChild(c);
+      }
+      function item(title, tail, body) {
+        var it = el('details', 'sh-item');
+        var sm = el('summary');
+        sm.appendChild(el('span', 'sh-title', title));
+        if (tail) sm.appendChild(el('span', 'small muted', tail));
+        it.appendChild(sm);
+        body.forEach(function (b) { if (b) it.appendChild(b); });
+        return it;
+      }
+      var noAgent = r.agent === 'done' ? 'Your Claude Code named none.' : 'Your Claude Code did not run, so none is named yet.';
+      section('Trust boundaries', tm.boundaries, noAgent, function (b) { return item(b.name, b.between, [quoteBox(b.quotes)]); });
+      section('Untrusted inputs', tm.inputs, noAgent, function (i) { return item(i.name, i.reaches ? 'reaches ' + i.reaches : '', [quoteBox(i.quotes)]); });
+      section('Entry points', tm.entry_points, 'The scan found no route.', function (e) {
+        var line = el('div', 'po-ev-line');
+        line.appendChild(el('span', 'small mono po-src', e.method));
+        line.appendChild(el('span', 'small mono', e.path + '  ·  ' + e.file + ':' + e.line));
+        return line;
+      });
+      section('Paths the review proved', tm.flows, tm.review_ran ? 'The review found no path from an input to a sink.' : 'The security review has not run on this scan.', function (f) {
+        var steps = el('div', 'po-ev');
+        f.steps.forEach(function (st, i) {
+          steps.appendChild(el('div', 'small muted', (i + 1) + '. ' + st.file + ':' + st.line + (st.note ? ' · ' + st.note : '')));
+          if (st.quote) steps.appendChild(el('pre', 'mono sh-quote', st.quote));
+        });
+        return item(f.title, f.severity + (f.owasp.length ? ' · ' + f.owasp.join(', ') : ''), [steps]);
+      });
+      var byCls = {};
+      tm.sinks.forEach(function (x) { (byCls[x.cls] = byCls[x.cls] || []).push(x); });
+      section('Sinks', Object.keys(byCls), tm.review_ran ? 'The review listed no site of a dangerous operation.' : 'The security review has not run on this scan.', function (cls) {
+        var list = el('div', 'po-ev');
+        byCls[cls].forEach(function (x) { list.appendChild(el('div', 'small mono muted', x.file + ':' + x.line + (x.code ? '  ' + x.code : ''))); });
+        return item(cls + ' (' + byCls[cls].length + ')', tm.sink_classes[cls] || '', [list]);
+      });
+      if ((tm.dropped || []).length) {
+        var dr = el('details', 'card sh-dropped');
+        dr.appendChild(el('summary', 'small', plural(tm.dropped.length, 'entry', 'entries') + ' from your Claude Code thrown away by the code check'));
+        tm.dropped.forEach(function (x) { dr.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
+        v.appendChild(dr);
+      }
       return v;
     }
 
