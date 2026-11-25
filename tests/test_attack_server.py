@@ -31,18 +31,24 @@ def test_get_map_is_null_without_a_map(tmp_path: Path) -> None:
     assert _read_map(tmp_path) is None  # no graph.json
 
 
-def test_get_map_keeps_only_red_team_surfaces_and_caps(tmp_path: Path) -> None:
-    nodes = [{"id": "e1", "type": "Endpoint", "name": "GET /orders", "description": "list orders"},
-             {"id": "f1", "type": "Function", "name": "helper", "description": "noise"},
-             {"id": "a1", "type": "Agent", "name": "support bot", "description": "answers users"}]
-    nodes += [{"id": f"x{i}", "type": "Endpoint", "name": f"/e{i}", "description": ""} for i in range(MAP_CAP + 20)]
-    (tmp_path / "graph.json").write_text(json.dumps({"nodes": nodes}), encoding="utf-8")
+def test_get_map_reads_todays_map_and_caps(tmp_path: Path) -> None:
+    # the map's format since 2026-11-11 (l1/fpscan): nodes with a kind, label and summary; routes; flows
+    nodes = [{"id": "api", "kind": "service", "label": "Chat API", "summary": "answers users", "packages": ["ai"], "hosts": ["api.openai.com"]},
+             {"id": "t", "kind": "test", "label": "tests", "summary": "noise"},
+             {"id": "s", "kind": "script", "label": "build", "summary": "noise"}]
+    nodes += [{"id": f"f{i}", "kind": "feature", "label": f"feature {i}", "summary": ""} for i in range(MAP_CAP + 20)]
+    routes = [{"f": "app/api/chat/route.ts", "m": "POST", "p": "/api/chat", "l": 1, "name": "Chat", "d": "the assistant"}]
+    flows = [{"id": "x", "title": "Ask the assistant", "steps": [{"ref": "n:api", "note": "the browser posts the message"}]}]
+    (tmp_path / "graph.json").write_text(json.dumps({"nodes": nodes, "routes": routes, "flows": flows}), encoding="utf-8")
     out = _read_map(tmp_path)
     assert out is not None
-    kinds = {n["type"] for n in out["nodes"]}
-    assert "Function" not in kinds  # noise dropped
-    assert {"Endpoint", "Agent"} <= kinds
-    assert len(out["nodes"]) == MAP_CAP  # capped
+    assert {p["kind"] for p in out["parts"]} == {"service", "feature"}  # tests and scripts left out
+    assert out["parts"][0] == {"id": "api", "kind": "service", "name": "Chat API", "summary": "answers users", "packages": ["ai"], "hosts": ["api.openai.com"]}
+    assert out["routes"] == [{"method": "POST", "path": "/api/chat", "file": "app/api/chat/route.ts", "name": "Chat", "description": "the assistant"}]
+    assert out["flows"] == [{"title": "Ask the assistant", "steps": ["the browser posts the message"]}]
+    assert len(out["parts"]) == MAP_CAP and "truncated" in out["note"]
+    (tmp_path / "graph.json").write_text(json.dumps({"nodes": [{"id": "t", "kind": "test"}]}), encoding="utf-8")
+    assert _read_map(tmp_path) is None  # nothing a red team can use
 
 
 def _run(scope: AttackScope, focus: str | None, mode: AttackMode) -> AttackRun:

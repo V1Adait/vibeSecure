@@ -29,9 +29,12 @@ INSTRUCTIONS = (
     "control request, which code sends and compares. Tag each step with its OWASP category id(s)."
 )
 
-# the map nodes a red team cares about: where the app takes input, runs an agent, or does something dangerous
-MAP_TYPES = {"Endpoint", "Handler", "Agent", "Tool", "MCPServer", "Datastore", "Source", "Operation", "ApprovalGate"}
-MAP_CAP = 120
+# The map (l1/fpscan, graph.json): its parts by kind, its HTTP routes and its flows. Tests, scripts and the "misc" bucket
+# say nothing about where the app can be attacked, so they are left out (fixed 2026-11-25: this read the old engine's node
+# types, which today's map does not have, so the tool returned nothing).
+MAP_SKIP_KINDS = {"test", "script", "misc"}
+MAP_CAP = 120  # parts, and routes, each
+FLOW_CAP = 20
 
 
 def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, browser: BrowserDriver | None = None) -> MCPServer:
@@ -147,19 +150,25 @@ def _read_map(map_dir: Path | None) -> dict[str, Any] | None:
         data = json.loads((map_dir / "graph.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    raw = data.get("nodes") if isinstance(data, dict) else None
-    nodes: list[dict[str, Any]] = []
-    for n in raw or []:
-        if not isinstance(n, dict) or n.get("type") not in MAP_TYPES:
-            continue
-        nodes.append({
-            "id": str(n.get("id") or "")[:120],
-            "type": n.get("type"),
-            "name": str(n.get("name") or n.get("label") or "")[:160],
-            "description": str(n.get("description") or "")[:200],
-        })
-        if len(nodes) >= MAP_CAP:
-            break
-    if not nodes:
+    if not isinstance(data, dict):
         return None
-    return {"nodes": nodes, "note": f"showing up to {MAP_CAP} red-team-relevant nodes" + (" (truncated)" if len(nodes) >= MAP_CAP else "")}
+    parts = []
+    for n in data.get("nodes") or []:
+        if not isinstance(n, dict) or n.get("kind") in MAP_SKIP_KINDS:
+            continue
+        parts.append({"id": str(n.get("id") or "")[:120], "kind": str(n.get("kind") or ""), "name": str(n.get("label") or "")[:160],
+                      "summary": str(n.get("summary") or "")[:240], "packages": [str(x)[:80] for x in (n.get("packages") or [])][:10],
+                      "hosts": [str(x)[:120] for x in (n.get("hosts") or [])][:10]})  # fmt: skip
+    routes = []
+    for r in data.get("routes") or []:
+        if isinstance(r, dict) and r.get("p"):
+            routes.append({"method": str(r.get("m") or ""), "path": str(r["p"])[:200], "file": str(r.get("f") or "")[:200],
+                           "name": str(r.get("name") or "")[:160], "description": str(r.get("d") or "")[:240]})  # fmt: skip
+    flows = [{"title": str(f.get("title") or "")[:160],
+              "steps": [str(st.get("note") or "")[:200] for st in (f.get("steps") or []) if isinstance(st, dict)][:12]}
+             for f in data.get("flows") or [] if isinstance(f, dict)][:FLOW_CAP]  # fmt: skip
+    if not parts and not routes:
+        return None
+    cut = len(parts) > MAP_CAP or len(routes) > MAP_CAP
+    return {"parts": parts[:MAP_CAP], "routes": routes[:MAP_CAP], "flows": flows,
+            "note": f"up to {MAP_CAP} parts and {MAP_CAP} routes; tests and scripts left out" + (" (truncated)" if cut else "")}
