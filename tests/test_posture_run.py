@@ -22,33 +22,65 @@ def _ship(scanned: Path, tmp_path: Path) -> None:
 
 def test_posture_needs_a_current_ship_run(scanned: Path, tmp_path: Path) -> None:  # noqa: F811
     with pytest.raises(posture.PostureError, match="run Ship first"):
-        posture.run(scanned, tmp_path / "cache", say=lambda s: None)
+        posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
     _ship(scanned, tmp_path)
     (tmp_path / "app" / "server.py").write_text("def admin():\n    return []\n", encoding="utf-8")
     with pytest.raises(posture.PostureError, match="older code"):
-        posture.run(scanned, tmp_path / "cache", say=lambda s: None)
+        posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
     assert posture.runs(scanned) == []  # nothing saved when it cannot start
 
 
 def test_a_run_is_saved_and_shows_the_previous_score(scanned: Path, tmp_path: Path) -> None:  # noqa: F811
     _ship(scanned, tmp_path)
-    first = posture.run(scanned, tmp_path / "cache", say=lambda s: None)
+    first = posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
     controls = {c["control"]: c for c in first["scorecard"]["controls"]}
     assert len(controls) == 40 and controls["C01"]["state"] == "unprotected"
     assert controls["C01"]["title"] == "Admin and internal routes need a login" and controls["C01"]["group"] == "access"
     assert first["previous_score"] is None and first["current"]
-    second = posture.run(scanned, tmp_path / "cache", say=lambda s: None)
+    plan = first["roadmap"]
+    assert plan["ordered_by"] == "code" and plan["steps"][0]["controls"] == ["C01"] and plan["steps"][0]["tier"] == 1
+    assert "Admin and internal routes need a login" in plan["steps"][0]["fix_prompt"]
+    assert first["agent"].startswith("not run")
+    second = posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
     assert second["previous"] == first["id"] and second["previous_score"] == first["scorecard"]["score"]["percent"]
     assert posture.runs(scanned) == [second["id"], first["id"]]
     assert posture.view(scanned, "../../etc") is None
 
 
-def test_the_cli_runs_posture(scanned: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:  # noqa: F811
+def test_the_cli_runs_posture(scanned: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str],  # noqa: F811
+                              monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     from vibesecure.cli import main as cli
 
+    monkeypatch.setattr(posture.agent_runner, "available", lambda name: False)
     assert cli.main(["posture", str(scanned)]) == 2
     assert "run Ship first" in capsys.readouterr().err
     _ship(scanned, tmp_path)
     assert cli.main(["posture", str(scanned)]) == 0
     out = capsys.readouterr().out
     assert "unprotected: C01 Admin and internal routes need a login" in out and "Posture: " in out
+    assert "Next (ordered by code):\n  1. Admin and internal routes need a login" in out
+
+
+POSTURE_AGENT = r'''
+import json, sys, pathlib
+task = sys.stdin.read()
+assert task.startswith(POSTURE)
+ctx = json.loads(pathlib.Path("context.json").read_text())
+ids = [s["control"] for s in ctx["roadmap"]]
+steps = [{"controls": [c]} for c in ids]
+steps[0] = {"controls": ["C01"], "note": "The admin route is open to anyone.", "quotes": [{"file": "server.py", "quote": "def admin():"}]}
+pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps}))
+print(json.dumps({"type": "result", "result": "done", "total_cost_usd": 0.01, "num_turns": 1, "usage": {"output_tokens": 5}}))
+'''
+
+
+def test_the_agent_orders_the_roadmap_and_code_keeps_its_checked_note(scanned: Path, tmp_path: Path) -> None:  # noqa: F811
+    _ship(scanned, tmp_path)
+    script = tmp_path / "posture_agent.py"
+    script.write_text(f"POSTURE = {prompts.POSTURE!r}\n" + POSTURE_AGENT, encoding="utf-8")
+    shown = posture.run(scanned, tmp_path / "cache", say=lambda s: None, exe=sys.executable, agent_args=(str(script),), use_agent=True)
+    plan = shown["roadmap"]
+    assert shown["agent"] == "done" and plan["ordered_by"] == "agent" and plan["dropped"] == []
+    assert plan["steps"][0]["note"] == "The admin route is open to anyone."
+    assert plan["steps"][0]["quotes"] == [{"file": "server.py", "quote": "def admin():"}]
+    assert shown["usage"]["cost_usd"] == 0.01

@@ -129,3 +129,23 @@ class Scorecard(Frozen):
     controls: list[ControlResult]
     score: Score
     sources: list[SourceStatus]
+
+
+class RoadmapStep(Frozen):
+    """One step of the roadmap (2026-11-25): the controls one change adds (several only when the agent merged them on a
+    shared quoted location), its tier (1: unprotected and Ship blocks on it; 2: unprotected and Ship warns; 3: unknown),
+    the agent's why-this-first note with its quotes when it gave one that code checked, and for tier 3 what would settle
+    it. `fix_prompt` is built by code from the step's evidence."""
+
+    controls: Annotated[list[ControlId], Field(min_length=1)]
+    tier: Annotated[int, Field(ge=1, le=3)]
+    note: str | None = None
+    quotes: list[Quote] = []
+    settle_by: list[NonEmpty] = []
+    fix_prompt: str = ""
+
+
+class Roadmap(Frozen):
+    steps: list[RoadmapStep]
+    ordered_by: Annotated[str, Field(pattern=r"^(agent|code)$")]  # code when the agent did not run or its answer failed
+    dropped: list[dict[str, str]] = []  # parts of the agent's answer code threw away, with the reason

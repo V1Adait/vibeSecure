@@ -234,10 +234,14 @@ def posture_dispatch(args: argparse.Namespace) -> int:
     except ValueError as exc:  # PostureError: Ship has not run on the current code
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    card = shown["scorecard"]
+    card, plan = shown["scorecard"], shown["roadmap"]
     for c in card["controls"]:
         if c["state"] == "unprotected":
             print(f"  unprotected: {c['control']} {c['title']}")
+    if plan["steps"]:
+        print(f"\nNext (ordered by {plan['ordered_by']}):")
+        for n, s in enumerate(plan["steps"][:5], 1):
+            print(f"  {n}. {' + '.join(s['titles'])}" + (f": {s['note']}" if s.get("note") else ""))
     s, before = card["score"], shown.get("previous_score")
     change = f" ({s['percent'] - before:+d} since the last run)" if before is not None and s["percent"] is not None else ""
     print(f"\nPosture: {s['percent']}%{change}. {s['protected']} protected, {s['unprotected']} unprotected, "

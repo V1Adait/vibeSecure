@@ -223,3 +223,24 @@ def run(folder: Path, repo: Path, denied: list[str], redacted: Path | None, ctx:
     quotes = QuoteRepo(repo, denied, redacted)
     checked = check(_answers(folder, str(outcome.get("final") or "")), quotes, {h["finding"] for h in ctx["osv_hits"]})
     return checked, outcome, usage.report()
+
+
+def run_posture(folder: Path, repo: Path, denied: list[str], ctx: dict[str, Any], say: Callable[[str], None] = lambda s: None,
+                exe: str | None = None, args: tuple[str, ...] | None = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:  # fmt: skip
+    """Posture's one agent run, locked down like Ship's: write the context, run the agent in `folder`, return its raw
+    answers for code to check (roadmap.check), the outcome and the usage. `exe` and `args` are for tests only."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / prompts.ANSWERS).unlink(missing_ok=True)
+    (folder / prompts.CONTEXT).write_text(json.dumps(ctx, indent=1), encoding="utf-8")
+    say(f"  posture: Claude Code ({prompts.MODEL}) is ordering {len(ctx['roadmap'])} roadmap steps...")
+    usage = Usage()
+    outcome: dict[str, Any] = {}
+    task = prompts.posture_task(str(repo), str(folder.resolve()))
+    for event in agent_runner.run("claude-code", task, folder, timeout=HANG_LIMIT, exe=exe,
+                                  args=args or agent_args(repo, denied), usage=True):  # fmt: skip
+        if "usage" in event:
+            usage.add("posture", event["usage"])
+        elif "final" in event or "error" in event:
+            outcome = event
+    usage.finish("posture", outcome)
+    return _answers(folder, str(outcome.get("final") or "")), outcome, usage.report()

@@ -1,8 +1,9 @@
 """One Posture run: `vibesecure posture <scan out>` (docs/decisions.md, 2026-11-25).
 
 Posture starts only when Ship has run on the current code; every other phase is optional, and the controls it would have
-settled stay unknown. Code builds the scorecard from the saved results of the other phases (scorecard.py) and saves it,
-with a snapshot of the code, under `<scan out>/posture/runs/<id>/`. A saved run is shown as it was; the snapshot says
+settled stay unknown. Code builds the scorecard from the saved results of the other phases (scorecard.py); the person's
+Claude Code (Sonnet 5.5, locked down like Ship's run) orders the roadmap within code's tiers and code checks it
+(roadmap.py). Both are saved, with a snapshot of the code, under `<scan out>/posture/runs/<id>/`. A saved run is shown as it was; the snapshot says
 whether the code has changed since. Nothing in the repository is run.
 """
 
@@ -17,9 +18,12 @@ from pathlib import Path
 from typing import Any
 
 from vibesecure.cache import snapshot
-from vibesecure.improve import scorecard
+from vibesecure.cli import agent_runner
+from vibesecure.improve import agent, roadmap, scorecard, ship
 from vibesecure.improve.controls import BY_CONTROL
-from vibesecure.schema.posture import Scorecard, Source
+from vibesecure.l2.prepare import REDACTED
+from vibesecure.l2.verify import Repo as QuoteRepo
+from vibesecure.schema.posture import Roadmap, Scorecard, Source
 from vibesecure.schema.ship import PhaseState
 
 FOLDER = "posture"
@@ -61,21 +65,37 @@ def runs(out_dir: Path) -> list[str]:
 
 
 def run(out_dir: Path, cache_dir: Path | None = None,
-        say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True)) -> dict[str, Any]:  # fmt: skip
-    """Build the scorecard of a finished scan and save it. Raises PostureError when Ship has not run on the current code."""
+        say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True), exe: str | None = None,
+        agent_args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> dict[str, Any]:  # fmt: skip
+    """Build the scorecard of a finished scan, order its roadmap, and save both. Raises PostureError when Ship has not
+    run on the current code. `exe`, `agent_args` and `use_agent` are for tests."""
+    started = time.monotonic()
     out_dir = out_dir.resolve()
     card = scorecard.build(out_dir, cache_dir)
     why = ready(card)
     if why:
         raise PostureError(why)
-    snap = snapshot.load(out_dir)
-    if snap is None:
-        raise PostureError(f"{out_dir} is not a finished scan: scan the project first")
+    try:
+        repo, _, _, denied = ship._scan_inputs(out_dir)
+    except ship.ShipError as exc:
+        raise PostureError(str(exc)) from exc
     previous = runs(out_dir)
     folder = _new_folder(out_dir)
-    snapshot.record(folder, Path(snap.root))
-    result = {"id": folder.name, "project": Path(snap.root).name, "previous": previous[0] if previous else None,
-              "scorecard": card.model_dump(mode="json")}  # fmt: skip
+    snapshot.record(folder, repo)
+
+    plan: Roadmap = roadmap.by_code(card)
+    agent_status, usage = "not run: Claude Code was not found", dict[str, Any]()
+    if not plan.steps:
+        agent_status = "not needed: nothing is missing or unknown"
+    elif use_agent if use_agent is not None else agent_runner.available("claude-code"):
+        answers, outcome, usage = agent.run_posture(folder / "agent", repo, denied, {"roadmap": roadmap.context(card)},
+                                                    say=say, exe=exe, args=agent_args)  # fmt: skip
+        redacted = out_dir / "review" / REDACTED
+        plan = roadmap.check(answers.get("roadmap"), card, QuoteRepo(repo, denied, redacted if redacted.is_dir() else None))
+        agent_status = "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done"
+    result = {"id": folder.name, "project": repo.name, "previous": previous[0] if previous else None,
+              "scorecard": card.model_dump(mode="json"), "roadmap": plan.model_dump(mode="json"), "agent": agent_status,
+              "model": agent.prompts.MODEL, "usage": usage, "seconds": round(time.monotonic() - started, 1)}  # fmt: skip
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     s = card.score
     say(f"  posture: {s.percent}%: {s.protected} protected, {s.unprotected} unprotected, {s.unknown} unknown, "
@@ -106,6 +126,12 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
     controls = [{**r.model_dump(mode="json"), "title": BY_CONTROL[r.control].title, "group": BY_CONTROL[r.control].group.value,
                  "blocks": BY_CONTROL[r.control].blocks} for r in card.controls if r.control in BY_CONTROL]  # fmt: skip
     snap = snapshot.load(folder)
+    try:
+        plan = Roadmap.model_validate(res.get("roadmap") or {"steps": [], "ordered_by": "code"})
+    except ValueError:
+        plan = Roadmap(steps=[], ordered_by="code")
+    steps = [{**s.model_dump(mode="json"), "titles": [BY_CONTROL[c].title for c in s.controls if c in BY_CONTROL]} for s in plan.steps]
     return {**res, "scorecard": {**card.model_dump(mode="json"), "controls": controls},
+            "roadmap": {**plan.model_dump(mode="json"), "steps": steps},
             "previous_score": before.score.percent if before else None,
             "current": bool(snapshot.status(snap)["current"]) if snap else False}  # fmt: skip
