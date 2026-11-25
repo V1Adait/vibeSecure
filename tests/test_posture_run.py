@@ -45,6 +45,8 @@ def test_a_run_is_saved_and_shows_the_previous_score(scanned: Path, tmp_path: Pa
     assert first["agent"].startswith("not run")
     second = posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
     assert second["previous"] == first["id"] and second["previous_score"] == first["scorecard"]["score"]["percent"]
+    assert first["since"] is None and second["since"] == {"controls": [], "new_findings": [], "gone_findings": []}
+    assert [x["id"] for x in second["scores"]] == [first["id"], second["id"]] and [x["id"] for x in first["scores"]] == [first["id"]]
     assert posture.runs(scanned) == [second["id"], first["id"]]
     assert posture.view(scanned, "../../etc") is None
 

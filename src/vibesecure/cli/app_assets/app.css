@@ -616,6 +616,11 @@ body.improve .btn.sh-go:hover:not(:disabled) { background: #266f49; }
 .po-for .po-src { color: var(--sh-go); }
 .po-fix { margin: 8px 0 4px 32px; }
 .po-note { margin: 10px 0 0; }
+.po-trend { margin: 0 0 10px; }
+.po-trend-now { font-weight: 700; }
+.po-since { margin-top: 14px; }
+.po-since > b { display: block; margin-bottom: 6px; }
+.po-since .po-src { min-width: 120px; }
 .po-run a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
 .po-note.sh-row { flex-wrap: nowrap; align-items: flex-start; }
 @media (max-width: 560px) { .po-note.sh-row { flex-wrap: wrap; } }

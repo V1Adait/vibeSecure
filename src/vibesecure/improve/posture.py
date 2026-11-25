@@ -19,7 +19,7 @@ from typing import Any
 
 from vibesecure.cache import snapshot
 from vibesecure.cli import agent_runner
-from vibesecure.improve import agent, aibom, roadmap, scorecard, ship
+from vibesecure.improve import agent, aibom, history, roadmap, scorecard, ship
 from vibesecure.improve.controls import BY_CONTROL
 from vibesecure.l2.prepare import REDACTED
 from vibesecure.l2.verify import Repo as QuoteRepo
@@ -171,5 +171,18 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
     return {**res, "scorecard": {**card.model_dump(mode="json"), "controls": controls},
             "roadmap": {**plan.model_dump(mode="json"), "steps": steps}, "aibom": bom.model_dump(mode="json"),
             "has_cyclonedx": (folder / CYCLONEDX).is_file(),
-            "previous_score": before.score.percent if before else None,
+            "previous_score": before.score.percent if before else None, "since": history.compare(card, before),
+            "scores": scores(out_dir, run_id),
             "current": bool(snapshot.status(snap)["current"]) if snap else False}  # fmt: skip
+
+
+def scores(out_dir: Path, up_to: str) -> list[dict[str, Any]]:
+    """Every run's score up to and including `up_to`, oldest first (the trend on the run's page)."""
+    out = []
+    for rid in sorted(r for r in runs(out_dir) if r <= up_to):
+        try:
+            res = json.loads((out_dir / FOLDER / RUNS / rid / RESULT).read_text(encoding="utf-8"))
+            out.append({"id": rid, "percent": res["scorecard"]["score"]["percent"]})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return out

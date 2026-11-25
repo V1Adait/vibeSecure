@@ -1730,6 +1730,15 @@
     head.appendChild(again);
     hero.appendChild(head);
     hero.appendChild(el('p', 'small muted po-formula', 'Protected controls out of all that apply. Unknown counts against the score, so a phase you skip never raises it.'));
+    if ((r.scores || []).length > 1) {
+      var trend = el('div', 'small po-trend');
+      trend.appendChild(el('span', 'muted', 'Each run: '));
+      r.scores.slice(-8).forEach(function (x, i) {
+        if (i) trend.appendChild(el('span', 'muted', ' → '));
+        trend.appendChild(el('span', x.id === r.id ? 'po-trend-now' : '', x.percent === null ? '–' : x.percent + '%'));
+      });
+      hero.appendChild(trend);
+    }
     var strip = el('div', 'sh-strip'); strip.setAttribute('aria-hidden', 'true');
     Object.keys(GROUP).forEach(function (g) {
       var sec = el('div', 'sh-strip-sec');
@@ -1767,8 +1776,35 @@
     });
     p.appendChild(seg); p.appendChild(body);
 
+    var RANK = { unprotected: 0, unknown: 1, not_applicable: 2, protected: 3 };
+    function sinceCard(since) {
+      var c = el('div', 'card po-since');
+      c.appendChild(el('b', '', 'Since the last run'));
+      if (!since.controls.length && !since.new_findings.length && !since.gone_findings.length) {
+        c.appendChild(el('p', 'small muted', 'Nothing changed: every control is in the same state and the same findings stand.'));
+        return c;
+      }
+      since.controls.forEach(function (x) {
+        var better = RANK[x.after] > RANK[x.before];
+        var line = el('div', 'po-ev-line ' + (better ? 'po-for' : 'po-against'));
+        line.appendChild(el('span', 'small po-src', better ? 'Better' : 'Worse'));
+        line.appendChild(el('span', 'small', x.control + ' ' + x.title.replace(/`/g, '') + ': ' + CSTATE[x.before][1].toLowerCase() + ' → ' + CSTATE[x.after][1].toLowerCase()));
+        c.appendChild(line);
+      });
+      [['gone_findings', 'po-for', 'Gone'], ['new_findings', 'po-against', 'New']].forEach(function (k) {
+        since[k[0]].forEach(function (f) {
+          var line = el('div', 'po-ev-line ' + k[1]);
+          line.appendChild(el('span', 'small po-src', k[2] + ' finding'));
+          line.appendChild(el('span', 'small', f.text));
+          c.appendChild(line);
+        });
+      });
+      return c;
+    }
+
     function scorecardView() {
       var v = el('div');
+      if (r.since) v.appendChild(sinceCard(r.since));
       Object.keys(GROUP).forEach(function (g) {
         v.appendChild(el('div', 'sh-sec small muted', GROUP[g]));
         var c = el('div', 'card sh-items');
