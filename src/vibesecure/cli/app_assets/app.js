@@ -100,7 +100,7 @@
 
   function route() {
     var parts = location.hash.replace(/^#\/?/, '').split('/');
-    return { name: parts[0] || 'home', id: parts[1] || '', sub: parts[2] || '' };
+    return { name: parts[0] || 'home', id: parts[1] || '', sub: parts[2] || '', sub2: parts[3] || '' };
   }
   function currentRun() { var r = route(); return r.id; }
   function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new'; }
@@ -281,8 +281,30 @@
       var nav = document.getElementById('nav-ship');
       if (!r.id || r.id === 'job') nav.setAttribute('aria-current', 'page'); else nav.removeAttribute('aria-current');
     }, function () {});
+    api('/api/posture').then(function (list) {
+      if (!onImprove()) return;
+      var box = document.getElementById('posture-runs');
+      box.replaceChildren();
+      var any = false;
+      list.forEach(function (p) {
+        p.runs.forEach(function (run) {
+          any = true;
+          var a = el('a', 'row'); a.href = '#/improve/posture/' + p.scan + '/' + run.id;
+          if (r.id === 'posture' && r.sub === p.scan && r.sub2 === run.id) a.setAttribute('aria-current', 'page');
+          var t = el('div', 't');
+          t.appendChild(el('span', 'dot ' + (run.unprotected ? 'issues_found' : 'no_issues_found')));
+          t.appendChild(el('span', '', p.project + ' · ' + (run.score === null || run.score === undefined ? '–' : run.score + '%')));
+          a.appendChild(t); a.appendChild(el('div', 's label', runWhen(run.id)));
+          box.appendChild(a);
+        });
+      });
+      if (!any) box.appendChild(el('div', 'empty-note label', 'No Posture runs yet.'));
+      var nav = document.getElementById('nav-posture');
+      if (r.id === 'posture' && !r.sub) nav.setAttribute('aria-current', 'page'); else nav.removeAttribute('aria-current');
+    }, function () {});
   }
   document.getElementById('nav-ship').addEventListener('click', function () { location.hash = '#/improve'; });
+  document.getElementById('nav-posture').addEventListener('click', function () { location.hash = '#/improve/posture'; });
   document.getElementById('nav-datasets').addEventListener('click', function () { location.hash = '#/evaluate'; });
 
   // the conversations sidebar list, for whichever phase is showing: the scan's or the red team's
@@ -1616,10 +1638,215 @@
     return p;
   }
 
+  // ---- Improve: Posture (the controls scorecard behind Ship's verdict, decided 2026-11-25). Code decides each of the 40
+  // controls' state from the phases' saved results; the roadmap is code's tiers, ordered within each by the person's
+  // Claude Code and checked by code. A run is shown as it was saved; the freshness card says if the code changed since.
+  var GROUP = { access: 'Access and identity', secrets: 'Secrets', transport: 'Transport and production config', injection: 'Injection and output',
+    ai: 'AI inputs and limits', agency: 'Agency', reliability: 'Reliability', supply_chain: 'Supply chain and pipeline' };
+  var CSTATE = { protected: ['✓', 'Protected', 'passed'], unprotected: ['✕', 'Unprotected', 'failed'], not_applicable: ['–', 'Not applicable', 'not_applicable'], unknown: ['?', 'Unknown', 'not_checked'] };
+  var SOURCE = { ship: 'Ship', review: 'Security review', scan: 'Scan', red_team: 'Red team', evaluate: 'Evaluate' };
+  var TIER = { 1: 'Missing, blocks a release', 2: 'Missing, warns', 3: 'Not known yet' };
+
+  function postureStart(scan, btn, err) { startJob({ kind: 'posture', scan: scan }, btn, err); }
+
+  function postureHome() {
+    stopLive();
+    var p = el('div', 'page sh-home');
+    p.appendChild(el('h1', '', 'Posture'));
+    p.appendChild(el('p', 'lede', 'Where do you stand, and what next? Posture scores your project on 40 security controls, from logins and secrets to agent permissions, using what Ship, the scan, the security review, the red team and Evaluate found. Each control is protected, unprotected, not applicable or unknown, and the roadmap orders what to add first.'));
+    var card = el('div', 'card');
+    var proj = el('select', 'vs-input');
+    if (!runs.length) { var none = el('option', '', 'No scans yet: start one in Scan first'); none.value = ''; proj.appendChild(none); }
+    var pick = defaultRun();
+    runs.forEach(function (r) { var o = el('option', '', r.repo); o.value = r.id; if (pick && pick.id === r.id) o.selected = true; proj.appendChild(o); });
+    card.appendChild(field('Project', 'A scanned project with a Ship check on its current code. Nothing in it is run.', proj));
+    var row = el('div', 'btn-row');
+    var go = el('button', 'btn sh-go', 'Run Posture'); go.type = 'button'; go.disabled = !runs.length;
+    row.appendChild(go);
+    var err = el('p', 'small job-err');
+    card.appendChild(row); card.appendChild(err);
+    go.addEventListener('click', function () { postureStart(proj.value, go, err); });
+    p.appendChild(card);
+    main.replaceChildren(p);
+  }
+
+  function postureRun(scan, id) {
+    stopLive();
+    message('Opening the scorecard…');
+    api('/api/posture/' + scan + '/runs/' + id).then(function (r) {
+      var now = route();
+      if (now.id !== 'posture' || now.sub !== scan || now.sub2 !== id) return;
+      main.replaceChildren(posturePage(scan, r));
+      main.scrollTop = 0;
+    }, function () { message('That Posture run is not there any more.'); });
+  }
+
+  function evidenceList(ev) {
+    var box = el('div', 'po-ev');
+    ev.forEach(function (e) {
+      var line = el('div', 'po-ev-line po-' + e.effect);
+      line.appendChild(el('span', 'small po-src', SOURCE[e.source] || e.source));
+      line.appendChild(el('span', 'small', e.text + (e.file ? ' (' + e.file + ')' : '')));
+      box.appendChild(line);
+      if (e.quotes && e.quotes.length) box.appendChild(quoteBox(e.quotes));
+    });
+    return box;
+  }
+
+  function copyPrompt(text) {
+    var wrap = el('div', 'po-fix');
+    var b = el('button', 'btn', 'Copy fix prompt'); b.type = 'button';
+    var box = el('textarea', 'mono fix-text'); box.readOnly = true; box.value = text; box.hidden = true;
+    box.setAttribute('aria-label', 'Fix prompt');
+    b.addEventListener('click', function () {
+      function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy fix prompt'; }, 2000); }
+      function byHand() { box.hidden = false; box.focus(); box.select(); b.textContent = 'Select all and copy'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, byHand); else byHand();
+    });
+    wrap.appendChild(b); wrap.appendChild(box);
+    return wrap;
+  }
+
+  function posturePage(scan, r) {
+    var card = r.scorecard, s = card.score, plan = r.roadmap;
+    var base = '/api/posture/' + scan + '/runs/' + r.id;
+    var p = el('div', 'page sh-run po-run');
+    var crumb = el('div', 'small muted');
+    var back = el('a', '', 'Posture'); back.href = '#/improve/posture';
+    crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + r.project + ' / ' + runWhen(r.id)));
+    p.appendChild(crumb);
+
+    // the score, its change since the last run, and one mark per control by group (the same strip as Ship's)
+    var hero = el('div', 'card sh-hero po-hero');
+    var head = el('div', 'sh-hero-head po-head');
+    head.appendChild(el('div', 'sh-word', s.percent === null ? '–' : s.percent + '%'));
+    if (r.previous_score !== null && r.previous_score !== undefined && s.percent !== null) {
+      var d = s.percent - r.previous_score;
+      head.appendChild(el('span', 'po-delta small' + (d > 0 ? ' po-up' : d < 0 ? ' po-down' : ''), (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '') + d + ' since the last run'));
+    }
+    var again = el('button', 'btn sh-go po-again', 'Run Posture'); again.type = 'button';
+    var err = el('p', 'small job-err');
+    again.addEventListener('click', function () { postureStart(scan, again, err); });
+    head.appendChild(again);
+    hero.appendChild(head);
+    hero.appendChild(el('p', 'small muted po-formula', 'Protected controls out of all that apply. Unknown counts against the score, so a phase you skip never raises it.'));
+    var strip = el('div', 'sh-strip'); strip.setAttribute('aria-hidden', 'true');
+    Object.keys(GROUP).forEach(function (g) {
+      var sec = el('div', 'sh-strip-sec');
+      card.controls.filter(function (c) { return c.group === g; }).forEach(function (c) {
+        var k = c.state === 'unprotected' ? (c.blocks ? 'blocks' : 'warns') : CSTATE[c.state][2];
+        var t = el('span', 'sh-tick sh-t-' + k); t.title = c.control + ' · ' + CSTATE[c.state][1]; sec.appendChild(t);
+      });
+      strip.appendChild(sec);
+    });
+    hero.appendChild(strip);
+    var tally = el('div', 'sh-tally small');
+    [['protected', 'passed'], ['unprotected', 'blocks'], ['unknown', 'not_checked'], ['not_applicable', 'not_applicable']].forEach(function (x) {
+      var n = s[x[0]];
+      var i = el('span', 'sh-tally-i'); i.appendChild(el('span', 'sh-tick sh-t-' + x[1])); i.appendChild(document.createTextNode(n + ' ' + CSTATE[x[0]][1].toLowerCase()));
+      tally.appendChild(i);
+    });
+    hero.appendChild(tally);
+    hero.appendChild(err);
+    p.appendChild(hero);
+    p.appendChild(freshCard(base));
+
+    // the sub-tabs: one view each, so each stays short
+    var seg = el('div', 'po-seg'); seg.setAttribute('role', 'tablist');
+    var body = el('div', 'po-body');
+    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', laterView], runbook: ['Runbook', laterView], threat: ['Threat model', laterView] };
+    var tabs = {};
+    function pick(k) {
+      Object.keys(tabs).forEach(function (x) { tabs[x].setAttribute('aria-selected', x === k ? 'true' : 'false'); });
+      body.replaceChildren(views[k][1](k));
+    }
+    Object.keys(views).forEach(function (k) {
+      var b = el('button', 'po-seg-b', views[k][0]); b.type = 'button'; b.setAttribute('role', 'tab');
+      b.addEventListener('click', function () { pick(k); });
+      tabs[k] = b; seg.appendChild(b);
+    });
+    p.appendChild(seg); p.appendChild(body);
+
+    function scorecardView() {
+      var v = el('div');
+      Object.keys(GROUP).forEach(function (g) {
+        v.appendChild(el('div', 'sh-sec small muted', GROUP[g]));
+        var c = el('div', 'card sh-items');
+        card.controls.filter(function (x) { return x.group === g; }).forEach(function (x) {
+          var st = CSTATE[x.state];
+          var it = el('details', 'sh-item sh-' + st[2] + (x.state === 'unprotected' && x.blocks ? ' sh-blocks' : ''));
+          var sm = el('summary');
+          sm.appendChild(el('span', 'sh-sym', x.state === 'unprotected' && !x.blocks ? '!' : st[0]));
+          sm.appendChild(el('span', 'mono small sh-id', x.control));
+          sm.appendChild(el('span', 'sh-title', x.title.replace(/`/g, '')));
+          sm.appendChild(el('span', 'small muted', st[1]));
+          it.appendChild(sm);
+          if (x.evidence.length) it.appendChild(evidenceList(x.evidence));
+          else it.appendChild(el('p', 'small muted', 'No phase that ran on this code says anything about it.'));
+          c.appendChild(it);
+        });
+        v.appendChild(c);
+      });
+      var src = el('div', 'card sh-phases');
+      var PS = { current: 'On this code', out_of_date: 'Out of date', not_run: 'Not run' };
+      card.sources.forEach(function (x) {
+        var c = el('div', 'sh-phase sh-' + x.state);
+        var t = el('div', 'sh-row sh-phase-h');
+        t.appendChild(el('b', '', SOURCE[x.source] || x.source));
+        var st = el('span', 'small sh-phase-st'); st.appendChild(el('span', 'sh-pdot')); st.appendChild(document.createTextNode(PS[x.state] || x.state));
+        t.appendChild(st); c.appendChild(t); src.appendChild(c);
+      });
+      v.appendChild(el('h2', '', 'Where the evidence came from'));
+      v.appendChild(src);
+      return v;
+    }
+
+    function roadmapView() {
+      var v = el('div');
+      if (!plan.steps.length) { v.appendChild(el('div', 'card', 'Nothing is missing or unknown.')); return v; }
+      v.appendChild(el('p', 'small muted po-note', plan.ordered_by === 'agent'
+        ? 'Code set the tiers; your Claude Code ordered the steps within each and code checked every quote.'
+        : 'In code’s order: blockers first, then warnings, then what is not known yet; within each, the most evidence first.'));
+      var tier = 0, list = null, n = 0;
+      plan.steps.forEach(function (st) {
+        if (st.tier !== tier) { tier = st.tier; v.appendChild(el('div', 'sh-sec small muted', TIER[tier])); list = el('div', 'card sh-items'); v.appendChild(list); }
+        n += 1;
+        var it = el('details', 'sh-item po-step po-tier-' + st.tier + (st.tier === 1 ? ' sh-failed sh-blocks' : st.tier === 2 ? ' sh-failed' : ' sh-not_checked'));
+        var sm = el('summary');
+        sm.appendChild(el('span', 'sh-sym', String(n)));
+        sm.appendChild(el('span', 'mono small sh-id', st.controls.join(' + ')));
+        sm.appendChild(el('span', 'sh-title', st.titles.join(' + ').replace(/`/g, '')));
+        it.appendChild(sm);
+        if (st.note) { it.appendChild(el('p', 'small', st.note)); it.appendChild(quoteBox(st.quotes)); }
+        if (st.settle_by.length) it.appendChild(el('p', 'small muted', 'To settle it: ' + st.settle_by.join('; ') + '.'));
+        if (st.fix_prompt) it.appendChild(copyPrompt(st.fix_prompt));
+        list.appendChild(it);
+      });
+      if ((plan.dropped || []).length) {
+        var d = el('details', 'card sh-dropped');
+        d.appendChild(el('summary', 'small', plural(plan.dropped.length, 'part', 'parts') + ' of your Claude Code’s answer thrown away by the code check'));
+        plan.dropped.forEach(function (x) { d.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
+        v.appendChild(d);
+      }
+      return v;
+    }
+
+    function laterView(k) {
+      var v = el('div', 'card');
+      v.appendChild(el('p', 'small muted', views[k][0] + ' is not built yet: it comes in a later step of Posture.'));
+      return v;
+    }
+
+    pick('scorecard');
+    var foot = 'Agent: ' + r.agent + (r.usage && typeof r.usage.cost_usd === 'number' ? ' · $' + r.usage.cost_usd.toFixed(2) : '') + ' · ' + r.seconds + ' s';
+    p.appendChild(el('p', 'small muted sh-foot', foot));
+    return p;
+  }
+
   // ---- jobs: a scan, or Evaluate's work, started from the window. Each is our own CLI run by the app (the same command
   // the person could type, shown on the page); the page follows its output while it runs.
-  var JOB_TITLE = { 'scan': 'Scan', 'evaluate-generate': 'Writing test cases', 'evaluate-run': 'Evaluation run', 'ship': 'Ship check' };
-  function jobPhase(kind) { return kind === 'scan' ? 'scan' : kind === 'ship' ? 'improve' : 'evaluate'; }
+  var JOB_TITLE = { 'scan': 'Scan', 'evaluate-generate': 'Writing test cases', 'evaluate-run': 'Evaluation run', 'ship': 'Ship check', 'posture': 'Posture run' };
+  function jobPhase(kind) { return kind === 'scan' ? 'scan' : kind === 'ship' || kind === 'posture' ? 'improve' : 'evaluate'; }
   var JOB_STATUS = { running: 'Running', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
   function jobHash(j) { return ({ scan: '#/job/', evaluate: '#/evaluate/job/', improve: '#/improve/job/' })[jobPhase(j.kind)] + j.id; }
   function startJob(body, btn, errBox) {
@@ -1691,12 +1918,18 @@
     var last = '';
     function link(text, hash) { var b = el('button', 'btn', text); b.type = 'button'; b.addEventListener('click', function () { location.hash = hash; }); actions.appendChild(b); }
     function finished(j) {
-      if (j.status !== 'done') link('Try again', j.kind === 'scan' ? '#/scan-new' : j.kind === 'ship' ? '#/improve' : j.scan ? '#/evaluate/' + j.scan : '#/evaluate');
-      if (j.kind === 'ship') {
+      if (j.status !== 'done') link('Try again', j.kind === 'scan' ? '#/scan-new' : j.kind === 'ship' ? '#/improve' : j.kind === 'posture' ? '#/improve/posture' : j.scan ? '#/evaluate/' + j.scan : '#/evaluate');
+      if (j.kind === 'posture') {
+        renderSidebar();
+        if (j.status === 'done') api('/api/posture').then(function (list) {
+          var p = list.filter(function (x) { return x.scan === j.scan; })[0];
+          if (p && p.runs[0]) link('See the scorecard', '#/improve/posture/' + j.scan + '/' + p.runs[0].id);
+        }, function () {});
+      } else if (j.kind === 'ship') {
         renderSidebar();
         if (j.status === 'done') api('/api/ship').then(function (list) {
           var p = list.filter(function (x) { return x.scan === j.scan; })[0];
-          if (p && p.runs[0]) link('See the verdict', '#/improve/' + j.scan + '/' + p.runs[0].id);
+          if (p && p.runs[0]) { link('See the verdict', '#/improve/' + j.scan + '/' + p.runs[0].id); link('Run Posture next', '#/improve/posture'); }
         }, function () {});
       } else if (j.kind === 'scan') {
         api('/api/runs').then(function (list) { runs = list; renderSidebar(); }, function () {});
@@ -1982,6 +2215,8 @@
     }
     if (onImp) {
       if (r.id === 'job') jobView(r.sub);
+      else if (r.id === 'posture' && r.sub && r.sub2) postureRun(r.sub, r.sub2);
+      else if (r.id === 'posture') postureHome();
       else if (r.id && r.sub) shipRun(r.id, r.sub);
       else improveHome();
       return;

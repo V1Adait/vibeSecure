@@ -23,7 +23,7 @@ from typing import Any
 from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli.agent_runner import SCRUBBED_ENV
 
-KINDS = ("scan", "evaluate-generate", "evaluate-run", "ship")
+KINDS = ("scan", "evaluate-generate", "evaluate-run", "ship", "posture")
 MAX_LINES = 400  # output lines kept per job; the scan's files hold everything else
 URL_RE = re.compile(r"^https?://[^\s/]+", re.IGNORECASE)
 

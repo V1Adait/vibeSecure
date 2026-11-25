@@ -596,6 +596,30 @@ body.improve .btn.sh-go:hover:not(:disabled) { background: #266f49; }
   .sh-sub, .sh-hero > .small, .sh-strip, .sh-tally { margin-left: 0; }
   .sh-phase + .sh-phase { box-shadow: inset 0 1px 0 var(--line); }
 }
+/* Posture: the score in Ship's hero, sub-tabs in the phase tabs' white-pill style, evidence lines under each control */
+.po-head { flex-wrap: wrap; }
+.po-again { margin-left: auto; }
+.po-delta { color: var(--muted); }
+.po-up { color: var(--sh-go); }
+.po-down { color: var(--sh-block); }
+.po-formula { margin: 6px 0 14px; }
+.po-hero .sh-tally, .po-hero .sh-strip, .po-hero > .small { margin-left: 0; }
+.po-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 18px 0 4px; border-radius: 999px; background: var(--hover); }
+.po-seg-b { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+.po-seg-b:hover { background: rgba(255, 255, 255, .5); }
+.po-seg-b[aria-selected="true"] { background: rgba(255, 255, 255, .9); color: #0071e3; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px -6px rgba(0, 0, 0, .25); }
+.po-seg-b:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
+.po-ev { margin: 8px 0 4px 32px; }
+.po-ev-line { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
+.po-src { flex: none; min-width: 104px; font-weight: 600; color: var(--muted); }
+.po-against .po-src { color: var(--sh-block); }
+.po-for .po-src { color: var(--sh-go); }
+.po-fix { margin: 8px 0 4px 32px; }
+.po-note { margin: 10px 0 0; }
+@media (max-width: 560px) {
+  .po-ev, .po-fix { margin-left: 0; }
+  .po-again { margin-left: 0; }
+}
 /* the app marks the open row with the accent colour; in Improve that is green, which must not colour a no-go run */
 body.improve .row[aria-current="page"] { color: var(--ink); }
 body.improve .dot.issues_found { background: var(--sh-block); }

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -59,6 +60,49 @@ def test_the_cli_runs_posture(scanned: Path, tmp_path: Path, capsys: pytest.Capt
     out = capsys.readouterr().out
     assert "unprotected: C01 Admin and internal routes need a login" in out and "Posture: " in out
     assert "Next (ordered by code):\n  1. Admin and internal routes need a login" in out
+
+
+def test_the_app_serves_posture_runs_and_refuses_a_job_before_ship(scanned: Path, tmp_path: Path) -> None:  # noqa: F811
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from vibesecure.cli import runs
+    from vibesecure.cli.app_server import COOKIE, AppServer
+
+    srv = AppServer(0, "tok", tmp_path / "cache")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    scan_id = runs.run_id(scanned)
+
+    def call(path: str, body: object | None = None) -> tuple[int, Any]:
+        data = json.dumps(body).encode() if body is not None else None
+        h = {"Cookie": f"{COOKIE}=tok", **({"Content-Type": "application/json", "Origin": base} if body is not None else {})}
+        req = urllib.request.Request(base + path, data=data, headers=h, method="POST" if body is not None else "GET")
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    try:
+        status, got = call("/api/jobs", {"kind": "posture", "scan": scan_id})
+        assert status == 400 and "run Ship first" in got["error"]
+        _ship(scanned, tmp_path)
+        shown = posture.run(scanned, tmp_path / "cache", say=lambda s: None, use_agent=False)
+        status, listing = call("/api/posture")
+        score = shown["scorecard"]["score"]
+        assert status == 200 and listing[0]["runs"] == [{"id": shown["id"], "score": score["percent"], "unprotected": score["unprotected"]}]
+        path = f"/api/posture/{scan_id}/runs/{shown['id']}"
+        status, got = call(path)
+        assert status == 200 and len(got["scorecard"]["controls"]) == 40 and got["roadmap"]["steps"]
+        assert call(f"/api/posture/{scan_id}/runs/20990101-000000")[0] == 404
+        assert call(f"/api/posture/{scan_id}/runs/..%2F..")[0] == 404
+        assert call(path + "/freshness")[1]["current"] is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 POSTURE_AGENT = r'''

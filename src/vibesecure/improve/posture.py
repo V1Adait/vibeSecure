@@ -105,6 +105,30 @@ def run(out_dir: Path, cache_dir: Path | None = None,
     return shown
 
 
+def overview(cache_dir: Path | None) -> list[dict[str, Any]]:
+    """Every scanned project with its Posture runs, newest first, as the app's sidebar lists them (the saved score)."""
+    from vibesecure.cli import runs as scan_runs
+
+    out = []
+    for r in scan_runs.list_runs(cache_dir):
+        folder = Path(str(r["path"]))
+        listed = []
+        for rid in runs(folder):
+            try:
+                res = json.loads((folder / FOLDER / RUNS / rid / RESULT).read_text(encoding="utf-8"))
+                score = res["scorecard"]["score"]
+                listed.append({"id": rid, "score": score["percent"], "unprotected": score["unprotected"]})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        out.append({"scan": r["id"], "project": r.get("repo"), "runs": listed})
+    return out
+
+
+def can_start(out_dir: Path, cache_dir: Path | None = None) -> str | None:
+    """Why Posture cannot start on this scan now, or None (the app asks before it starts the job)."""
+    return ready(scorecard.build(out_dir.resolve(), cache_dir))
+
+
 def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
     """A saved run with each control's title and group, the previous run's score, and whether the code changed since.
     None when there is no such run."""

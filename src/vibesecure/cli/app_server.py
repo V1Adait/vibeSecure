@@ -193,6 +193,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._evaluate_get(parts, cookie)
         elif parts[:2] == ["api", "ship"]:
             self._ship_get(parts, cookie)
+        elif parts[:2] == ["api", "posture"]:
+            self._posture_get(parts, cookie)
         elif parts == ["api", "jobs"]:
             self._send(HTTPStatus.OK, json.dumps(self.server.jobs.listing()).encode("utf-8"), "application/json", cookie)
         elif len(parts) == 3 and parts[:2] == ["api", "jobs"] and (job := self.server.jobs.get(parts[2])) is not None:
@@ -235,6 +237,24 @@ class _Handler(BaseHTTPRequestHandler):
         shown = ship.view(out, parts[4], self.server.cache_dir) if out is not None else None
         if shown is None:
             self._json(HTTPStatus.NOT_FOUND, {"error": "that Ship run does not exist"})
+        else:
+            self._send(HTTPStatus.OK, json.dumps(shown).encode("utf-8"), "application/json", cookie)
+
+    def _posture_get(self, parts: list[str], cookie: dict[str, str]) -> None:
+        """Posture, read-only: every project's runs (/api/posture), one saved run (/api/posture/<scan>/runs/<id>)."""
+        from vibesecure.improve import posture  # imported here: Posture loads only when its screen is used
+
+        if parts == ["api", "posture"]:
+            self._send(HTTPStatus.OK, json.dumps(posture.overview(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
+            return
+        if len(parts) == 6 and parts[3] == "runs" and parts[5] in FRESHNESS and (out := self._run_dir(parts[2])) is not None:
+            ok = parts[4] in posture.runs(out)  # an id from the list only: nothing else reaches the file system
+            self._freshness(out / posture.FOLDER / posture.RUNS / parts[4] if ok else None, parts[5], cookie)
+            return
+        out = self._run_dir(parts[2]) if len(parts) == 5 and parts[3] == "runs" else None
+        shown = posture.view(out, parts[4]) if out is not None and parts[4] in posture.runs(out) else None
+        if shown is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that Posture run does not exist"})
         else:
             self._send(HTTPStatus.OK, json.dumps(shown).encode("utf-8"), "application/json", cookie)
 
@@ -522,6 +542,17 @@ class _Handler(BaseHTTPRequestHandler):
                 job = self.server.jobs.start("ship", argv, label, scan, secret_env=secret)
                 self._json(HTTPStatus.OK, {k: v for k, v in job.state().items() if k != "lines"})
                 return
+            elif kind == "posture":
+                from vibesecure.improve import posture
+
+                scan = str(body.get("scan") or "")
+                run = runs.find_run(scan, self.server.cache_dir)
+                if run is None:
+                    raise jobs.JobError("that scanned project is not in the list")
+                out = str(run["path"])
+                if (why := posture.can_start(Path(out), self.server.cache_dir)) is not None:
+                    raise jobs.JobError(why)
+                label, argv = str(run.get("repo") or scan), ["posture", out]
             else:
                 raise jobs.JobError("unknown job")
             job = self.server.jobs.start(str(kind), argv, label, scan)
