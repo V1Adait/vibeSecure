@@ -1802,8 +1802,17 @@
       return c;
     }
 
+    function download(doc, label) {
+      var a = el('a', 'btn po-dl', label || 'Download Markdown'); a.href = base + '/' + doc + '.md'; a.setAttribute('download', '');
+      return a;
+    }
+
     function scorecardView() {
       var v = el('div');
+      var top = el('div', 'sh-row po-note');
+      top.appendChild(el('p', 'small muted', 'Each of the 40 controls, with the evidence that decided it. The download also holds the roadmap.'));
+      top.appendChild(download('scorecard'));
+      v.appendChild(top);
       if (r.since) v.appendChild(sinceCard(r.since));
       Object.keys(GROUP).forEach(function (g) {
         v.appendChild(el('div', 'sh-sec small muted', GROUP[g]));
@@ -1840,9 +1849,12 @@
     function roadmapView() {
       var v = el('div');
       if (!plan.steps.length) { v.appendChild(el('div', 'card', 'Nothing is missing or unknown.')); return v; }
-      v.appendChild(el('p', 'small muted po-note', plan.ordered_by === 'agent'
+      var rtop = el('div', 'sh-row po-note');
+      rtop.appendChild(el('p', 'small muted', plan.ordered_by === 'agent'
         ? 'Code set the tiers; your Claude Code ordered the steps within each and code checked every quote.'
         : 'In code’s order: blockers first, then warnings, then what is not known yet; within each, the most evidence first.'));
+      rtop.appendChild(download('scorecard'));
+      v.appendChild(rtop);
       var tier = 0, list = null, n = 0;
       plan.steps.forEach(function (st) {
         if (st.tier !== tier) { tier = st.tier; v.appendChild(el('div', 'sh-sec small muted', TIER[tier])); list = el('div', 'card sh-items'); v.appendChild(list); }
@@ -1915,7 +1927,10 @@
 
     function runbookView() {
       var v = el('div'), book = r.runbook || { keys: [], switches: [], dropped: [] };
-      v.appendChild(el('p', 'small muted po-note', 'What to do when something goes wrong: how to switch each AI feature off, and which keys to rotate. Keep a copy where your team will look during an incident.'));
+      var btop = el('div', 'sh-row po-note');
+      btop.appendChild(el('p', 'small muted', 'What to do when something goes wrong: how to switch each AI feature off, and which keys to rotate. Keep a copy where your team will look during an incident.'));
+      btop.appendChild(download('runbook'));
+      v.appendChild(btop);
       v.appendChild(el('div', 'sh-sec small muted', 'Switch it off'));
       var sc = el('div', 'card sh-items');
       if (book.kill_switch) {
@@ -1964,7 +1979,10 @@
 
     function threatView() {
       var v = el('div'), tm = r.threat_model || { entry_points: [], sinks: [], flows: [], boundaries: [], inputs: [], dropped: [] };
-      v.appendChild(el('p', 'small muted po-note', 'Where outside data enters, which boundaries it crosses, and where it could do harm. Routes come from the scan, sinks and flows from the security review, and the boundaries and inputs from your Claude Code, each with a quote code checked.'));
+      var ttop = el('div', 'sh-row po-note');
+      ttop.appendChild(el('p', 'small muted', 'Where outside data enters, which boundaries it crosses, and where it could do harm. Routes come from the scan, sinks and flows from the security review, and the boundaries and inputs from your Claude Code, each with a quote code checked.'));
+      ttop.appendChild(download('threat-model'));
+      v.appendChild(ttop);
       function section(title, rows, empty, draw) {
         v.appendChild(el('div', 'sh-sec small muted', title));
         var c = el('div', 'card sh-items');

@@ -242,7 +242,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _posture_get(self, parts: list[str], cookie: dict[str, str]) -> None:
         """Posture, read-only: every project's runs (/api/posture), one saved run (/api/posture/<scan>/runs/<id>)."""
-        from vibesecure.improve import posture  # imported here: Posture loads only when its screen is used
+        from vibesecure.improve import export, posture  # imported here: Posture loads only when its screen is used
 
         if parts == ["api", "posture"]:
             self._send(HTTPStatus.OK, json.dumps(posture.overview(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
@@ -259,6 +259,17 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._send(HTTPStatus.OK, path.read_bytes(), "application/vnd.cyclonedx+json",
                        {**cookie, "Content-Disposition": f'attachment; filename="aibom-{parts[4]}.cdx.json"'})  # fmt: skip
+            return
+        if len(parts) == 6 and parts[3] == "runs" and parts[5].removesuffix(".md") in export.DOCS and parts[5].endswith(".md"):
+            # a Markdown document built now by code from the saved run; the run id comes from the list only
+            out = self._run_dir(parts[2])
+            shown = posture.view(out, parts[4]) if out is not None and parts[4] in posture.runs(out) else None
+            if shown is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "that Posture run does not exist"})
+                return
+            doc = parts[5].removesuffix(".md")
+            self._send(HTTPStatus.OK, export.markdown(shown, doc).encode("utf-8"), "text/markdown; charset=utf-8",
+                       {**cookie, "Content-Disposition": f'attachment; filename="{doc}-{parts[4]}.md"'})  # fmt: skip
             return
         out = self._run_dir(parts[2]) if len(parts) == 5 and parts[3] == "runs" else None
         shown = posture.view(out, parts[4]) if out is not None and parts[4] in posture.runs(out) else None

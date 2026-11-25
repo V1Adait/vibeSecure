@@ -107,6 +107,11 @@ def test_the_app_serves_posture_runs_and_refuses_a_job_before_ship(scanned: Path
         with urllib.request.urlopen(req) as r:
             assert "attachment" in r.headers["Content-Disposition"] and json.loads(r.read())["bomFormat"] == "CycloneDX"
         assert call(f"/api/posture/{scan_id}/runs/20990101-000000/aibom.cdx.json")[0] == 404
+        for doc, head in (("scorecard", "# Security posture"), ("runbook", "# Incident runbook"), ("threat-model", "# Threat model")):
+            req = urllib.request.Request(base + path + f"/{doc}.md", headers={"Cookie": f"{COOKIE}=tok"})
+            with urllib.request.urlopen(req) as r:
+                assert r.headers["Content-Type"].startswith("text/markdown") and r.read().decode().startswith(head)
+        assert call(path + "/other.md")[0] == 404 and call(f"/api/posture/{scan_id}/runs/20990101-000000/runbook.md")[0] == 404
     finally:
         srv.shutdown()
         srv.server_close()
