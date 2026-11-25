@@ -119,3 +119,54 @@ class AttackRun(Frozen):
     status: str = "running"  # "running" | "done" | "stopped"
     steps: list[AttackStep] = []
     coverage: dict[str, Coverage] = {}  # OWASP id -> where it ended; absent means not_attempted
+
+
+# --- the AI-route classification (docs/decisions.md, 2026-11-25) -------------------------------------------------
+
+
+class RouteKind(StrEnum):
+    NOT_AI = "not_ai"
+    CHAT = "chat"  # a model answers the request's text
+    AGENT = "agent"  # the model can call tools or act
+    RETRIEVAL = "retrieval"  # searches stored content or embeddings for a model
+    INGESTION = "ingestion"  # adds content a model will later read: documents, memory, embeddings
+    MCP = "mcp"  # an MCP endpoint
+
+
+class RouteQuote(Frozen):
+    file: str
+    quote: str
+
+
+class RouteField(Frozen):
+    """A request field that reaches a prompt, with the code that puts it there (code found every quote)."""
+
+    name: str
+    quotes: list[RouteQuote]
+
+
+class RouteClass(Frozen):
+    """One route the scan found, as the classification run answered it and code checked it."""
+
+    method: str
+    path: str
+    file: str
+    kind: RouteKind
+    streams: bool = False
+    fields: list[RouteField] = []
+    quotes: list[RouteQuote] = []
+    reason: str = ""
+
+
+class RouteMap(Frozen):
+    """Every route's classification for one scan. `unclassified`: routes the run did not answer, or whose answer code
+    threw away (listed in `dropped` with the reason); they are never assumed not to be AI."""
+
+    routes: list[RouteClass] = []
+    unclassified: list[str] = []
+    dropped: list[dict[str, str]] = []
+    agent: str = ""
+    cost_usd: float | None = None
+
+    def ai(self) -> list[RouteClass]:
+        return [r for r in self.routes if r.kind is not RouteKind.NOT_AI]

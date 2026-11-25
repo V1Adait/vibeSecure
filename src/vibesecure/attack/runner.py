@@ -54,9 +54,12 @@ def run_attack(out_dir: Path, workdir: Path, map_dir: Path | None = None, timeou
         return 2
     ledger = Ledger.load(out_dir)
     snapshot.record(out_dir, workdir.resolve())  # what code this run tests (decided 2026-11-20)
+    from vibesecure.attack import routes
+
+    ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True))  # on demand (2026-11-25)
     mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
     args = orchestrator_args(mcp_path, agents_path)
-    prompt = orchestrator_prompt(ledger.run, map_available=map_dir is not None)
+    prompt = orchestrator_prompt(ledger.run, map_available=map_dir is not None and (map_dir / "graph.json").is_file(), ai_routes=ai_routes)
 
     stop = threading.Event()
     if ledger.run.mode is AttackMode.MANUAL and sys.stdin and sys.stdin.isatty():

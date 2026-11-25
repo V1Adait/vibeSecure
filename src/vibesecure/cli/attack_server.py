@@ -123,6 +123,16 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
         return _coverage_view(ledger)
 
     @server.tool()
+    def get_routes() -> dict[str, Any] | None:
+        """Read-only: every route the scan found, classified by what it does with AI (not_ai, chat, agent, retrieval,
+        ingestion, mcp), whether it streams, and the request fields that reach a prompt, each with the quotes code checked.
+        Routes the classification could not settle are listed as unclassified, not as safe. Null when there is none."""
+        from vibesecure.attack import routes
+
+        rmap = routes.for_run(ledger.path.parent)
+        return rmap.model_dump(mode="json", exclude={"agent", "cost_usd"}) if rmap is not None else None
+
+    @server.tool()
     def get_map() -> dict[str, Any] | None:
         """Optional: the app's code map from an earlier scan, trimmed to the surfaces a red team cares about (endpoints,
         agents, tools, datastores, dangerous operations), or null if there is no map. Use it only if it helps."""

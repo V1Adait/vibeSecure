@@ -474,7 +474,7 @@ class _Handler(BaseHTTPRequestHandler):
                 if not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
                     return
-                workdir, map_dir = Path.cwd(), None
+                workdir, map_dir, scan_dir = Path.cwd(), None, None
                 project = body.get("project")
                 if isinstance(project, str) and project:
                     run = runs.find_run(project, self.server.cache_dir)
@@ -482,9 +482,10 @@ class _Handler(BaseHTTPRequestHandler):
                         raise live.LiveError("that scanned project is not in the list")
                     workdir = Path(str(run.get("target") or Path.cwd()))  # scripts (starting the app) run in the project
                     map_dir = Path(str(run["path"])) if (Path(str(run["path"])) / "graph.json").is_file() else None
+                    scan_dir = Path(str(run["path"]))
                 session = self.server.live.start(
                     self.server.cache_dir, target_url=body.get("url"), mode=body.get("mode", "manual"), request=body.get("text"),
-                    workdir=workdir, map_dir=map_dir,
+                    workdir=workdir, map_dir=map_dir, scan_dir=scan_dir,
                 )  # fmt: skip
                 self._json(HTTPStatus.OK, {"id": Ledger.load(session.out_dir).run.id})
                 return

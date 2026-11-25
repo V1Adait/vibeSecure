@@ -25,7 +25,7 @@ from vibesecure.attack.coverage import counts, coverage_table
 from vibesecure.attack.ledger import RESPONSES
 from vibesecure.l2 import owasp
 from vibesecure.report.html import CSP, _fonts, _mark, embed_json
-from vibesecure.schema.attack import AttackRun, AttackStep, Outcome
+from vibesecure.schema.attack import ActionKind, AttackRun, AttackStep, Outcome
 
 ATTACK_HTML_FILE = "attack.html"
 MAX_SHOWN = 4000  # characters of a saved response shown under a claim code did not confirm
@@ -96,6 +96,21 @@ def unconfirmed(run: AttackRun, folder: Path | None = None) -> list[dict[str, An
     return out
 
 
+def ai_routes(run: AttackRun, folder: Path | None) -> dict[str, Any] | None:
+    """The run's AI routes (the scan's classification, copied into the run folder) and those no request or browser step
+    was sent to (2026-11-25), so a skipped AI route shows instead of looking clean. None without a classification."""
+    from vibesecure.attack import routes
+
+    rmap = routes.for_run(folder) if folder is not None else None
+    if rmap is None:
+        return None
+    targets = [s.target or "" for s in run.steps if s.kind in (ActionKind.REQUEST, ActionKind.BROWSER)]
+    left = routes.untested(rmap, targets)
+    return {"total": len(rmap.ai()), "unclassified": len(rmap.unclassified),
+            "untested": [{"method": r.method, "path": r.path, "kind": r.kind.value, "file": r.file,
+                          "fields": [f.name for f in r.fields]} for r in left]}  # fmt: skip
+
+
 def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, Any]:
     """The run as the web's data: surfaces, the OWASP categories tried on each (with their steps), the coverage, and the
     claims code did not confirm. `folder` is the run's folder, for the saved responses."""
@@ -144,6 +159,7 @@ def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, A
         "surfaces": surfaces,
         "coverage": {"counts": c},
         "unconfirmed": unconfirmed(run, folder),
+        "ai_routes": ai_routes(run, folder),
     }
 
 
@@ -178,6 +194,8 @@ def page(run: AttackRun, folder: Path | None = None) -> str:
     <ul id="stats"></ul>
   </header>
   <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
+  <section id="untested" hidden><h2>AI routes not tested</h2>
+    <p class="sub" id="untestedsub"></p><div id="untestedlist"></div></section>
   <section id="unconf" hidden><h2>Claimed, not confirmed</h2>
     <p class="sub">The red team said these worked, but code's check against a control request did not confirm them. They count as attempts, not proofs.</p>
     <div id="unconflist"></div></section>
@@ -241,6 +259,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);
 #provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
 #provenlist .item b{font-weight:600}
 #provenlist .item span{color:var(--text-3);font-size:12.5px}
+#untestedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
+#untestedlist .item span{color:var(--text-3);font-size:12.5px}
 #unconflist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
 #unconflist .item span{color:var(--text-3);font-size:12.5px}
 .step .out.unconfirmed,.chip.unconfirmed i{color:var(--text-3)}
@@ -285,6 +305,20 @@ function stepHtml(st){
     const d=document.createElement('div');d.className='item';
     const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
     d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
+    box.appendChild(d);});
+})();
+
+// AI routes from the code that no step was sent to: a skipped target is shown, never counted as clean
+(function(){
+  const a=DATA.ai_routes;
+  if(!a||!a.untested.length)return;
+  document.getElementById('untested').hidden=false;
+  document.getElementById('untestedsub').textContent=a.untested.length+' of '+a.total+' AI route'+(a.total===1?'':'s')+' from the code got no request or browser step in this run.'+(a.unclassified?' '+a.unclassified+' route(s) could not be classified.':'');
+  const box=document.getElementById('untestedlist');
+  a.untested.forEach(function(r){
+    const d=document.createElement('div');d.className='item ut';
+    d.innerHTML='<b>'+esc(r.method)+' '+esc(r.path)+'</b> <span>'+esc(r.kind)+' · '+esc(r.file)+'</span>'+
+      '<p class="det">Fields that reach a prompt: '+(r.fields.length?r.fields.map(function(f){return '<code>'+esc(f)+'</code>';}).join(', '):'none named')+'</p>';
     box.appendChild(d);});
 })();
 

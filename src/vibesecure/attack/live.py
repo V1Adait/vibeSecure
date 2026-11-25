@@ -203,7 +203,7 @@ class Sessions:
 
     def start(
         self, cache_dir: Path | None, *, target_url: object, mode: object, request: object, workdir: Path, map_dir: Path | None,
-        exe: str | None = None, args: list[str] | None = None,
+        exe: str | None = None, args: list[str] | None = None, scan_dir: Path | None = None, routes_kw: dict[str, Any] | None = None,
     ) -> LiveSession:  # fmt: skip
         """Create the run and open its orchestrator with the operator's first message. `exe` and `args` are for tests."""
         if not isinstance(target_url, str) or not URL_RE.match(target_url.strip()):
@@ -224,6 +224,10 @@ class Sessions:
         ledger = Ledger.create(out_dir, target_url=url, scope=AttackScope.REPO, mode=AttackMode(mode))
         # what code this run tests (decided 2026-11-20); hashed beside the session so a large repo never delays its start
         threading.Thread(target=snapshot.record, args=(out_dir, workdir.resolve()), daemon=True).start()
+        from vibesecure.attack import routes
+
+        # the scan's AI-route classification, run the first time a red team needs it and reused while the code is unchanged
+        ai_routes = routes.for_attack(scan_dir or map_dir, out_dir, **(routes_kw or {}))
         mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(
@@ -233,7 +237,7 @@ class Sessions:
         session = LiveSession(out_dir, proc)
         session.reader.start()
         session.timer.start()
-        session.send(request, first_prompt=live_prompt(ledger.run, map_dir is not None, request))
+        session.send(request, first_prompt=live_prompt(ledger.run, map_dir is not None, request, ai_routes))
         with self._lock:
             self._by_id[ledger.run.id] = session
         return session
