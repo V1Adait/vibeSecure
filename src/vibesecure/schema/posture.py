@@ -1,0 +1,131 @@
+"""Posture's records: the control catalogue, each control's state with the evidence behind it, and the score.
+
+Posture is Improve's second screen (docs/decisions.md, 2026-11-25): a scorecard of 40 fixed controls, each protected,
+unprotected, not applicable or unknown, decided by code from the evidence the other phases left (Ship's items, the review's
+OWASP coverage and findings, the scan's findings, the red team's coverage, Evaluate's runs), and one score. The catalogue
+itself is data in `vibesecure.improve.controls`. Nothing here runs anything.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import Field, model_validator
+
+from vibesecure.l2.owasp import ALL as OWASP_IDS
+from vibesecure.schema.evidence import Frozen
+from vibesecure.schema.ship import PhaseState, Quote
+
+NonEmpty = Annotated[str, Field(min_length=1)]
+ControlId = Annotated[str, Field(pattern=r"^C[0-9]{2}$")]
+_CWE = r"^CWE-[0-9]+$"
+
+
+class Group(StrEnum):
+    ACCESS = "access"  # access and identity
+    SECRETS = "secrets"
+    TRANSPORT = "transport"  # transport and production config
+    INJECTION = "injection"  # injection and output
+    AI = "ai"  # AI inputs and limits
+    AGENCY = "agency"
+    RELIABILITY = "reliability"
+    SUPPLY_CHAIN = "supply_chain"  # supply chain and pipeline
+
+
+class Links(Frozen):
+    """Where a control's evidence comes from. A review finding counts for the control when its OWASP ids meet `review`
+    and, if `cwe` is given, its CWEs meet `cwe` too (so one SQL-injection finding under A05 does not mark the XSS control
+    unprotected). A scan finding counts when its CWEs meet `cwe` or its check id starts with one of `checks`."""
+
+    ship: list[Annotated[str, Field(pattern=r"^[WAI][0-9]{1,2}$")]] = []
+    review: list[NonEmpty] = []  # OWASP ids: the category's status and its findings
+    red_team: list[NonEmpty] = []  # OWASP ids: the red team's coverage
+    cwe: list[Annotated[str, Field(pattern=_CWE)]] = []
+    checks: list[NonEmpty] = []  # scan check-id prefixes, e.g. "gitleaks."
+    evaluate: bool = False  # Evaluate's latest run
+    promise: bool = False  # the review's findings where code does not enforce a rule the project states
+
+    @model_validator(mode="after")
+    def _known(self) -> Links:
+        unknown = [o for o in [*self.review, *self.red_team] if o not in OWASP_IDS]
+        if unknown:
+            raise ValueError(f"unknown OWASP ids: {unknown}")
+        if not (self.ship or self.review or self.red_team or self.cwe or self.checks or self.evaluate or self.promise):
+            raise ValueError("a control needs at least one source of evidence")
+        return self
+
+
+class Control(Frozen):
+    """One fixed control. `id` is stable (history compares runs by it): never renumbered, only added. `blocks`: whether an
+    unprotected control goes in the roadmap's first tier (Ship blocks on it) or the second (Ship warns)."""
+
+    id: ControlId
+    group: Group
+    title: NonEmpty  # the control, as a statement of what the app does
+    blocks: bool
+    links: Links
+
+
+class ControlState(StrEnum):
+    PROTECTED = "protected"
+    UNPROTECTED = "unprotected"
+    NOT_APPLICABLE = "not_applicable"  # the app has nothing the control is about, by the evidence's own answers
+    UNKNOWN = "unknown"  # no evidence settled it
+
+
+class Source(StrEnum):
+    SHIP = "ship"
+    REVIEW = "review"
+    SCAN = "scan"
+    RED_TEAM = "red_team"
+    EVALUATE = "evaluate"
+
+
+class Effect(StrEnum):
+    AGAINST = "against"  # failed, found or proven: the control is missing
+    FOR = "for"  # passed, checked, attacked and held
+    NOT_APPLICABLE = "not_applicable"
+
+
+class EvidenceItem(Frozen):
+    """One piece of evidence for one control. `ref` names it in its source: a checklist item id, an OWASP id or a
+    finding id. Quotes are the ones the source already checked; Posture copies them, never makes new ones."""
+
+    source: Source
+    ref: NonEmpty
+    effect: Effect
+    text: NonEmpty
+    quotes: list[Quote] = []
+    file: str | None = None  # a finding's file, when the evidence is a finding
+
+
+class ControlResult(Frozen):
+    control: ControlId
+    state: ControlState
+    evidence: list[EvidenceItem] = []
+
+
+class SourceStatus(Frozen):
+    """What one phase contributed. Only a current phase's evidence is used; an out-of-date one's controls stay unknown."""
+
+    source: Source
+    state: PhaseState
+    run: str | None = None
+
+
+class Score(Frozen):
+    """protected / (protected + unprotected + unknown), as a whole percent; not applicable is left out (2026-11-25).
+    None when every control is not applicable."""
+
+    percent: Annotated[int, Field(ge=0, le=100)] | None
+    protected: Annotated[int, Field(ge=0)]
+    unprotected: Annotated[int, Field(ge=0)]
+    unknown: Annotated[int, Field(ge=0)]
+    not_applicable: Annotated[int, Field(ge=0)]
+
+
+class Scorecard(Frozen):
+    controls: list[ControlResult]
+    score: Score
+    sources: list[SourceStatus]

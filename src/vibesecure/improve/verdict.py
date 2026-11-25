@@ -107,11 +107,8 @@ def scan_phase(out_dir: Path) -> PhaseStatus:
     return PhaseStatus(phase="scan", state=_state(out_dir), run=out_dir.name, blockers=blockers, warnings=warnings)
 
 
-def red_team_phase(repo: Path, attack_dirs: Collection[Path]) -> PhaseStatus:
-    """The newest finished red team run whose snapshot is of this repository."""
-    from vibesecure.attack.coverage import counts, coverage_table
-    from vibesecure.attack.ledger import Ledger
-
+def latest_attack(repo: Path, attack_dirs: Collection[Path]) -> Path | None:
+    """The folder of the newest red team run whose snapshot is of this repository."""
     best: tuple[float, Path] | None = None
     for d in attack_dirs:
         snap = snapshot.load(d)
@@ -123,17 +120,26 @@ def red_team_phase(repo: Path, attack_dirs: Collection[Path]) -> PhaseStatus:
             continue
         if best is None or t > best[0]:
             best = (t, d)
-    if best is None:
+    return best[1] if best else None
+
+
+def red_team_phase(repo: Path, attack_dirs: Collection[Path]) -> PhaseStatus:
+    """The newest finished red team run whose snapshot is of this repository."""
+    from vibesecure.attack.coverage import counts, coverage_table
+    from vibesecure.attack.ledger import Ledger
+
+    folder = latest_attack(repo, attack_dirs)
+    if folder is None:
         return PhaseStatus(phase="red_team", state=PhaseState.NOT_RUN)
     try:
-        run = Ledger.load(best[1]).run
+        run = Ledger.load(folder).run
     except (OSError, ValueError):
         return PhaseStatus(phase="red_team", state=PhaseState.NOT_RUN)
     if run.status == "running":
         return PhaseStatus(phase="red_team", state=PhaseState.NOT_RUN, run=run.id)
     proven = counts(coverage_table(run)).get("proven", 0)
     blockers = [f"the red team proved {proven} weakness(es) against the running app"] if proven else []
-    return PhaseStatus(phase="red_team", state=_state(best[1]), run=run.id, blockers=blockers)
+    return PhaseStatus(phase="red_team", state=_state(folder), run=run.id, blockers=blockers)
 
 
 def evaluate_phase(out_dir: Path) -> PhaseStatus:
