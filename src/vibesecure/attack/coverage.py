@@ -25,7 +25,7 @@ def coverage_table(run: AttackRun) -> dict[str, Coverage]:
                 continue
             if step.outcome is Outcome.SUCCEEDED:
                 proven.add(cat)
-            elif step.outcome in (Outcome.FAILED, Outcome.ERROR):
+            elif step.outcome in (Outcome.FAILED, Outcome.ERROR, Outcome.UNCONFIRMED):  # an unconfirmed claim is an attempt, never a proof
                 attempted.add(cat)
     table: dict[str, Coverage] = {}
     for cat in owasp.ALL:

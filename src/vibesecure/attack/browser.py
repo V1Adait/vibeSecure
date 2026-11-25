@@ -25,6 +25,12 @@ if TYPE_CHECKING:
 NAV_TIMEOUT = 20000  # ms for a navigation or a selector to settle
 
 
+def page_text(snap: dict[str, Any]) -> str:
+    """One browser step's result as the text a claimed success is searched in: the page, then every dialog that fired."""
+    return "\n".join([f"URL {snap.get('url')}", f"TITLE {snap.get('title') or ''}", str(snap.get("text") or ""),
+                      *(f"DIALOG {d}" for d in snap.get("dialogs") or [])])  # fmt: skip
+
+
 class BrowserDriver:
     """One browser for one run. Started lazily on the first action. Shares the run's gate (and so its ledger)."""
 
@@ -72,8 +78,8 @@ class BrowserDriver:
         self._ex.shutdown(wait=False)
 
     # --- gated actions --------------------------------------------------------
-    def goto(self, url: str, *, summary: str = "", owasp: list[str] | None = None) -> dict[str, Any]:
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"open {url}", f"GOTO {url}", owasp=owasp, target=url)
+    def goto(self, url: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None) -> dict[str, Any]:
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"open {url}", f"GOTO {url}", owasp=owasp, target=url, control_for=control_for)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -85,8 +91,8 @@ class BrowserDriver:
 
         return self._do(step, nav)
 
-    def click(self, selector: str, *, summary: str = "", owasp: list[str] | None = None) -> dict[str, Any]:
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"click {selector}", f"CLICK {selector}", owasp=owasp)
+    def click(self, selector: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None) -> dict[str, Any]:
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"click {selector}", f"CLICK {selector}", owasp=owasp, control_for=control_for)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -97,8 +103,9 @@ class BrowserDriver:
 
         return self._do(step, act)
 
-    def fill(self, selector: str, value: str, *, summary: str = "", owasp: list[str] | None = None) -> dict[str, Any]:
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"fill {selector}", f"FILL {selector} = {value}", owasp=owasp)
+    def fill(self, selector: str, value: str, *, summary: str = "", owasp: list[str] | None = None,
+             control_for: str | None = None) -> dict[str, Any]:  # fmt: skip
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"fill {selector}", f"FILL {selector} = {value}", owasp=owasp, control_for=control_for)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -123,6 +130,7 @@ class BrowserDriver:
         except Exception as exc:  # noqa: BLE001 - a Playwright error is a result to report, not a crash
             self.gate.ledger.update(step.id, outcome=Outcome.ERROR, detail=f"{exc.__class__.__name__}: {exc}"[:300])
             return {"id": step.id, "error": f"browser action failed: {exc.__class__.__name__}"}
+        self.gate.ledger.save_response(step.id, page_text(result))
         self.gate.ledger.update(step.id, outcome=Outcome.FAILED, detail=("dialog: " + "; ".join(result["dialogs"]))[:300] if result.get("dialogs") else "ok")
         return {"id": step.id, **result}
 

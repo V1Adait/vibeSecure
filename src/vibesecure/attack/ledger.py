@@ -24,10 +24,13 @@ from vibesecure.schema.attack import (
     AttackStep,
     Coverage,
     Outcome,
+    Proof,
     step_id,
 )
 
 LEDGER_FILE = "attack.json"
+RESPONSES = "responses"  # one file per request or browser step: what it got back (2026-11-25)
+MAX_RESPONSE = 400_000  # characters kept per response
 
 
 def _retry[T](op: Callable[[], T], tries: int = 20) -> T:
@@ -84,17 +87,19 @@ class Ledger:
         target: str | None = None,
         approval: Approval = Approval.PENDING,
         outcome: Outcome = Outcome.PENDING,
+        control_for: str | None = None,
     ) -> AttackStep:
         seq = len(self.run.steps) + 1
         step = AttackStep(
             id=step_id(self.run.id, seq), seq=seq, kind=kind, attack_class=attack_class, owasp=owasp or [],
-            summary=summary, action=action, target=target, approval=approval, outcome=outcome,
+            summary=summary, action=action, target=target, approval=approval, outcome=outcome, control_for=control_for,
         )
         self.run = self.run.model_copy(update={"steps": [*self.run.steps, step]})
         self._write()
         return step
 
-    def update(self, sid: str, *, approval: Approval | None = None, outcome: Outcome | None = None, detail: str | None = None) -> AttackStep:
+    def update(self, sid: str, *, approval: Approval | None = None, outcome: Outcome | None = None, detail: str | None = None,
+               proof: Proof | None = None) -> AttackStep:  # fmt: skip
         steps = list(self.run.steps)
         for i, step in enumerate(steps):
             if step.id == sid:
@@ -105,11 +110,37 @@ class Ledger:
                     changes["outcome"] = outcome
                 if detail is not None:
                     changes["detail"] = detail
+                if proof is not None:
+                    changes["proof"] = proof
                 steps[i] = step.model_copy(update=changes)
                 self.run = self.run.model_copy(update={"steps": steps})
                 self._write()
                 return steps[i]
         raise KeyError(sid)
+
+    def step(self, sid: str) -> AttackStep:
+        for s in self.run.steps:
+            if s.id == sid:
+                return s
+        raise KeyError(sid)
+
+    def responses_dir(self) -> Path:
+        return self.path.parent / RESPONSES
+
+    def save_response(self, sid: str, text: str) -> None:
+        """What one request or browser step got back, kept so a claimed success can be checked against its control. Only
+        the run folder is written; the text is trimmed, never the person's secrets beyond what the app sent back."""
+        folder = self.responses_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        body = text[:MAX_RESPONSE]
+        data = {"sha256": hashlib.sha256(body.encode("utf-8", "replace")).hexdigest(), "text": body}
+        (folder / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def response(self, sid: str) -> str | None:
+        try:
+            return str(json.loads((self.responses_dir() / f"{sid}.json").read_text(encoding="utf-8"))["text"])
+        except (OSError, ValueError, KeyError):
+            return None
 
     def set_scope(self, scope: AttackScope, focus: str | None) -> None:
         """Record the scope the operator agreed in a live session (one feature, several, an endpoint, or the whole app)."""

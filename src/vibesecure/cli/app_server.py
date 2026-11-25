@@ -716,7 +716,7 @@ class _Handler(BaseHTTPRequestHandler):
         if run is None:
             self._json(HTTPStatus.NOT_FOUND, {"error": "that red team run does not exist"})
             return
-        self._send(HTTPStatus.OK, attack_page(run).encode("utf-8"), "text/html; charset=utf-8", cookie)
+        self._send(HTTPStatus.OK, attack_page(run, d).encode("utf-8"), "text/html; charset=utf-8", cookie)
 
     def _attack_fix_prompt(self, rid: str, cookie: dict[str, str]) -> None:
         """The text the person copies into their own coding agent to fix what a red team run proved, built by code."""

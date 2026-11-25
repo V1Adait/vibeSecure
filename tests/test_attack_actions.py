@@ -108,10 +108,11 @@ def test_run_script_background_starts_and_close_stops_it(tmp_path: Path) -> None
     act.close()  # must not hang; kills the sleeper
 
 
-def test_record_outcome_marks_success(tmp_path: Path, server: str) -> None:
+def test_record_outcome_without_evidence_and_control_is_unconfirmed(tmp_path: Path, server: str) -> None:
+    # 2026-11-25: a claimed success counts only once code confirms it against a control (tests/test_attack_proof.py)
     act = _actions(tmp_path, AttackMode.AUTO)
     sid = str(act.http_request("GET", server)["id"])
     act.record_outcome(sid, True, "reflected <script> ran in the page")
     step = act.gate.ledger.run.steps[0]
-    assert step.outcome is Outcome.SUCCEEDED
-    assert "reflected" in step.detail
+    assert step.outcome is Outcome.UNCONFIRMED
+    assert "reflected" in step.detail and step.proof is not None and not step.proof.confirmed

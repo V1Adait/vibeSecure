@@ -3,7 +3,8 @@
 These are the only ways the orchestrator can touch the outside world: run a shell command, or send an HTTP request to the
 target. Each one goes through the gate first (the person approves it in manual mode; it is logged in auto mode) and runs
 only if approved. Results are trimmed before they go back, so a huge response body cannot blow up the model's context or
-the token bill. Nothing here decides whether an attack *worked*; the orchestrator judges that and calls `record_outcome`.
+the token bill. The orchestrator says whether an attack worked with `record_outcome`; a claimed success counts only once
+code confirms it against a control request (attack/proof.py, 2026-11-25).
 
 Stdlib only: `subprocess` for scripts, `urllib` for requests. No new dependency, no network beyond the target the person
 gave. Starting the app is a long-running process, so a script can be run in the background; `close()` stops any still
@@ -30,6 +31,11 @@ def _trim(text: str, limit: int = MAX_OUTPUT) -> str:
     if len(text) <= limit:
         return text
     return text[:limit] + f"\n... (+{len(text) - limit} more characters, trimmed)"
+
+
+def response_text(status: int, headers: dict[str, str], body: str) -> str:
+    """One response as the text a claimed success is searched in: the status line, the headers, then the body."""
+    return "\n".join([f"HTTP {status}", *(f"{k}: {v}" for k, v in headers.items()), "", body])
 
 
 class Actions:
@@ -84,11 +90,14 @@ class Actions:
         return {"id": step.id, "pid": proc.pid, "background": True}
 
     def http_request(self, method: str, url: str, *, headers: dict[str, str] | None = None, body: str | None = None,
-                     summary: str = "", attack_class: AttackClass | None = None, owasp: list[str] | None = None, target: str | None = None) -> dict[str, object]:  # fmt: skip
+                     summary: str = "", attack_class: AttackClass | None = None, owasp: list[str] | None = None, target: str | None = None,
+                     control_for: str | None = None) -> dict[str, object]:  # fmt: skip
         """Send one HTTP request to the target, but only after approval. Returns the status, response headers and a trimmed
-        body. A transport error is reported, not raised."""
+        body. A transport error is reported, not raised. The whole response is kept in the run folder (ledger.save_response)
+        so a claimed success can be checked against its control."""
         line = f"{method.upper()} {url}"
-        step = self.gate.submit(ActionKind.REQUEST, summary or line, line + (f"\n{body}" if body else ""), attack_class=attack_class, owasp=owasp, target=target or url)
+        step = self.gate.submit(ActionKind.REQUEST, summary or line, line + (f"\n{body}" if body else ""), attack_class=attack_class,
+                                owasp=owasp, target=target or url, control_for=control_for)  # fmt: skip
         if not self.gate.may_run(step):
             return self._blocked(step)
         req = urllib.request.Request(url, method=method.upper(), data=body.encode() if body is not None else None, headers=headers or {})
@@ -100,14 +109,19 @@ class Actions:
         except (urllib.error.URLError, OSError, ValueError) as exc:
             self.gate.ledger.update(step.id, outcome=Outcome.ERROR, detail=f"{exc.__class__.__name__}: {exc}"[:300])
             return {"id": step.id, "error": f"request failed: {exc.__class__.__name__}"}
-        text = _trim(raw.decode("utf-8", "replace"))
+        full = raw.decode("utf-8", "replace")
+        self.gate.ledger.save_response(step.id, response_text(status, resp_headers, full))
+        text = _trim(full)
         self.gate.ledger.update(step.id, outcome=Outcome.FAILED, detail=f"{status}")
         return {"id": step.id, "status": status, "headers": resp_headers, "body": text}
 
-    def record_outcome(self, step_id: str, succeeded: bool, detail: str) -> dict[str, object]:
-        """The orchestrator's verdict on a step it ran: a vulnerability shown (succeeded) or not. `detail` is the evidence."""
-        step = self.gate.ledger.update(step_id, outcome=Outcome.SUCCEEDED if succeeded else Outcome.FAILED, detail=detail[:600])
-        return {"id": step.id, "outcome": step.outcome.value}
+    def record_outcome(self, step_id: str, succeeded: bool, detail: str, evidence: str = "", control: object = None,
+                       browser: object = None) -> dict[str, object]:  # fmt: skip
+        """The orchestrator's verdict on a step it ran. A failure is recorded as it says; a claimed success counts only once
+        code confirms it against the control it sends (attack/proof.py), else it is unconfirmed."""
+        from vibesecure.attack import proof
+
+        return proof.record(self.gate.ledger, self, browser, step_id, succeeded, detail, evidence, control)  # type: ignore[arg-type]
 
     def _blocked(self, step: AttackStep) -> dict[str, object]:
         return {"id": step.id, "blocked": True, "detail": step.detail}

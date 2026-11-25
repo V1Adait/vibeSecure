@@ -14,6 +14,7 @@ app is executed; the ledger is our own records.
 
 from __future__ import annotations
 
+import json
 import re
 from html import escape
 from pathlib import Path
@@ -21,24 +22,27 @@ from typing import Any
 from urllib.parse import urlparse
 
 from vibesecure.attack.coverage import counts, coverage_table
+from vibesecure.attack.ledger import RESPONSES
 from vibesecure.l2 import owasp
 from vibesecure.report.html import CSP, _fonts, _mark, embed_json
-from vibesecure.schema.attack import AttackRun, AttackStep
+from vibesecure.schema.attack import AttackRun, AttackStep, Outcome
 
 ATTACK_HTML_FILE = "attack.html"
+MAX_SHOWN = 4000  # characters of a saved response shown under a claim code did not confirm
 PAGE_MARK_NAME = "vibesecure-page"
 PAGE_MARK = "attack-path-1"
 
 # how an outcome looks: label and the orb's colour token
 OUTCOMES = {
     "succeeded": ("Vulnerability proven", "proven"),
+    "unconfirmed": ("Claimed, not confirmed", "unconfirmed"),
     "failed": ("App withstood", "held"),
     "blocked": ("Blocked / rejected", "blocked"),
     "error": ("Could not run", "error"),
     "pending": ("Not run yet", "pending"),
 }
 # which outcome a surface/category shows when its steps disagree: a proof always wins, then a real attempt that held
-_OUTCOME_ORDER = ("succeeded", "failed", "error", "blocked", "pending")
+_OUTCOME_ORDER = ("succeeded", "unconfirmed", "failed", "error", "blocked", "pending")
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
 _IDISH = re.compile(r"\A(?:\d+|[0-9a-fA-F]{8,}|[0-9a-fA-F-]{16,})\Z")
 _SKIP_SEG = {"api", "v1", "v2", "rest"}
@@ -69,8 +73,32 @@ def _category_outcome(steps: list[dict[str, Any]]) -> str:
     return "pending"
 
 
-def attack_graph_data(run: AttackRun) -> dict[str, Any]:
-    """The run as the web's data: surfaces, the OWASP categories tried on each (with their steps), and the coverage."""
+def _response(folder: Path | None, sid: str) -> str:
+    if folder is None:
+        return ""
+    try:
+        return str(json.loads((folder / RESPONSES / f"{sid}.json").read_text(encoding="utf-8"))["text"])[:MAX_SHOWN]
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def unconfirmed(run: AttackRun, folder: Path | None = None) -> list[dict[str, Any]]:
+    """Claimed successes code did not confirm (2026-11-25): what was claimed, why code did not believe it, and the claimed
+    and control responses when the run folder is given."""
+    out = []
+    for s in run.steps:
+        if s.outcome is not Outcome.UNCONFIRMED or s.proof is None:
+            continue
+        control = s.proof.control_steps[-1] if s.proof.control_steps else None
+        out.append({"seq": s.seq, "summary": s.summary[:200], "owasp": [c for c in s.owasp if c in owasp.ALL],
+                    "detail": s.detail[:600], "evidence": s.proof.evidence, "reason": s.proof.reason,
+                    "claimed": _response(folder, s.id), "control": _response(folder, control) if control else ""})  # fmt: skip
+    return out
+
+
+def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, Any]:
+    """The run as the web's data: surfaces, the OWASP categories tried on each (with their steps), the coverage, and the
+    claims code did not confirm. `folder` is the run's folder, for the saved responses."""
     table = coverage_table(run)
     # surface name -> owasp id -> list of step dicts
     by_surface: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -115,12 +143,13 @@ def attack_graph_data(run: AttackRun) -> dict[str, Any]:
         },
         "surfaces": surfaces,
         "coverage": {"counts": c},
+        "unconfirmed": unconfirmed(run, folder),
     }
 
 
 
-def page(run: AttackRun) -> str:
-    data = embed_json(attack_graph_data(run))
+def page(run: AttackRun, folder: Path | None = None) -> str:
+    data = embed_json(attack_graph_data(run, folder))
     aim = f"{run.scope.value}: {run.focus}" if run.focus else "the whole app"
     title = escape(f"Red team — {run.target_url}")
     head = (
@@ -149,8 +178,11 @@ def page(run: AttackRun) -> str:
     <ul id="stats"></ul>
   </header>
   <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
+  <section id="unconf" hidden><h2>Claimed, not confirmed</h2>
+    <p class="sub">The red team said these worked, but code's check against a control request did not confirm them. They count as attempts, not proofs.</p>
+    <div id="unconflist"></div></section>
   <section id="cov"><h2>Coverage</h2><div id="rows"></div><p id="empty" hidden>No surfaces probed yet.</p>
-    <p class="key">● proven &nbsp; ○ app withstood &nbsp; – blocked &nbsp; ! could not run</p></section>
+    <p class="key">● proven &nbsp; ◌ claimed, not confirmed &nbsp; ○ app withstood &nbsp; – blocked &nbsp; ! could not run</p></section>
 </main>
 <script>/*__ATTACK_DATA__*/
 const DATA = {data};
@@ -162,7 +194,7 @@ const DATA = {data};
 
 
 def write_attack_graph(path: Path, run: AttackRun) -> Path:
-    path.write_text(page(run), encoding="utf-8")
+    path.write_text(page(run, path.parent), encoding="utf-8")
     return path
 
 
@@ -209,12 +241,15 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);
 #provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
 #provenlist .item b{font-weight:600}
 #provenlist .item span{color:var(--text-3);font-size:12.5px}
+#unconflist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
+#unconflist .item span{color:var(--text-3);font-size:12.5px}
+.step .out.unconfirmed,.chip.unconfirmed i{color:var(--text-3)}
 .key{color:var(--text-3);font-size:12px;margin:14px 0 0}
 #empty{color:var(--text-3)}
 """
 
 _JS = r"""
-const OUT={succeeded:['Vulnerability proven','proven','●'],failed:['App withstood','held','○'],blocked:['Blocked','blocked','–'],error:['Could not run','error','!'],pending:['Not run yet','pending','·']};
+const OUT={succeeded:['Vulnerability proven','proven','●'],unconfirmed:['Claimed, not confirmed','unconfirmed','◌'],failed:['App withstood','held','○'],blocked:['Blocked','blocked','–'],error:['Could not run','error','!'],pending:['Not run yet','pending','·']};
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
 const o=k=>OUT[k]||OUT.pending;
 
@@ -251,6 +286,22 @@ function stepHtml(st){
     const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
     d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
     box.appendChild(d);});
+})();
+
+// claims code did not confirm: the reason, the evidence named, and both responses
+(function(){
+  const items=DATA.unconfirmed||[];
+  if(!items.length)return;
+  document.getElementById('unconf').hidden=false;
+  const box=document.getElementById('unconflist');
+  items.forEach(function(u){
+    const d=document.createElement('div');d.className='item uc';
+    let h='<b>#'+esc(u.seq)+' '+esc(u.summary)+'</b> <span>'+esc(u.owasp.join(', '))+'</span>';
+    h+='<p class="det"><b>Why not:</b> '+esc(u.reason)+'</p>';
+    if(u.evidence)h+='<p class="det">Evidence named: <code>'+esc(u.evidence)+'</code></p>';
+    if(u.claimed)h+='<details><summary>The claimed response</summary><pre>'+esc(u.claimed)+'</pre></details>';
+    if(u.control)h+='<details><summary>The control response</summary><pre>'+esc(u.control)+'</pre></details>';
+    d.innerHTML=h;box.appendChild(d);});
 })();
 
 // coverage: a row per surface, a chip per OWASP area tried on it; click a chip for its steps

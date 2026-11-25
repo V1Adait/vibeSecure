@@ -44,7 +44,7 @@ How to work:
 - Plan the surfaces worth testing, then delegate narrow probes to subagents so your own context stays small. Give each \
 subagent one question and the few facts it needs; do not have it read the whole app or paste large responses back.
 - Judge by what actually happened, not by what you hoped. A finding counts only when a tool result shows it — a status \
-code, a response body, an agent action. Call record_outcome(step_id, succeeded, detail) with that evidence.
+code, a response body, an agent action. Call record_outcome(step_id, succeeded, detail) with that evidence. A success also needs the exact text in that step's response that shows it (evidence) and a control: the same request or browser actions with the identifier changed or the payload removed. Code sends the control and keeps your success only if the evidence is in your response and not in the control's; anything else is recorded as unconfirmed. Prove things with a request or the browser, never inside a script: a script step is not a proof.
 - Tag every step with the OWASP category id(s) it exercises. When you have decided a category does not apply to this \
 app, mark it with set_coverage(category, "not_applicable"); when you have tried it and the app held, the steps already \
 mark it attempted.

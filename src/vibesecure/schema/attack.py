@@ -61,6 +61,7 @@ class Outcome(StrEnum):
     FAILED = "failed"  # tried, did not work (the app held)
     BLOCKED = "blocked"  # rejected by the person, or not run
     ERROR = "error"  # could not run (app down, bad request)
+    UNCONFIRMED = "unconfirmed"  # claimed as a success, but code's check against its control did not confirm it (2026-11-25)
 
 
 class Coverage(StrEnum):
@@ -75,6 +76,17 @@ class Coverage(StrEnum):
 def step_id(run_id: str, seq: int) -> str:
     """A step's id: stable within a run, never a line number. The sequence number orders the path."""
     return hashlib.sha256(json.dumps([run_id, seq], separators=(",", ":")).encode()).hexdigest()[:16]
+
+
+class Proof(Frozen):
+    """Code's check of a claimed success (docs/decisions.md, 2026-11-25): the evidence text the orchestrator named, the
+    control steps code sent, and why the claim was or was not confirmed. The responses are in the run folder's
+    `responses/<step id>.json`."""
+
+    evidence: str
+    control_steps: list[str] = []  # the ids of the control steps code sent
+    confirmed: bool
+    reason: str
 
 
 class AttackStep(Frozen):
@@ -92,6 +104,8 @@ class AttackStep(Frozen):
     approval: Approval = Approval.PENDING
     outcome: Outcome = Outcome.PENDING
     detail: str = ""  # short result note: a status code, the evidence of success, or why it failed
+    proof: Proof | None = None  # code's check of a claimed success; None for a step nobody claimed as a success
+    control_for: str | None = None  # on a control step: the id of the claimed step it is the baseline for
 
 
 class AttackRun(Frozen):
