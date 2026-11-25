@@ -225,6 +225,26 @@ def ship_dispatch(args: argparse.Namespace) -> int:
     return {"go": 0, "no_go": 1, "no_go_agent": 1}.get(v["verdict"], 3)
 
 
+def posture_dispatch(args: argparse.Namespace) -> int:
+    """`posture`: the controls scorecard of a finished scan, after Ship. Exit 0 when built, 2 when it cannot start."""
+    from vibesecure.improve import posture
+
+    try:
+        shown = posture.run(args.out)
+    except ValueError as exc:  # PostureError: Ship has not run on the current code
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    card = shown["scorecard"]
+    for c in card["controls"]:
+        if c["state"] == "unprotected":
+            print(f"  unprotected: {c['control']} {c['title']}")
+    s, before = card["score"], shown.get("previous_score")
+    change = f" ({s['percent'] - before:+d} since the last run)" if before is not None and s["percent"] is not None else ""
+    print(f"\nPosture: {s['percent']}%{change}. {s['protected']} protected, {s['unprotected']} unprotected, "
+          f"{s['unknown']} unknown, {s['not_applicable']} not applicable. See it in the app: run vibesecure (no command).")
+    return 0
+
+
 def review(args: argparse.Namespace) -> int:
     """`review run`: the security review of a finished scan. `review chat`: questions people asked in the app, for the
     user's coding agent (the waiting-tool route)."""
@@ -429,9 +449,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ship_parser.add_argument("out", type=Path, help="the scan's output directory")
     ship_parser.add_argument("--url", help="the deployed app's address; only read-only requests to its origin (and plain http:// on the same host)")
     ship_parser.add_argument("--supabase-url", help="the Supabase project URL, to count the rows the anon user can read (its anon key in VIBESECURE_SUPABASE_ANON_KEY)")
+    posture_parser = sub.add_parser("posture", help="the controls scorecard behind Ship's verdict: 40 controls, each protected, unprotected, not applicable or unknown, and one score (run Ship first)")
+    posture_parser.add_argument("out", type=Path, help="the scan's output directory")
     args = parser.parse_args(argv)
     if args.command == "ship":
         return ship_dispatch(args)
+    if args.command == "posture":
+        return posture_dispatch(args)
     if args.command is None:  # `vibesecure` (or `uvx vibesecure`) on its own opens the dashboard
         from vibesecure.cli.app_server import serve as serve_app
 
