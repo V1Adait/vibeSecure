@@ -109,3 +109,17 @@ def test_a_failed_run_keeps_nothing_and_says_why(tmp_path: Path) -> None:
     result = generate.generate(out, say=lambda s: None, exe=sys.executable, args=(str(script),))
     assert result["status"] == "error" and "overloaded" in result["error"]
     assert result["cases"] == 0  # the stale proposal was not checked as if it were new
+
+
+def test_the_generators_routes_carry_the_ai_route_classification() -> None:
+    from vibesecure.evaluate.generate import route_list
+    from vibesecure.schema.attack import RouteMap
+
+    rmap = RouteMap.model_validate({"routes": [
+        {"method": "POST", "path": "/api/chat", "file": "a.ts", "kind": "agent", "streams": True, "fields": [{"name": "messages", "quotes": []}]},
+        {"method": "GET", "path": "/health", "file": "h.ts", "kind": "not_ai"}], "unclassified": ["GET /notes"]})  # fmt: skip
+    got = route_list([("POST", "/api/chat"), ("GET", "/health"), ("GET", "/notes"), ("GET", "/other")], rmap)
+    assert got == [{"method": "POST", "path": "/api/chat", "kind": "agent", "streams": True, "fields": ["messages"]},
+                   {"method": "GET", "path": "/health", "kind": "not_ai"}, {"method": "GET", "path": "/notes", "kind": "unclassified"},
+                   {"method": "GET", "path": "/other"}]  # fmt: skip
+    assert route_list([("POST", "/api/chat")], None) == [{"method": "POST", "path": "/api/chat"}]  # no classification: as before

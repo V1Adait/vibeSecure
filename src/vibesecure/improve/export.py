@@ -141,7 +141,9 @@ def threat_model(run: dict[str, Any]) -> str:
     if not tm.get("inputs"):
         lines.append("None named yet.")
     lines += ["", "## Entry points", ""]
-    lines += [f"- `{_one(e['method'], 20)} {_one(e['path'], 300)}` in `{_one(e['file'], 300)}:{e['line']}`" for e in tm.get("entry_points") or []]
+    lines += [f"- `{_one(e['method'], 20)} {_one(e['path'], 300)}` in `{_one(e['file'], 300)}:{e['line']}`"
+              + (f" ({_one(e['kind'], 20).replace('_', ' ')}" + (f"; reaches a prompt: {_one(', '.join(e.get('fields') or []), 200)}" if e.get("fields") else "") + ")" if e.get("kind") else "")
+              for e in tm.get("entry_points") or []]  # fmt: skip
     if not tm.get("entry_points"):
         lines.append("The scan found no route.")
     ran = tm.get("review_ran")

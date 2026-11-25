@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from vibesecure.l2.sinks import CLASSES
 from vibesecure.l2.verify import Repo as QuoteRepo
 from vibesecure.schema.finding import Finding, Layer
+from vibesecure.schema.attack import RouteKind, RouteMap
 from vibesecure.schema.posture import Boundary, EntryPoint, Flow, FlowStep, Sink, ThreatModel, UntrustedInput
 from vibesecure.schema.ship import Quote
 
@@ -68,6 +69,27 @@ def flows(findings: list[Finding]) -> list[Flow]:
         owasp = [str(i) for i in f.attrs.get("owasp") or []]  # type: ignore[union-attr]
         out.append(Flow(finding=f.id, title=f.title, severity=f.severity.value, owasp=owasp, steps=steps))
     return out
+
+
+def with_routes(tm: ThreatModel, rmap: RouteMap | None) -> ThreatModel:
+    """The AI-route classification on top (2026-11-25): each entry point's kind and injection fields, and each ingestion
+    route as an untrusted input that reaches a prompt later, quoting the code the classification checked."""
+    if rmap is None:
+        return tm
+    by = {(r.method, r.path): r for r in rmap.routes}
+    entries = []
+    for e in tm.entry_points:
+        r = by.get((e.method.upper(), e.path)) or next((x for x in rmap.routes if x.path == e.path), None)
+        entries.append(e.model_copy(update={"kind": r.kind.value, "fields": [f.name for f in r.fields]}) if r else e)
+    stored = []
+    for r in rmap.routes:
+        if r.kind is RouteKind.INGESTION:
+            quotes = [Quote(file=q.file, quote=q.quote) for q in [*r.quotes, *(q for f in r.fields for q in f.quotes)]][:5]
+            if quotes:
+                fields = ", ".join(f.name for f in r.fields)
+                stored.append(UntrustedInput(name=f"content stored by {r.method} {r.path}" + (f" ({fields})" if fields else ""),
+                                             reaches="a model's prompt later, when the stored content is read back", quotes=quotes, by="code"))  # fmt: skip
+    return tm.model_copy(update={"entry_points": entries, "inputs": [*stored, *tm.inputs]})
 
 
 def from_code(out_dir: Path, scan: dict[str, Any], report: dict[str, Any] | None) -> ThreatModel:
@@ -149,4 +171,4 @@ def check(raw: Any, tm: ThreatModel, repo: QuoteRepo) -> ThreatModel:
             dropped.append({"part": f"input {i.name[:60]}", "reason": why or ("no name" if not i.name.strip() else f"more than {MAX_AGENT}")})
             continue
         inputs.append(UntrustedInput(name=i.name.strip()[:200], reaches=i.reaches.strip()[:300], quotes=quotes))
-    return tm.model_copy(update={"boundaries": bounds, "inputs": inputs, "dropped": [*tm.dropped, *dropped]})
+    return tm.model_copy(update={"boundaries": bounds, "inputs": [*tm.inputs, *inputs], "dropped": [*tm.dropped, *dropped]})

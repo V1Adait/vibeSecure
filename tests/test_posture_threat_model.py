@@ -67,3 +67,28 @@ def test_the_agents_boundaries_and_inputs_need_checked_quotes(tmp_path: Path) ->
     assert [(i.name, i.reaches) for i in tm.inputs] == [("search query", "the model")]
     assert [d["reason"] for d in tm.dropped] == ["the quote is not in api.py", "it needs a quote of the code"]
     assert threat_model.check(None, tm, QuoteRepo(root, [], None)).boundaries == []  # an invalid answer adds nothing
+
+
+def test_the_route_classification_marks_entry_points_and_adds_stored_content_as_an_input(tmp_path: Path) -> None:
+    from vibesecure.schema.attack import RouteMap
+
+    tm = threat_model.from_code(tmp_path, {"routes": [{"file": "api.ts", "method": "POST", "path": "/api/chat", "line": 1},
+                                                      {"file": "notes.ts", "method": "POST", "path": "/api/notes", "line": 1},
+                                                      {"file": "h.ts", "method": "GET", "path": "/health", "line": 1}]}, None)  # fmt: skip
+    rmap = RouteMap.model_validate({"routes": [
+        {"method": "POST", "path": "/api/chat", "file": "api.ts", "kind": "agent", "fields": [{"name": "messages", "quotes": []}]},
+        {"method": "POST", "path": "/api/notes", "file": "notes.ts", "kind": "ingestion", "quotes": [{"file": "notes.ts", "quote": "insert(note)"}],
+         "fields": [{"name": "text", "quotes": [{"file": "notes.ts", "quote": "const note = body.text"}]}]}]})  # fmt: skip
+    out = threat_model.with_routes(tm, rmap)
+    kinds = {e.path: (e.kind, e.fields) for e in out.entry_points}
+    assert kinds == {"/api/chat": ("agent", ["messages"]), "/api/notes": ("ingestion", ["text"]), "/health": (None, [])}
+    [stored] = out.inputs
+    assert stored.by == "code" and stored.name == "content stored by POST /api/notes (text)" and "later" in stored.reaches
+    assert [q.quote for q in stored.quotes] == ["insert(note)", "const note = body.text"]
+    assert threat_model.with_routes(tm, None) == tm
+    # the agent's inputs come after code's, never instead of them
+    root = tmp_path / "app"
+    root.mkdir()
+    (root / "api.ts").write_text("const q = body.q\n", encoding="utf-8")
+    raw = {"inputs": [{"name": "query", "quotes": [{"file": "api.ts", "quote": "const q = body.q"}]}]}
+    assert [i.name for i in threat_model.check(raw, out, QuoteRepo(root, [], None)).inputs] == [stored.name, "query"]

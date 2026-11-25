@@ -24,6 +24,7 @@ from vibesecure.cli import agent_runner
 from vibesecure.cli.review_runner import BASE, Usage, reply_json
 from vibesecure.evaluate import prompts
 from vibesecure.evaluate.check import check_proposal, scan_routes
+from vibesecure.schema.attack import RouteMap
 from vibesecure.l2.prepare import REDACTED, secret_files
 from vibesecure.l2.verify import Repo
 from vibesecure.schema.evaluate import EvalCaseSet
@@ -70,6 +71,23 @@ def _proposal(folder: Path, reply: str) -> dict[str, Any]:
         return reply_json(reply)  # a generator that answered in its reply instead of the file
 
 
+def route_list(routes: list[tuple[str, str]], rmap: RouteMap | None) -> list[dict[str, Any]]:
+    """The routes for the generator to choose from, each with its AI kind, whether it streams and the request fields that
+    reach a prompt when the classification has it ("unclassified" when it could not settle one)."""
+    by = {(r.method, r.path): r for r in rmap.routes} if rmap is not None else {}
+    open_ = {u for u in rmap.unclassified} if rmap is not None else set()
+    out: list[dict[str, Any]] = []
+    for m, p in routes:
+        r = by.get((m.upper(), p)) or next((x for x in by.values() if x.path == p), None)
+        entry: dict[str, Any] = {"method": m, "path": p}
+        if r is not None:
+            entry |= {"kind": r.kind.value, **({"streams": True} if r.streams else {}), **({"fields": [f.name for f in r.fields]} if r.fields else {})}
+        elif rmap is not None and (f"{m.upper()} {p}" in open_ or any(u.endswith(" " + p) for u in open_)):
+            entry["kind"] = "unclassified"
+        out.append(entry)
+    return out
+
+
 def generate(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True),
              exe: str | None = None, args: tuple[str, ...] | None = None) -> dict[str, Any]:  # fmt: skip
     """Generate, check and save the cases for the scan in `out_dir`. Returns the summary also written to generate.json.
@@ -81,7 +99,11 @@ def generate(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file
     folder.mkdir(parents=True, exist_ok=True)
     (folder / prompts.PROPOSAL).unlink(missing_ok=True)  # never check a proposal left by an earlier run
     routes = scan_routes(scan)
-    (folder / prompts.ROUTES).write_text(json.dumps([{"method": m, "path": p} for m, p in routes], indent=1), encoding="utf-8")
+    # the scan's AI-route classification (2026-11-25): run on demand in a real run; a test's stand-in agent only reads one
+    from vibesecure.attack import routes as ai_routes
+
+    rmap = ai_routes.current(out_dir) if exe is not None else ai_routes.ensure(out_dir, say=say)
+    (folder / prompts.ROUTES).write_text(json.dumps(route_list(routes, rmap), indent=1), encoding="utf-8")
     denied = _denied(out_dir)
     redacted = out_dir / "review" / REDACTED
     code = Repo(repo, denied, redacted if redacted.is_dir() else None)

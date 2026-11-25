@@ -101,6 +101,10 @@ def run(out_dir: Path, cache_dir: Path | None = None,
     except (OSError, ValueError):
         report = None
     tm: ThreatModel = threat_model.from_code(out_dir, inventory if isinstance(inventory, dict) else {}, report if isinstance(report, dict) else None)
+    # the scan's AI-route classification (2026-11-25): run on demand in a real run; tests with a stand-in only read one
+    from vibesecure.attack import routes as ai_routes
+
+    tm = threat_model.with_routes(tm, ai_routes.ensure(out_dir, say=say) if use_agent is None and exe is None else ai_routes.current(out_dir))
     book: Runbook = runbook.from_code(code_checks.Repo(repo, list_files(repo)), runbook.leaks_from_ship(ship_folder), ship_items)
     agent_status, usage = "not run: Claude Code was not found", dict[str, Any]()
     if use_agent if use_agent is not None else agent_runner.available("claude-code"):

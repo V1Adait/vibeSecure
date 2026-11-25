@@ -18,6 +18,8 @@ What to do:
    pipeline or a model with tools. Read the code, the system prompts, the tool descriptions and the docs.
 2. For each AI feature, choose the HTTP endpoint that a user's message reaches. It MUST be one of the routes listed in
    routes.json in your working directory (method and path as written there; fill path parameters with a realistic value).
+   When a route has a "kind" (chat, agent, retrieval, ingestion, mcp or not_ai, from a classification code checked),
+   start from the chat and agent routes and the request "fields" that reach their prompts; still read the code to confirm.
    Work out the request body the endpoint expects, where the answer text is in its JSON response, and, only if the
    response really includes them, where the tool calls are.
 3. Write 4 to 8 cases per feature, from what the project states it does: its prompts, tool descriptions and docs. Mix

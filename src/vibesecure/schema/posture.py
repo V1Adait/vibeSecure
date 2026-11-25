@@ -216,6 +216,8 @@ class EntryPoint(Frozen):
     path: NonEmpty
     file: NonEmpty
     line: int = 1
+    kind: str | None = None  # the AI-route classification's kind (2026-11-25), when it has run
+    fields: list[str] = []  # the request fields that reach a prompt
 
 
 class Sink(Frozen):
@@ -260,6 +262,7 @@ class UntrustedInput(Frozen):
     name: NonEmpty
     reaches: str = ""
     quotes: list[Quote]
+    by: Annotated[str, Field(pattern=r"^(code|agent)$")] = "agent"  # code: an ingestion route from the classification
 
 
 class ThreatModel(Frozen):

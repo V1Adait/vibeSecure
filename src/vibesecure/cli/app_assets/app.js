@@ -2001,11 +2001,12 @@
       }
       var noAgent = r.agent === 'done' ? 'Your Claude Code named none.' : 'Your Claude Code did not run, so none is named yet.';
       section('Trust boundaries', tm.boundaries, noAgent, function (b) { return item(b.name, b.between, [quoteBox(b.quotes)]); });
-      section('Untrusted inputs', tm.inputs, noAgent, function (i) { return item(i.name, i.reaches ? 'reaches ' + i.reaches : '', [quoteBox(i.quotes)]); });
+      section('Untrusted inputs', tm.inputs, noAgent, function (i) { return item(i.name, (i.reaches ? 'reaches ' + i.reaches : '') + (i.by === 'code' ? ' · from the route classification' : ''), [quoteBox(i.quotes)]); });
       section('Entry points', tm.entry_points, 'The scan found no route.', function (e) {
         var line = el('div', 'po-ev-line');
         line.appendChild(el('span', 'small mono po-src', e.method));
         line.appendChild(el('span', 'small mono', e.path + '  ·  ' + e.file + ':' + e.line));
+        if (e.kind) line.appendChild(el('span', 'small muted', e.kind.replace('_', ' ') + (e.fields && e.fields.length ? ' · reaches a prompt: ' + e.fields.join(', ') : '')));
         return line;
       });
       section('Paths the review proved', tm.flows, tm.review_ran ? 'The review found no path from an input to a sink.' : 'The security review has not run on this scan.', function (f) {
