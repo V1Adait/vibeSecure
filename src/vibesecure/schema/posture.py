@@ -145,6 +145,38 @@ class RoadmapStep(Frozen):
     fix_prompt: str = ""
 
 
+class AIKind(StrEnum):
+    MODEL = "model"  # a model the app calls, by its id
+    LIBRARY = "library"  # an SDK or framework the app's AI code imports
+    MCP_SERVER = "mcp_server"
+    TOOL = "tool"  # a function the model can call
+    AGENT = "agent"  # a loop that lets the model act on its own
+    VECTOR_STORE = "vector_store"
+    PROVIDER = "provider"  # a hosted AI service the app sends data to
+
+
+class AIComponent(Frozen):
+    """One entry of the AI-BOM (2026-11-25). `by`: code found it, or the agent added it with quotes code found. Code's
+    entries are never removed or changed by the agent; it may only add where-used quotes to them (`used_in`)."""
+
+    kind: AIKind
+    name: NonEmpty
+    by: Annotated[str, Field(pattern=r"^(code|agent)$")]
+    provider: str | None = None
+    version: str | None = None
+    purpose: str = ""
+    files: list[NonEmpty] = []  # where code found it
+    used_in: list[Quote] = []
+    pinned: bool | None = None  # MCP servers: whether the command or URL names a fixed version
+    detail: str = ""  # MCP servers: the command or URL, never an env value
+
+
+class AIBOM(Frozen):
+    components: list[AIComponent]
+    libraries: list[NonEmpty] = []  # every package the app imports (ecosystem:name), for the person to see the whole list
+    dropped: list[dict[str, str]] = []
+
+
 class Roadmap(Frozen):
     steps: list[RoadmapStep]
     ordered_by: Annotated[str, Field(pattern=r"^(agent|code)$")]  # code when the agent did not run or its answer failed

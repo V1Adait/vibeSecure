@@ -19,16 +19,17 @@ from typing import Any
 
 from vibesecure.cache import snapshot
 from vibesecure.cli import agent_runner
-from vibesecure.improve import agent, roadmap, scorecard, ship
+from vibesecure.improve import agent, aibom, roadmap, scorecard, ship
 from vibesecure.improve.controls import BY_CONTROL
 from vibesecure.l2.prepare import REDACTED
 from vibesecure.l2.verify import Repo as QuoteRepo
-from vibesecure.schema.posture import Roadmap, Scorecard, Source
+from vibesecure.schema.posture import AIBOM, Roadmap, Scorecard, Source
 from vibesecure.schema.ship import PhaseState
 
 FOLDER = "posture"
 RUNS = "runs"
 RESULT = "result.json"
+CYCLONEDX = "aibom.cdx.json"  # the AI-BOM as CycloneDX 1.6, the file the app's Download button serves
 _RUN_ID = re.compile(r"^\d{8}-\d{6}(-\d+)?$")
 
 
@@ -84,19 +85,27 @@ def run(out_dir: Path, cache_dir: Path | None = None,
     snapshot.record(folder, repo)
 
     plan: Roadmap = roadmap.by_code(card)
+    try:
+        inventory = json.loads((out_dir / ".cache" / "scan.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        inventory = {}
+    bom: AIBOM = aibom.from_code(repo, inventory if isinstance(inventory, dict) else {})
     agent_status, usage = "not run: Claude Code was not found", dict[str, Any]()
-    if not plan.steps:
-        agent_status = "not needed: nothing is missing or unknown"
-    elif use_agent if use_agent is not None else agent_runner.available("claude-code"):
-        answers, outcome, usage = agent.run_posture(folder / "agent", repo, denied, {"roadmap": roadmap.context(card)},
-                                                    say=say, exe=exe, args=agent_args)  # fmt: skip
+    if use_agent if use_agent is not None else agent_runner.available("claude-code"):
+        ctx = {"roadmap": roadmap.context(card), "aibom": aibom.context(bom)}
+        answers, outcome, usage = agent.run_posture(folder / "agent", repo, denied, ctx, say=say, exe=exe, args=agent_args)
         redacted = out_dir / "review" / REDACTED
-        plan = roadmap.check(answers.get("roadmap"), card, QuoteRepo(repo, denied, redacted if redacted.is_dir() else None))
+        quotes = QuoteRepo(repo, denied, redacted if redacted.is_dir() else None)
+        if plan.steps:
+            plan = roadmap.check(answers.get("roadmap"), card, quotes)
+        bom = aibom.check(answers.get("aibom"), bom, quotes)
         agent_status = "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done"
     result = {"id": folder.name, "project": repo.name, "previous": previous[0] if previous else None,
-              "scorecard": card.model_dump(mode="json"), "roadmap": plan.model_dump(mode="json"), "agent": agent_status,
-              "model": agent.prompts.MODEL, "usage": usage, "seconds": round(time.monotonic() - started, 1)}  # fmt: skip
+              "scorecard": card.model_dump(mode="json"), "roadmap": plan.model_dump(mode="json"),
+              "aibom": bom.model_dump(mode="json"), "agent": agent_status, "model": agent.prompts.MODEL, "usage": usage,
+              "seconds": round(time.monotonic() - started, 1)}  # fmt: skip
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
+    (folder / CYCLONEDX).write_text(json.dumps(aibom.cyclonedx(bom, repo.name), indent=1), encoding="utf-8")
     s = card.score
     say(f"  posture: {s.percent}%: {s.protected} protected, {s.unprotected} unprotected, {s.unknown} unknown, "
         f"{s.not_applicable} not applicable")  # fmt: skip
@@ -155,7 +164,12 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
     except ValueError:
         plan = Roadmap(steps=[], ordered_by="code")
     steps = [{**s.model_dump(mode="json"), "titles": [BY_CONTROL[c].title for c in s.controls if c in BY_CONTROL]} for s in plan.steps]
+    try:
+        bom = AIBOM.model_validate(res.get("aibom") or {"components": []})
+    except ValueError:
+        bom = AIBOM(components=[])
     return {**res, "scorecard": {**card.model_dump(mode="json"), "controls": controls},
-            "roadmap": {**plan.model_dump(mode="json"), "steps": steps},
+            "roadmap": {**plan.model_dump(mode="json"), "steps": steps}, "aibom": bom.model_dump(mode="json"),
+            "has_cyclonedx": (folder / CYCLONEDX).is_file(),
             "previous_score": before.score.percent if before else None,
             "current": bool(snapshot.status(snap)["current"]) if snap else False}  # fmt: skip

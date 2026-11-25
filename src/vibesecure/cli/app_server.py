@@ -251,6 +251,15 @@ class _Handler(BaseHTTPRequestHandler):
             ok = parts[4] in posture.runs(out)  # an id from the list only: nothing else reaches the file system
             self._freshness(out / posture.FOLDER / posture.RUNS / parts[4] if ok else None, parts[5], cookie)
             return
+        if len(parts) == 6 and parts[3] == "runs" and parts[5] == posture.CYCLONEDX and (out := self._run_dir(parts[2])) is not None:
+            # the AI-BOM file, as a download; the run id comes from the list only
+            path = out / posture.FOLDER / posture.RUNS / parts[4] / posture.CYCLONEDX if parts[4] in posture.runs(out) else None
+            if path is None or not path.is_file():
+                self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no AI-BOM"})
+                return
+            self._send(HTTPStatus.OK, path.read_bytes(), "application/vnd.cyclonedx+json",
+                       {**cookie, "Content-Disposition": f'attachment; filename="aibom-{parts[4]}.cdx.json"'})  # fmt: skip
+            return
         out = self._run_dir(parts[2]) if len(parts) == 5 and parts[3] == "runs" else None
         shown = posture.view(out, parts[4]) if out is not None and parts[4] in posture.runs(out) else None
         if shown is None:

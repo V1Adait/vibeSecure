@@ -616,6 +616,9 @@ body.improve .btn.sh-go:hover:not(:disabled) { background: #266f49; }
 .po-for .po-src { color: var(--sh-go); }
 .po-fix { margin: 8px 0 4px 32px; }
 .po-note { margin: 10px 0 0; }
+.po-run a.btn { text-decoration: none; color: var(--ink); display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
+.po-note.sh-row { flex-wrap: nowrap; align-items: flex-start; }
+@media (max-width: 560px) { .po-note.sh-row { flex-wrap: wrap; } }
 @media (max-width: 560px) {
   .po-ev, .po-fix { margin-left: 0; }
   .po-again { margin-left: 0; }

@@ -1722,7 +1722,7 @@
     head.appendChild(el('div', 'sh-word', s.percent === null ? '–' : s.percent + '%'));
     if (r.previous_score !== null && r.previous_score !== undefined && s.percent !== null) {
       var d = s.percent - r.previous_score;
-      head.appendChild(el('span', 'po-delta small' + (d > 0 ? ' po-up' : d < 0 ? ' po-down' : ''), (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '') + d + ' since the last run'));
+      head.appendChild(el('span', 'po-delta small' + (d > 0 ? ' po-up' : d < 0 ? ' po-down' : ''), d === 0 ? 'No change since the last run' : (d > 0 ? '▲ +' : '▼ ') + d + ' since the last run'));
     }
     var again = el('button', 'btn sh-go po-again', 'Run Posture'); again.type = 'button';
     var err = el('p', 'small job-err');
@@ -1754,7 +1754,7 @@
     // the sub-tabs: one view each, so each stays short
     var seg = el('div', 'po-seg'); seg.setAttribute('role', 'tablist');
     var body = el('div', 'po-body');
-    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', laterView], runbook: ['Runbook', laterView], threat: ['Threat model', laterView] };
+    var views = { scorecard: ['Scorecard', scorecardView], roadmap: ['Roadmap', roadmapView], aibom: ['AI-BOM', aibomView], runbook: ['Runbook', laterView], threat: ['Threat model', laterView] };
     var tabs = {};
     function pick(k) {
       Object.keys(tabs).forEach(function (x) { tabs[x].setAttribute('aria-selected', x === k ? 'true' : 'false'); });
@@ -1827,6 +1827,52 @@
         d.appendChild(el('summary', 'small', plural(plan.dropped.length, 'part', 'parts') + ' of your Claude Code’s answer thrown away by the code check'));
         plan.dropped.forEach(function (x) { d.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
         v.appendChild(d);
+      }
+      return v;
+    }
+
+    function aibomView() {
+      var v = el('div'), bom = r.aibom || { components: [], libraries: [], dropped: [] };
+      var top = el('div', 'sh-row po-note');
+      top.appendChild(el('p', 'small muted', 'The AI parts of this project. Code found the model ids and MCP servers by their shape; your Claude Code named the rest, each with a quote code checked.'));
+      if (r.has_cyclonedx) { var dl = el('a', 'btn', 'Download CycloneDX'); dl.href = base + '/aibom.cdx.json'; dl.setAttribute('download', ''); top.appendChild(dl); }
+      v.appendChild(top);
+      var KIND = [['model', 'Models'], ['provider', 'Hosted AI services'], ['library', 'AI libraries'], ['agent', 'Agents'], ['tool', 'Tools a model can call'], ['mcp_server', 'MCP servers'], ['vector_store', 'Vector stores']];
+      var any = false;
+      KIND.forEach(function (k) {
+        var rows = bom.components.filter(function (c) { return c.kind === k[0]; });
+        if (!rows.length) return;
+        any = true;
+        v.appendChild(el('div', 'sh-sec small muted', k[1]));
+        var c = el('div', 'card sh-items');
+        rows.forEach(function (x) {
+          var it = el('details', 'sh-item');
+          var sm = el('summary');
+          sm.appendChild(el('span', 'sh-title', x.name + (x.version ? ' ' + x.version : '')));
+          if (x.kind === 'mcp_server' && x.pinned === false) sm.appendChild(el('span', 'sh-tag sh-tag-block', 'Not pinned'));
+          sm.appendChild(el('span', 'small muted', (x.provider ? x.provider + ' · ' : '') + (x.by === 'code' ? 'found by code' : 'named by your Claude Code')));
+          it.appendChild(sm);
+          if (x.purpose) it.appendChild(el('p', 'small', x.purpose));
+          if (x.detail) it.appendChild(el('div', 'small mono muted', x.detail));
+          var where = x.files.filter(function (f) { return !x.used_in.some(function (q) { return q.file === f; }); });
+          if (where.length) it.appendChild(el('div', 'small muted', 'In ' + where.join(', ')));
+          it.appendChild(quoteBox(x.used_in));
+          c.appendChild(it);
+        });
+        v.appendChild(c);
+      });
+      if (!any) v.appendChild(el('div', 'card small muted', r.agent === 'done' ? 'No AI parts were found in this project.' : 'Code found no model id or MCP server. Your Claude Code did not run, so libraries, tools and agents are not named.'));
+      if ((bom.libraries || []).length) {
+        var d = el('details', 'card sh-dropped');
+        d.appendChild(el('summary', 'small', 'Every package the app imports (' + bom.libraries.length + ')'));
+        d.appendChild(el('div', 'small mono muted', bom.libraries.join(', ')));
+        v.appendChild(d);
+      }
+      if ((bom.dropped || []).length) {
+        var dr = el('details', 'card sh-dropped');
+        dr.appendChild(el('summary', 'small', plural(bom.dropped.length, 'entry', 'entries') + ' from your Claude Code thrown away by the code check'));
+        bom.dropped.forEach(function (x) { dr.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
+        v.appendChild(dr);
       }
       return v;
     }

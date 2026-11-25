@@ -3,6 +3,7 @@ run's score, and the CLI prints the unprotected controls."""
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -100,6 +101,10 @@ def test_the_app_serves_posture_runs_and_refuses_a_job_before_ship(scanned: Path
         assert call(f"/api/posture/{scan_id}/runs/20990101-000000")[0] == 404
         assert call(f"/api/posture/{scan_id}/runs/..%2F..")[0] == 404
         assert call(path + "/freshness")[1]["current"] is True
+        req = urllib.request.Request(base + path + "/aibom.cdx.json", headers={"Cookie": f"{COOKIE}=tok"})
+        with urllib.request.urlopen(req) as r:
+            assert "attachment" in r.headers["Content-Disposition"] and json.loads(r.read())["bomFormat"] == "CycloneDX"
+        assert call(f"/api/posture/{scan_id}/runs/20990101-000000/aibom.cdx.json")[0] == 404
     finally:
         srv.shutdown()
         srv.server_close()
@@ -113,7 +118,9 @@ ctx = json.loads(pathlib.Path("context.json").read_text())
 ids = [s["control"] for s in ctx["roadmap"]]
 steps = [{"controls": [c]} for c in ids]
 steps[0] = {"controls": ["C01"], "note": "The admin route is open to anyone.", "quotes": [{"file": "server.py", "quote": "def admin():"}]}
-pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps}))
+assert ctx["aibom"]["found_by_code"] == [] and "libraries" in ctx["aibom"]
+aibom = [{"kind": "tool", "name": "users", "purpose": "lists every user", "quotes": [{"file": "server.py", "quote": "return users()"}]}]
+pathlib.Path("answers.json").write_text(json.dumps({"roadmap": steps, "aibom": aibom}))
 print(json.dumps({"type": "result", "result": "done", "total_cost_usd": 0.01, "num_turns": 1, "usage": {"output_tokens": 5}}))
 '''
 
@@ -128,3 +135,7 @@ def test_the_agent_orders_the_roadmap_and_code_keeps_its_checked_note(scanned: P
     assert plan["steps"][0]["note"] == "The admin route is open to anyone."
     assert plan["steps"][0]["quotes"] == [{"file": "server.py", "quote": "def admin():"}]
     assert shown["usage"]["cost_usd"] == 0.01
+    [tool] = shown["aibom"]["components"]
+    assert tool["kind"] == "tool" and tool["by"] == "agent" and tool["purpose"] == "lists every user"
+    cdx = json.loads((scanned / "posture" / "runs" / shown["id"] / posture.CYCLONEDX).read_text(encoding="utf-8"))
+    assert cdx["components"][0]["name"] == "users" and shown["has_cyclonedx"]
