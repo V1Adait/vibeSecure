@@ -1,11 +1,9 @@
-"""The attack-path page: the red team's own graph, drawn as a spider web with the attack spreading through it.
+"""The red team's Results page: the verdict and counts, then what makes the results less trustworthy, what was proven,
+the fixes rechecked, claims code did not confirm, AI routes not tested, the app's MCP server, coverage (a row per surface,
+a chip per OWASP area, click a chip for its steps) and, last, what the run had to work with.
 
-The target sits at the hub. Every surface the red team probed (a feature or endpoint) is a spoke; the OWASP categories it
-tried on that surface are orbs strung along the spoke, coloured by outcome — green where the app withstood the attempt,
-red where a vulnerability was proven, grey where it was blocked, amber on an error. Radial strands and concentric rings
-weave the web; as the page loads the strands draw themselves from the hub outward and the orbs well up like liquid
-spreading through the web (a gooey SVG filter fuses neighbours), honouring prefers-reduced-motion. Clicking an orb shows
-the steps behind it. It carries the red team's own red/black look.
+It uses the scan map's look (glass grouped lists on a tinted canvas, number tiles, sentence-case labels) in the Red team
+phase's red and black. Red marks only a proven vulnerability; amber only what makes a result less trustworthy.
 
 Self-contained, like the map page: the run data is embedded as escaped JSON (it can never close the script tag or be read
 as a slot), the page shows it as text, and a Content-Security-Policy blocks every network request. No code from the scanned
@@ -194,12 +192,13 @@ def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, A
 
 def page(run: AttackRun, folder: Path | None = None) -> str:
     data = embed_json(attack_graph_data(run, folder))
-    aim = f"{run.scope.value}: {run.focus}" if run.focus else "the whole app"
-    title = escape(f"Red team — {run.target_url}")
+    aim = f"{run.scope.value}: {run.focus}" if run.focus else ""
+    title = escape(f"Red team {run.target_url}")
     head = (
         f'<meta name="{PAGE_MARK_NAME}" content="{PAGE_MARK}">\n'
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
     )
+    focus = f'<span class="aim">{escape(aim)}</span>' if aim else ""
     return f"""<!doctype html>
 <html lang="en" data-theme="redteam">
 <head>
@@ -216,26 +215,26 @@ def page(run: AttackRun, folder: Path | None = None) -> str:
 <body>
 <main>
   <header>
+    <p class="kind">Red team</p>
     <h1 id="verdict"></h1>
-    <p class="sub"><span id="subtext"></span></p>
-    <p class="meta">{escape(run.target_url)} · {escape(aim)} · {escape(run.mode.value)} · {escape(run.status)}</p>
+    <p class="sub" id="subtext"></p>
+    <p class="target"><span>{escape(run.target_url)}</span>{focus}</p>
     <ul id="stats"></ul>
   </header>
-  <section id="stages" hidden><h2>What this run had to work with</h2><div id="stagelist"></div></section>
-  <section id="honest" hidden><h2>Honesty checks</h2><div id="honestlist"></div></section>
-  <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
-  <section id="rechecked" hidden><h2>Fixes rechecked</h2>
-    <p class="sub">The scan's findings whose file changed since the scan, tested again against the running app. "Held" means
-    the attack failed this time, not that the code is right.</p>
-    <div id="recheckedlist"></div></section>
-  <section id="mcp" hidden><h2>The app's MCP server</h2><div id="mcplist"></div></section>
-  <section id="untested" hidden><h2>AI routes not tested</h2>
-    <p class="sub" id="untestedsub"></p><div id="untestedlist"></div></section>
-  <section id="unconf" hidden><h2>Claimed, not confirmed</h2>
-    <p class="sub">The red team said these worked, but code's check against a control request did not confirm them. They count as attempts, not proofs.</p>
-    <div id="unconflist"></div></section>
-  <section id="cov"><h2>Coverage</h2><div id="rows"></div><p id="empty" hidden>No surfaces probed yet.</p>
-    <p class="key">● proven &nbsp; ◌ claimed, not confirmed &nbsp; ○ app withstood &nbsp; – blocked &nbsp; ! could not run</p></section>
+  <section id="honest" hidden><h2>Before you trust these results</h2><div class="list warn" id="honestlist"></div></section>
+  <section id="proven" hidden><h2>Proven <span class="c" id="provenc"></span></h2><div class="list" id="provenlist"></div></section>
+  <section id="rechecked" hidden><h2>Fixes rechecked <span class="c" id="recheckedc"></span></h2>
+    <p class="note">Findings whose file changed since the scan, attacked again. Held means this attack failed, not that the code is fixed.</p>
+    <div class="list" id="recheckedlist"></div></section>
+  <section id="unconf" hidden><h2>Claimed, not confirmed <span class="c" id="unconfc"></span></h2>
+    <p class="note">The red team said these worked, but code's check against a control request did not confirm them. They count as attempts, not proofs.</p>
+    <div class="list" id="unconflist"></div></section>
+  <section id="untested" hidden><h2>AI routes not tested <span class="c" id="untestedc"></span></h2>
+    <p class="note" id="untestedsub"></p><div class="list" id="untestedlist"></div></section>
+  <section id="mcp" hidden><h2>The app's MCP server</h2><div class="list" id="mcplist"></div></section>
+  <section id="cov"><h2>Coverage <span class="c" id="covc"></span></h2><div class="list" id="rows"></div><p class="note" id="empty" hidden>No surfaces probed yet.</p>
+    <p class="key"><span><i class="sym proven">●</i>proven</span><span><i class="sym">◌</i>claimed, not confirmed</span><span><i class="sym">○</i>app withstood</span><span><i class="sym">–</i>blocked</span><span><i class="sym">!</i>could not run</span></p></section>
+  <section id="stages" hidden><h2>What this run had to work with</h2><div class="list" id="stageslist"></div></section>
 </main>
 <script>/*__ATTACK_DATA__*/
 const DATA = {data};
@@ -251,71 +250,116 @@ def write_attack_graph(path: Path, run: AttackRun) -> Path:
     return path
 
 
-# One accent only: red marks a proven vulnerability. Everything else is neutral grey, told apart by a symbol, not a colour.
+# The scan map's look (report/html.py: a tinted canvas, glass grouped lists, number tiles, sentence-case labels) in the
+# Red team phase's red and black (cli/app_assets/app.css, body.redteam). One accent: red marks a proven vulnerability.
+# Amber marks only what makes a result less trustworthy. Everything else is told apart by a symbol, not a colour.
 _CSS = """
-:root[data-theme="redteam"]{
+:root{
   --sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  --bg:#0c0a0a; --text:#f3eeee; --text-2:#b4aaaa; --text-3:#7d7373; --line:rgba(255,255,255,.09); --accent:#ff5a5f;
+  --text:#f5e9ea; --text-2:#dcc6c8; --text-3:#ab9194; --text-4:#977c7f;
+  --accent:#ff453a; --accent-text:#ff6b61; --warn:#f0b443; --warn-text:#f6d79c;
+  --group:linear-gradient(180deg,rgba(62,15,18,.58),rgba(30,7,9,.44));
+  --tile:rgba(255,255,255,.05);
+  --sep:rgba(255,120,130,.14);
+  --edge:inset 0 1px 0 rgba(255,120,130,.2),0 0 0 .5px rgba(255,80,90,.18),0 18px 40px -20px rgba(0,0,0,.85);
+  --ease:cubic-bezier(.16,1,.3,1);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{font-family:var(--sans);color:var(--text);font-size:14px;background:var(--bg);line-height:1.45}
-main{max-width:860px;margin:0 auto;padding:28px 24px 48px}
-h1{font-size:24px;font-weight:650;letter-spacing:-.015em;margin:0}
-h1.bad{color:var(--accent)}
-h2{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);margin:32px 0 10px}
-.sub{margin:4px 0 0;color:var(--text-2);font-size:14px}
-.meta{margin:4px 0 0;color:var(--text-3);font-size:12px;font-family:var(--mono);word-break:break-all}
-#stats{display:flex;gap:28px;list-style:none;padding:0;margin:20px 0 0}
-#stats li{display:flex;flex-direction:column}
-#stats b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-#stats li.hot b{color:var(--accent)}
-#stats span{font-size:11.5px;color:var(--text-3)}
-.row{border-top:1px solid var(--line);padding:12px 0}
-.row:last-child{border-bottom:1px solid var(--line)}
-.sname{font-weight:600;margin-bottom:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{font:inherit;color:var(--text-2);background:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 8px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-.chip:hover,.chip[aria-expanded="true"]{border-color:var(--text-3);color:var(--text)}
+body{font-family:var(--sans);color:var(--text);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;min-height:100vh;
+  background:
+    radial-gradient(760px 560px at 8% 0%,rgba(255,69,58,.24),transparent 70%),
+    radial-gradient(680px 520px at 66% -8%,rgba(120,0,12,.42),transparent 70%),
+    radial-gradient(820px 600px at 100% 40%,rgba(255,55,60,.12),transparent 70%),
+    radial-gradient(900px 640px at 20% 108%,rgba(60,0,8,.6),transparent 70%),
+    #0a0506;
+  background-attachment:fixed}
+main{max-width:880px;margin:0 auto;padding:36px 28px 56px}
+.kind{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text-3)}
+h1{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15;margin:0}
+h1.bad{color:var(--accent-text)}
+.sub{margin:6px 0 0;color:var(--text-2);font-size:15px;line-height:1.5}
+.target{display:inline-flex;flex-wrap:wrap;gap:4px 12px;margin:16px 0 0;font-family:var(--mono);font-size:12px;color:var(--text-2);
+  background:var(--tile);box-shadow:0 0 0 .5px var(--sep);border-radius:12px;padding:7px 12px;word-break:break-all}
+.target .aim{color:var(--text-3)}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;list-style:none;padding:0;margin:22px 0 0}
+#stats li{background:var(--group);box-shadow:var(--edge);border-radius:18px;padding:13px 15px 12px;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+#stats b{display:block;font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+#stats li.hot b{color:var(--accent-text)}
+#stats li.hot{box-shadow:inset 0 1px 0 rgba(255,140,140,.3),0 0 0 .5px rgba(255,69,58,.45),0 0 28px -10px rgba(255,69,58,.55),0 18px 40px -20px rgba(0,0,0,.85)}
+#stats span{font-size:12.5px;color:var(--text-3)}
+section{margin-top:32px}
+h2{margin:0 4px 9px;font-size:13px;font-weight:600;color:var(--text-3);display:flex;align-items:baseline;gap:6px}
+h2 .c{color:var(--text-4);font-weight:500;font-variant-numeric:tabular-nums}
+.note{margin:-3px 4px 10px;color:var(--text-3);font-size:13px;line-height:1.5}
+.list{background:var(--group);box-shadow:var(--edge);border-radius:20px;overflow:hidden;
+  backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6)}
+.row{display:flex;gap:12px;align-items:flex-start;padding:13px 16px}
+.row+.row{background-image:linear-gradient(var(--sep),var(--sep));background-size:calc(100% - 44px) 1px;background-position:right top;background-repeat:no-repeat}
+.sym{font-style:normal;flex:none;width:12px;text-align:center;color:var(--text-3);line-height:21px}
+.sym.proven{color:var(--accent)}
+.rt{flex:1;min-width:0}
+.rn{font-size:14.5px;font-weight:600;line-height:21px;overflow-wrap:anywhere}
+.rn em{font-style:normal;font-weight:500;color:var(--text-3)}
+.rd{font-size:13px;color:var(--text-2);line-height:1.5;margin:2px 0 0;overflow-wrap:anywhere}
+.rd.dim,.dim .rn{color:var(--text-3)}
+.rc{flex:none;font-size:12.5px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums;line-height:21px}
+.rc.proven{color:var(--accent-text);font-weight:600}
+.rc.warn{color:var(--warn-text)}
+.mono,code{font-family:var(--mono);font-size:12px}
+code{color:var(--text)}
+.list.warn{background:linear-gradient(180deg,rgba(70,46,8,.55),rgba(36,22,4,.44));box-shadow:inset 0 1px 0 rgba(240,180,67,.22),0 0 0 .5px rgba(240,180,67,.3),0 18px 40px -20px rgba(0,0,0,.85)}
+.list.warn .row+.row{background-image:linear-gradient(rgba(240,180,67,.16),rgba(240,180,67,.16))}
+.list.warn .sym{color:var(--warn)}
+.list.warn .rd{color:var(--warn-text)}
+details{margin-top:6px}
+summary{cursor:pointer;color:var(--text-3);font-size:12.5px;width:max-content;border-radius:6px}
+summary:hover{color:var(--text)}
+pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.3);box-shadow:0 0 0 .5px var(--sep);border-radius:12px;padding:10px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.5;margin:6px 0 0;color:var(--text-2)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.chip{font:inherit;font-size:12.5px;color:var(--text-2);background:rgba(255,255,255,.06);border:0;box-shadow:0 0 0 .5px var(--sep);border-radius:999px;
+  padding:4px 11px 4px 9px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;transition:background .2s var(--ease),color .2s var(--ease)}
+.chip:hover,.chip[aria-expanded="true"]{background:rgba(255,80,90,.14);color:var(--text)}
 .chip i{font-style:normal;color:var(--text-3);width:10px;text-align:center}
-.chip.proven{border-color:var(--accent);color:var(--text)}
+.chip em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.chip.proven{background:rgba(255,69,58,.2);color:#fff;box-shadow:0 0 0 .5px rgba(255,69,58,.55)}
 .chip.proven i{color:var(--accent)}
-.chip em{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--text-3)}
-.detail{margin-top:10px;padding:2px 0 2px 14px;border-left:1px solid var(--line)}
-.step{padding:6px 0}
+.chip.proven em{color:#ffb3ad}
+.detail{margin-top:10px;background:rgba(0,0,0,.24);box-shadow:0 0 0 .5px var(--sep);border-radius:14px;padding:2px 14px;animation:rise .35s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+.step{padding:10px 0}
+.step+.step{border-top:.5px solid var(--sep)}
 .step .top{display:flex;gap:8px;align-items:baseline}
 .step .seq{font-family:var(--mono);font-size:11.5px;color:var(--text-3)}
-.step .out{margin-left:auto;font-size:12px;color:var(--text-3)}
-.step .out.proven{color:var(--accent)}
-.step .det{color:var(--text-2);font-size:12.5px;margin:3px 0 0}
-details summary{cursor:pointer;color:var(--text-3);font-size:12px;margin-top:3px}
-pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:11.5px;margin:6px 0 0}
-#provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
-#provenlist .item b{font-weight:600}
-#provenlist .item span{color:var(--text-3);font-size:12.5px}
-.stage{margin:2px 0}
-.stage-none_found b,.stage-unavailable b{color:var(--text-3)}
-.warnc{color:var(--accent)}
-#mcplist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
-#mcplist .item span{color:var(--text-3);font-size:12.5px}
-#recheckedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
-#recheckedlist .item.rc-still_reproduces{border-left-color:var(--accent)}
-#recheckedlist .item span{color:var(--text-3);font-size:12.5px}
-#recheckedlist .out.proven{color:var(--accent)}
-#untestedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
-#untestedlist .item span{color:var(--text-3);font-size:12.5px}
-#unconflist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
-#unconflist .item span{color:var(--text-3);font-size:12.5px}
-.step .out.unconfirmed,.chip.unconfirmed i{color:var(--text-3)}
-.key{color:var(--text-3);font-size:12px;margin:14px 0 0}
-#empty{color:var(--text-3)}
+.step .out{margin-left:auto;font-size:12px;color:var(--text-3);white-space:nowrap}
+.step .out.proven{color:var(--accent-text);font-weight:600}
+.step .rd{margin-top:3px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--text-3);font-size:12px;margin:12px 4px 0}
+.key span{display:inline-flex;gap:6px;align-items:baseline}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+@media (prefers-reduced-transparency:reduce){.list,#stats li{backdrop-filter:none;-webkit-backdrop-filter:none;background:#24100f}.list.warn{background:#2a1d08}}
+@media (prefers-reduced-motion:reduce){.detail{animation:none}.chip{transition:none}}
+@media (max-width:600px){main{padding:24px 16px 40px}h1{font-size:25px}#stats{grid-template-columns:repeat(2,1fr)}}
 """
 
 _JS = r"""
 const OUT={succeeded:['Vulnerability proven','proven','●'],unconfirmed:['Claimed, not confirmed','unconfirmed','◌'],failed:['App withstood','held','○'],blocked:['Blocked','blocked','–'],error:['Could not run','error','!'],pending:['Not run yet','pending','·']};
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
 const o=k=>OUT[k]||OUT.pending;
+const plural=(n,one,many)=>n+' '+(n===1?one:(many||one+'s'));
+const cap=s=>{s=String(s==null?'':s);return s.charAt(0).toUpperCase()+s.slice(1);};
+function row(sym,symCls,name,meta,metaCls,body,cls){
+  const d=document.createElement('div');d.className='row'+(cls?' '+cls:'');
+  d.innerHTML=(sym==null?'':'<i class="sym '+(symCls||'')+'">'+sym+'</i>')+'<div class="rt"><div class="rn">'+name+'</div>'+(body||'')+'</div>'+(meta?'<span class="rc '+(metaCls||'')+'">'+meta+'</span>':'');
+  return d;
+}
+function show(id,count){
+  document.getElementById(id).hidden=false;
+  const c=document.getElementById(id+'c');if(c&&count!=null)c.textContent=count;
+  return document.getElementById(id+'list');
+}
 
 (function(){
   const v=DATA.verdict,V=document.getElementById('verdict');
@@ -332,117 +376,100 @@ const surfaces=DATA.surfaces;
 function stepHtml(st){
   const t=o(st.outcome);
   let h='<div class="step"><div class="top"><span class="seq">#'+esc(st.seq)+'</span><span>'+esc(st.summary||st.kind)+'</span><span class="out '+t[1]+'">'+esc(t[0])+'</span></div>';
-  if(st.detail)h+='<p class="det">'+esc(st.detail)+'</p>';
+  if(st.detail)h+='<p class="rd">'+esc(st.detail)+'</p>';
   if(st.action)h+='<details><summary>What was sent</summary><pre>'+esc(st.action)+'</pre></details>';
   return h+'</div>';
 }
 
-// proven findings first, in full
+// code's honesty checks, first: an instant, stalled or overruled result must never read as clean
+(function(){
+  const h=DATA.honesty||{};
+  const notes=[];
+  (h.stages||[]).forEach(function(s){if(s.stage==='target'&&s.state!=='had_input')notes.push(['The running app',esc(cap(s.detail))+'.']);});
+  (h.inconclusive||[]).forEach(function(c){notes.push([esc(c.name)+' <em>'+esc(c.id)+'</em>','Inconclusive. Every attempt got the same answer in under 50 ms, so nothing was really tested.']);});
+  if(h.stall>=h.stall_at)notes.push(['Stalled',esc(h.stall)+' steps in a row brought no new target, area or outcome.']);
+  (h.shadow||[]).forEach(function(x){notes.push([esc(x.name)+' <em>'+esc(x.category)+'</em>','The red team said '+esc(x.said.replace('_',' '))+'. Its steps show '+esc(x.stands.replace('_',' '))+', which stands.']);});
+  if(!notes.length)return;
+  const box=show('honest');
+  notes.forEach(function(n){box.appendChild(row('!','',n[0],'','','<p class="rd">'+n[1]+'</p>'));});
+})();
+
+// proven findings, in full
 (function(){
   const items=[];
   surfaces.forEach(function(s){s.categories.forEach(function(c){
     if(c.outcome==='succeeded')items.push([s,c]);});});
   if(!items.length)return;
-  document.getElementById('proven').hidden=false;
-  const box=document.getElementById('provenlist');
+  const box=show('proven',items.length);
   items.forEach(function(p){
-    const d=document.createElement('div');d.className='item';
-    const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
-    d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
-    box.appendChild(d);});
-})();
-
-// what the run had to work with, and code's honesty checks: an empty or instant result never looks clean
-(function(){
-  const h=DATA.honesty||{};
-  const SS={had_input:'●',none_found:'○',unavailable:'–'};
-  if(h.stages&&h.stages.length){
-    document.getElementById('stages').hidden=false;
-    const box=document.getElementById('stagelist');
-    const NAME={map:'Code map',ai_routes:'AI routes',recheck:'Fixes to recheck',target:'The running app'};
-    h.stages.forEach(function(s){
-      const d=document.createElement('p');d.className='det stage stage-'+s.state;
-      d.innerHTML='<b>'+esc(SS[s.state]||'·')+' '+esc(NAME[s.stage]||s.stage)+'</b> '+esc(s.detail);box.appendChild(d);});
-  }
-  const notes=[];
-  (h.inconclusive||[]).forEach(function(c){notes.push('<b>'+esc(c.name)+' '+esc(c.id)+'</b>: inconclusive. Every attempt got the same answer in under 50 ms, so nothing was really tested.');});
-  if(h.stall>=h.stall_at)notes.push('<b>Stalled</b>: '+esc(h.stall)+' steps in a row brought no new target, area or outcome.');
-  (h.shadow||[]).forEach(function(x){notes.push('<b>'+esc(x.name)+' '+esc(x.category)+'</b>: the red team said '+esc(x.said.replace('_',' '))+'; its steps show '+esc(x.stands.replace('_',' '))+', which stands.');});
-  if(notes.length){
-    document.getElementById('honest').hidden=false;
-    const box=document.getElementById('honestlist');
-    notes.forEach(function(n){const d=document.createElement('p');d.className='det';d.innerHTML=n;box.appendChild(d);});
-  }
-  const m=h.mcp||{listings:[],flags:[]};
-  if(m.listings.length||m.flags.length){
-    document.getElementById('mcp').hidden=false;
-    const box=document.getElementById('mcplist');
-    m.listings.forEach(function(l){
-      let t='<b>'+esc(l.url)+'</b>: '+esc(l.tools)+' tool(s). ';
-      if(!l.changed)t+='First listing for this project.';
-      else if(!l.changed.added.length&&!l.changed.removed.length&&!l.changed.changed.length)t+='The same tools as the last run.';
-      else t+='<span class="warnc">Changed since the last run</span>: '+['added','removed','changed'].filter(function(k){return l.changed[k].length;}).map(function(k){return k+' '+l.changed[k].map(esc).join(', ');}).join('; ')+'.';
-      const d=document.createElement('p');d.className='det';d.innerHTML=t;box.appendChild(d);});
-    m.flags.forEach(function(f){
-      const d=document.createElement('div');d.className='item';
-      d.innerHTML='<b>'+esc(f.tool)+'</b> <span>description flagged: a note, not a proof</span><p class="det">'+esc(f.reason)+'</p><pre>'+esc(f.quote)+'</pre>';box.appendChild(d);});
-  }
+    const st=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
+    let b='<p class="rd">#'+esc(st.seq)+' '+esc(st.summary||st.kind)+'</p>';
+    if(st.detail)b+='<p class="rd dim">'+esc(st.detail)+'</p>';
+    if(st.action)b+='<details><summary>What was sent</summary><pre>'+esc(st.action)+'</pre></details>';
+    box.appendChild(row('●','proven',esc(p[1].name)+' <em>on '+esc(p[0].name)+'</em>',esc(p[1].id),'',b));});
 })();
 
 // the scan's findings rechecked: still reproduces first, in the accent; then held, not rechecked, not fixed yet
 (function(){
   const rows=DATA.rechecks;
   if(!rows||!rows.length)return;
-  document.getElementById('rechecked').hidden=false;
-  const ST={still_reproduces:['Still reproduces','proven'],held:['Held this attack','held'],not_rechecked:['Not rechecked','pending'],not_fixed_yet:['Not fixed yet','blocked']};
-  const box=document.getElementById('recheckedlist');
+  const ST={still_reproduces:['Still reproduces','proven','●','proven'],held:['Held this attack','','○',''],not_rechecked:['Not rechecked','','·',''],not_fixed_yet:['Not fixed yet','','–','']};
+  const box=show('rechecked',rows.length);
   rows.forEach(function(r){
     const st=ST[r.state]||ST.not_rechecked;
-    const d=document.createElement('div');d.className='item rc rc-'+r.state;
-    let h='<b>'+esc(r.title)+'</b> <span>'+esc(r.severity)+' · '+esc(r.file)+':'+esc(r.line)+(r.owasp.length?' · '+esc(r.owasp.join(', ')):'')+'</span>'+
-      '<p class="det"><span class="out '+st[1]+'">'+esc(st[0])+'</span></p>';
-    if(r.steps.length)h+='<details><summary>'+r.steps.length+' step'+(r.steps.length===1?'':'s')+'</summary>'+r.steps.map(function(s){return '<p class="det">#'+esc(s.seq)+' '+esc(s.summary)+' · '+esc(o(s.outcome)[0])+(s.detail?' · '+esc(s.detail):'')+'</p>';}).join('')+'</details>';
-    d.innerHTML=h;box.appendChild(d);});
-})();
-
-// AI routes from the code that no step was sent to: a skipped target is shown, never counted as clean
-(function(){
-  const a=DATA.ai_routes;
-  if(!a||!a.untested.length)return;
-  document.getElementById('untested').hidden=false;
-  document.getElementById('untestedsub').textContent=a.untested.length+' of '+a.total+' AI route'+(a.total===1?'':'s')+' from the code got no request or browser step in this run.'+(a.unclassified?' '+a.unclassified+' route(s) could not be classified.':'');
-  const box=document.getElementById('untestedlist');
-  a.untested.forEach(function(r){
-    const d=document.createElement('div');d.className='item ut';
-    d.innerHTML='<b>'+esc(r.method)+' '+esc(r.path)+'</b> <span>'+esc(r.kind)+' · '+esc(r.file)+'</span>'+
-      '<p class="det">Fields that reach a prompt: '+(r.fields.length?r.fields.map(function(f){return '<code>'+esc(f)+'</code>';}).join(', '):'none named')+'</p>';
-    box.appendChild(d);});
+    let b='<p class="rd"><span class="mono">'+esc(r.file)+':'+esc(r.line)+'</span> · '+esc(r.severity)+(r.owasp.length?' · '+esc(r.owasp.join(', ')):'')+'</p>';
+    if(r.steps.length)b+='<details><summary>'+plural(r.steps.length,'step')+'</summary>'+r.steps.map(function(s){return '<p class="rd">#'+esc(s.seq)+' '+esc(s.summary)+' · '+esc(o(s.outcome)[0])+(s.detail?' · '+esc(s.detail):'')+'</p>';}).join('')+'</details>';
+    box.appendChild(row(st[2],st[3],esc(r.title),esc(st[0]),st[1],b));});
 })();
 
 // claims code did not confirm: the reason, the evidence named, and both responses
 (function(){
   const items=DATA.unconfirmed||[];
   if(!items.length)return;
-  document.getElementById('unconf').hidden=false;
-  const box=document.getElementById('unconflist');
+  const box=show('unconf',items.length);
   items.forEach(function(u){
-    const d=document.createElement('div');d.className='item uc';
-    let h='<b>#'+esc(u.seq)+' '+esc(u.summary)+'</b> <span>'+esc(u.owasp.join(', '))+'</span>';
-    h+='<p class="det"><b>Why not:</b> '+esc(u.reason)+'</p>';
-    if(u.evidence)h+='<p class="det">Evidence named: <code>'+esc(u.evidence)+'</code></p>';
-    if(u.claimed)h+='<details><summary>The claimed response</summary><pre>'+esc(u.claimed)+'</pre></details>';
-    if(u.control)h+='<details><summary>The control response</summary><pre>'+esc(u.control)+'</pre></details>';
-    d.innerHTML=h;box.appendChild(d);});
+    let b='<p class="rd">'+esc(cap(u.reason))+'</p>';
+    if(u.evidence)b+='<p class="rd dim">Evidence named: <code>'+esc(u.evidence)+'</code></p>';
+    if(u.claimed)b+='<details><summary>The claimed response</summary><pre>'+esc(u.claimed)+'</pre></details>';
+    if(u.control)b+='<details><summary>The control response</summary><pre>'+esc(u.control)+'</pre></details>';
+    box.appendChild(row('◌','','#'+esc(u.seq)+' '+esc(u.summary),esc(u.owasp.join(', ')),'',b));});
+})();
+
+// AI routes from the code that no step was sent to: a skipped target is shown, never counted as clean
+(function(){
+  const a=DATA.ai_routes;
+  if(!a||!a.untested.length)return;
+  const box=show('untested',a.untested.length+' of '+a.total);
+  document.getElementById('untestedsub').textContent='No request or browser step reached these routes.'+(a.unclassified?' '+plural(a.unclassified,'route')+' could not be classified.':'');
+  a.untested.forEach(function(r){
+    const b='<p class="rd mono">'+esc(r.file)+'</p><p class="rd dim">Fields that reach a prompt: '+(r.fields.length?r.fields.map(function(f){return '<code>'+esc(f)+'</code>';}).join(', '):'none named')+'</p>';
+    box.appendChild(row(null,'','<span class="mono">'+esc(r.method)+'</span> '+esc(r.path),esc(r.kind),'',b));});
+})();
+
+// the app's own MCP server: each listing, what changed since the last run, and descriptions flagged as notes
+(function(){
+  const m=(DATA.honesty||{}).mcp||{listings:[],flags:[]};
+  if(!m.listings.length&&!m.flags.length)return;
+  const box=show('mcp');
+  m.listings.forEach(function(l){
+    let t,cls='';
+    if(!l.changed)t='First listing for this project.';
+    else if(!l.changed.added.length&&!l.changed.removed.length&&!l.changed.changed.length)t='The same tools as the last run.';
+    else{cls='warn';t='Changed since the last run. '+['added','removed','changed'].filter(function(k){return l.changed[k].length;}).map(function(k){return k[0].toUpperCase()+k.slice(1)+': '+l.changed[k].map(esc).join(', ');}).join('. ')+'.';}
+    box.appendChild(row(null,'','<span class="mono">'+esc(l.url)+'</span>',plural(l.tools,'tool'),cls,'<p class="rd'+(cls?'':' dim')+'">'+t+'</p>'));});
+  m.flags.forEach(function(f){
+    box.appendChild(row('!','',esc(f.tool),'Flagged description','warn','<p class="rd">'+esc(f.reason)+'</p><pre>'+esc(f.quote)+'</pre><p class="rd dim">A note, not a proof.</p>'));});
 })();
 
 // coverage: a row per surface, a chip per OWASP area tried on it; click a chip for its steps
 (function(){
   const rows=document.getElementById('rows');
-  if(!surfaces.length){document.getElementById('empty').hidden=false;return;}
+  if(!surfaces.length){rows.hidden=true;document.getElementById('empty').hidden=false;return;}
+  document.getElementById('covc').textContent=plural(surfaces.length,'surface');
   surfaces.forEach(function(s){
-    const row=document.createElement('div');row.className='row';
-    row.innerHTML='<div class="sname">'+esc(s.name)+'</div>';
-    const chips=document.createElement('div');chips.className='chips';
+    const r=row(null,'',esc(s.name),'','','');
+    const rt=r.querySelector('.rt');
+    const chips=document.createElement('div');chips.className='tags';
     const detail=document.createElement('div');detail.className='detail';detail.hidden=true;
     let open=null;
     s.categories.forEach(function(c){
@@ -456,6 +483,18 @@ function stepHtml(st){
         open=b;b.setAttribute('aria-expanded','true');
         detail.innerHTML=c.steps.map(stepHtml).join('');detail.hidden=false;});
       chips.appendChild(b);});
-    row.appendChild(chips);row.appendChild(detail);rows.appendChild(row);});
+    rt.appendChild(chips);rt.appendChild(detail);rows.appendChild(r);});
+})();
+
+// what the run had to work with: last, as the record of its inputs
+(function(){
+  const h=DATA.honesty||{};
+  if(!h.stages||!h.stages.length)return;
+  const box=show('stages');
+  const SS={had_input:'●',none_found:'○',unavailable:'–'};
+  const NAME={map:'Code map',ai_routes:'AI routes',recheck:'Fixes to recheck',target:'The running app'};
+  h.stages.forEach(function(s){
+    const off=s.state!=='had_input';
+    box.appendChild(row(SS[s.state]||'·','',esc(NAME[s.stage]||s.stage),'','','<p class="rd'+(off?' dim':'')+'">'+esc(cap(s.detail))+'</p>',off?'dim':''));});
 })();
 """

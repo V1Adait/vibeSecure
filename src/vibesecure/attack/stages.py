@@ -25,22 +25,26 @@ def record(attack_dir: Path, scan_dir: Path | None, map_dir: Path | None, ai_rou
     if map_dir is not None and (map_dir / "graph.json").is_file():
         stages.append(_stage("map", HAD, "the code map from the scan"))
     else:
-        stages.append(_stage("map", UNAVAILABLE, "no code map: the scan's map has not been drawn" if scan_dir else "no scanned project was chosen"))
+        stages.append(_stage("map", UNAVAILABLE, "the scan's map has not been drawn" if scan_dir else "no scanned project was chosen"))
     if ai_routes is None:
         stages.append(_stage("ai_routes", UNAVAILABLE, routes_why or "no AI-route classification"))
     elif not ai_routes:
         stages.append(_stage("ai_routes", NONE, "the classification found no AI route in the code"))
     else:
-        stages.append(_stage("ai_routes", HAD, f"{len(ai_routes)} AI route(s) from the code"))
+        stages.append(_stage("ai_routes", HAD, f"{_n(len(ai_routes), 'AI route')} from the code"))
     if recheck is None:
         stages.append(_stage("recheck", UNAVAILABLE if scan_dir is None else NONE,
                              "no scanned project was chosen" if scan_dir is None else "the review has no finding with an attack hypothesis"))  # fmt: skip
     elif recheck == 0:
         stages.append(_stage("recheck", NONE, "no finding's file changed since the scan, so nothing to recheck"))
     else:
-        stages.append(_stage("recheck", HAD, f"{recheck} finding(s) to recheck"))
+        stages.append(_stage("recheck", HAD, f"{_n(recheck, 'finding')} to recheck"))
     (attack_dir / FILE).write_text(json.dumps(stages, indent=1), encoding="utf-8")
     return stages
+
+
+def _n(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
 def target(run: AttackRun) -> dict[str, str]:
@@ -48,9 +52,9 @@ def target(run: AttackRun) -> dict[str, str]:
     sent = [s for s in run.steps if s.kind in (ActionKind.REQUEST, ActionKind.BROWSER) and s.control_for is None]
     answered = [s for s in sent if s.outcome in (Outcome.FAILED, Outcome.SUCCEEDED, Outcome.UNCONFIRMED)]
     if answered:
-        return _stage("target", HAD, f"the target answered {len(answered)} of {len(sent)} request(s) and browser action(s)")
+        return _stage("target", HAD, f"the target answered {len(answered)} of {_n(len(sent), 'request or browser action', 'requests and browser actions')}")
     if sent:
-        return _stage("target", NONE, f"none of {len(sent)} request(s) and browser action(s) got an answer (rejected, or the app did not answer)")
+        return _stage("target", NONE, f"none of {_n(len(sent), 'request or browser action', 'requests and browser actions')} got an answer. They were rejected, or the app did not answer")
     return _stage("target", NONE, "no request or browser action was sent to the target")
 
 
