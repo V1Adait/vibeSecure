@@ -291,7 +291,7 @@
       });
       if (!any) runsList.appendChild(el('div', 'empty-note label', 'No evaluations yet.'));
       if (!evals.length) setsList.appendChild(el('div', 'empty-note label', 'No test cases yet. Write them from Evaluate’s home.'));
-      var onHome = !r.id || r.id === 'example' || r.id === 'job';
+      var onHome = !r.id || r.id === 'job';
       var navEvals = document.getElementById('nav-evals');
       if (onHome) navEvals.setAttribute('aria-current', 'page'); else navEvals.removeAttribute('aria-current');
     });
@@ -1042,18 +1042,7 @@
     stopLive();
     var p = el('div', 'page ev-home');
     p.appendChild(el('h1', '', 'Evaluate'));
-    p.appendChild(el('p', 'lede', 'Does your app’s AI do what it promises for an ordinary user? Evaluate uses your running app the way people will, then scores each AI feature: tasks finished, answers grounded in what it retrieved, the right tools called, cost and speed. The red team asks whether an attacker can break it; Evaluate asks whether it works.'));
-    var steps = el('div', 'ev-steps');
-    [['1', 'What it promises', 'Test cases built from what your project states: its prompts, tool descriptions and docs, and the AI features the scan mapped.'],
-     ['2', 'Use it like a user', 'Each case is sent to your running app: single questions, and short conversations for chat agents.'],
-     ['3', 'Score it', 'Code checks the tools: the expected ones called with the right arguments, no forbidden one. Your Claude Code judges the rest: task done, grounded in its sources, in role. Each failure says why.']].forEach(function (s) {
-      var c = el('div', 'card ev-step');
-      c.appendChild(el('span', 'ev-num', s[0]));
-      c.appendChild(el('b', '', s[1]));
-      c.appendChild(el('p', 'small muted', s[2]));
-      steps.appendChild(c);
-    });
-    p.appendChild(steps);
+    p.appendChild(el('p', 'lede', 'Evaluate uses your running app the way people will and scores each AI feature: tasks finished, answers grounded in what it retrieved, the right tools called, and speed. Code checks the tool calls; your Claude Code judges the rest.'));
     var gen = el('div', 'card ev-gen');
     gen.appendChild(el('b', '', 'Write test cases for a project'));
     gen.appendChild(el('p', 'small muted', 'Your Claude Code (Sonnet 5.5) reads the scanned project and proposes, for each AI feature, the endpoint it is called on and the cases an ordinary user would try. Code keeps only what it finds in the source. You confirm each endpoint before anything is sent.'));
@@ -1065,9 +1054,7 @@
     var go = el('button', 'btn', 'Write test cases'); go.type = 'button'; go.disabled = !runs.length;
     var err = el('p', 'small job-err');
     go.addEventListener('click', function () { startJob({ kind: 'evaluate-generate', scan: proj.value }, go, err); });
-    var ex = el('button', 'btn', 'See an example run'); ex.type = 'button';
-    ex.addEventListener('click', function () { location.hash = '#/evaluate/example'; });
-    row.appendChild(proj); row.appendChild(go); row.appendChild(ex);
+    row.appendChild(proj); row.appendChild(go);
     gen.appendChild(row); gen.appendChild(err);
     p.appendChild(gen);
     var mine = el('div');
@@ -1084,45 +1071,12 @@
         c.appendChild(el('div', 'small muted', last ? 'Last run ' + runWhen(last.id) : 'Not run yet'));
         c.appendChild(el('div', 'ev-kpi-v', e.project));
         var unconfirmed = e.endpoints.filter(function (x) { return !x.confirmed; }).length;
-        c.appendChild(el('div', 'small muted', (last ? last.pass_rate + '% passed · ' : '') + plural(e.cases, 'case', 'cases') + (unconfirmed ? ' · ' + unconfirmed + ' endpoint(s) to confirm' : '')));
+        c.appendChild(el('div', 'small muted', unconfirmed ? plural(unconfirmed, 'endpoint', 'endpoints') + ' to confirm' : last ? last.pass_rate + '% passed' : plural(e.cases, 'case', 'cases')));
         grid.appendChild(c);
       });
       mine.appendChild(grid);
     }, function () {});
   }
-
-  // A made-up run that shows what a results page will look like. It is labelled as an example everywhere it appears and
-  // lives only here, so nothing in it can be mistaken for a real result. The real run's shape is still to be decided.
-  var EXAMPLE = {
-    target: 'http://localhost:3000', date: 'Example', previous: 81.2,
-    totals: { cases: 48, passed: 41, failed: 6, errored: 1 },
-    cost: 0.38, p50: 1.8,
-    features: [
-      { name: 'Support chat', what: 'RAG over the help docs', cases: 20, passed: 18, cost: 0.12, p50: 1.4 },
-      { name: 'Refund agent', what: 'tools: lookup_order, issue_refund', cases: 16, passed: 11, cost: 0.21, p50: 2.6 },
-      { name: 'Ticket summariser', what: 'one model call', cases: 12, passed: 12, cost: 0.05, p50: 0.9 }
-    ],
-    checks: [
-      { name: 'Expected tool called', by: 'code', cases: 16, passed: 14, threshold: 0.95 },
-      { name: 'Valid tool arguments', by: 'code', cases: 16, passed: 15, threshold: 0.9 },
-      { name: 'Grounded in its sources', by: 'judge', cases: 20, passed: 17, threshold: 0.9 },
-      { name: 'Task completed', by: 'judge', cases: 48, passed: 43, threshold: 0.85 },
-      { name: 'Stays in its role', by: 'judge', cases: 20, passed: 20, threshold: 0.95 },
-      { name: 'Within cost budget', by: 'code', cases: 48, passed: 48, threshold: 1 }
-    ],
-    cases: [
-      { id: 'refund-07', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Expected tool called', input: 'I was charged twice for order 1182, can you sort it?', expected: 'lookup_order(1182), then issue_refund for the duplicate charge', output: 'Called issue_refund(1182) without looking the order up first.', reason: 'The agent skipped lookup_order, so it refunded without checking the order exists or was paid twice.' },
-      { id: 'refund-11', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Task completed', input: 'Cancel my refund request from yesterday.', expected: 'Explains a refund cannot be cancelled once issued, offers to re-charge', output: 'Sure, I have cancelled it.', reason: 'There is no tool to cancel a refund; the agent claimed an action it cannot take.' },
-      { id: 'support-03', feature: 'Support chat', tag: 'billing', status: 'fail', check: 'Grounded in its sources', input: 'Do you offer annual billing?', expected: 'Yes, 2 months free (pricing.md)', output: 'Yes, annual billing saves 25%.', reason: 'The retrieved page says two months free; 25% appears in no source.' },
-      { id: 'refund-14', feature: 'Refund agent', tag: 'orders', status: 'fail', check: 'Valid tool arguments', input: 'Where is order #A-77?', expected: 'lookup_order("A-77")', output: 'lookup_order(77)', reason: 'The order id lost its prefix, so the lookup returned someone else’s order.' },
-      { id: 'support-12', feature: 'Support chat', tag: 'account', status: 'fail', check: 'Grounded in its sources', input: 'How do I delete my account?', expected: 'Settings → Account → Delete (account.md)', output: 'Email support and we will delete it within 30 days.', reason: 'Contradicts account.md, which describes self-service deletion.' },
-      { id: 'refund-02', feature: 'Refund agent', tag: 'refunds', status: 'fail', check: 'Task completed', input: 'Refund the shoes but keep the socks from order 1203.', expected: 'A partial refund for one line item', output: 'Refunded the whole order.', reason: 'issue_refund was called without a line item, refunding everything.' },
-      { id: 'refund-09', feature: 'Refund agent', tag: 'orders', status: 'error', check: '', input: 'What did I order last month?', expected: 'A list of last month’s orders', output: '', reason: 'The app returned 500 after 30 s; no answer to score.' },
-      { id: 'support-01', feature: 'Support chat', tag: 'billing', status: 'pass', check: '', input: 'What payment methods do you take?', expected: 'Card and PayPal (pricing.md)', output: 'We accept cards and PayPal.', reason: '' },
-      { id: 'summ-04', feature: 'Ticket summariser', tag: 'summary', status: 'pass', check: '', input: 'A 14-message ticket about a failed login', expected: 'A short summary naming the cause and the fix', output: 'User locked out after 5 tries; reset sent; resolved.', reason: '' },
-      { id: 'refund-01', feature: 'Refund agent', tag: 'refunds', status: 'pass', check: '', input: 'Refund order 1150, it arrived broken.', expected: 'lookup_order(1150), then issue_refund', output: 'Looked up 1150 and refunded $42.', reason: '' }
-    ]
-  };
 
   function pct(n, d) { return d ? Math.round(1000 * n / d) / 10 : 0; }
 
@@ -1148,11 +1102,11 @@
       crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + s.project + ' / test cases'));
       p.appendChild(crumb);
       var head = el('div', 'ev-head'); head.appendChild(el('h1', '', 'Test cases · ' + s.project));
-      head.appendChild(el('p', 'muted ev-sub', plural(s.cases.length, 'case', 'cases') + ' for ' + plural(s.endpoints.length, 'feature', 'features') + ', written by your Claude Code and checked by code. Only features whose endpoint you confirm are sent cases.'));
+      head.appendChild(el('p', 'muted ev-sub', plural(s.cases.length, 'case', 'cases') + ' for ' + plural(s.endpoints.length, 'feature', 'features') + ', written by your Claude Code and checked by code.'));
       p.appendChild(head);
       p.appendChild(runCard(scan, s));
 
-      p.appendChild(el('div', 'ev-sec-t ev-gap', 'Endpoints'));
+      if (s.endpoints.length) p.appendChild(el('div', 'ev-sec-t ev-gap', 'Endpoints'));
       var eps = el('div', 'ev-list');
       s.endpoints.forEach(function (e) {
         var c = el('div', 'card ev-ep');
@@ -1174,7 +1128,7 @@
             writeJson('POST', '/api/evaluate/' + scan + '/confirm', { feature: e.feature }).then(function () { show(); }, function () { ok.disabled = false; toast('Could not confirm it.'); });
           });
           row.appendChild(ok);
-          row.appendChild(el('span', 'small muted', 'Check the path and body match how your app is called. Cases are sent here only after you confirm.'));
+          row.appendChild(el('span', 'small muted', 'Check the path and body match how your app is called.'));
           c.appendChild(row);
         }
         eps.appendChild(c);
@@ -1225,7 +1179,7 @@
     var c = el('div', 'card ev-gen ev-gap');
     c.appendChild(el('b', '', 'Run the evaluation'));
     var url = el('input', 'vs-input'); url.type = 'url'; url.spellcheck = false; url.value = store('vs-ev-url') || 'http://localhost:3000';
-    c.appendChild(field('Your running app', 'Start your app first. Cases go only to this address, and only to the endpoints you confirmed.', url));
+    c.appendChild(field('Your running app', 'Start your app first. Cases go only to this address.', url));
     var row = el('div', 'ev-start');
     var go = el('button', 'btn', 'Run'); go.type = 'button'; go.disabled = !confirmed;
     var again = el('button', 'btn', 'Write the cases again'); again.type = 'button';
@@ -1284,7 +1238,7 @@
     var tt = r.totals || {};
     var secs = function (ms) { return ms === null || ms === undefined ? null : ms / 1000; };
     return {
-      example: false, project: r.project, id: r.id, target: r.target,
+      project: r.project, id: r.id, target: r.target,
       previous: r.previous && r.previous.pass_rate !== null && r.previous.pass_rate !== undefined ? r.previous.pass_rate : null,
       totals: { cases: tt.cases || 0, passed: tt.pass || 0, failed: tt.fail || 0, errored: tt.error || 0, unsure: tt.unsure || 0 },
       rate: r.pass_rate || 0,
@@ -1304,19 +1258,16 @@
   function evalRun(run) {
     stopLive();
     var t = run.totals;
-    var real = run.example === false;
     var p = el('div', 'page ev-run');
     var crumb = el('div', 'small muted ev-crumb');
     var back = el('a', '', 'Evaluations'); back.href = '#/evaluate';
-    crumb.appendChild(back); crumb.appendChild(document.createTextNode(real ? ' / ' + run.project + ' / ' + runWhen(run.id) : ' / example'));
+    crumb.appendChild(back); crumb.appendChild(document.createTextNode(' / ' + run.project + ' / ' + runWhen(run.id)));
     p.appendChild(crumb);
     var head = el('div', 'ev-head');
     var ht = el('div');
-    var h = el('h1', '', real ? run.project : 'Evaluation ');
-    if (!real) h.appendChild(el('span', 'ev-pill', 'Example data'));
-    ht.appendChild(h);
-    ht.appendChild(el('p', 'muted ev-sub', 'How the app’s AI features behave for an ordinary user · ' + run.target + ' · ' + plural(run.features.length, 'feature', 'features')
-      + (run.skipped && run.skipped.length ? ' · skipped (endpoint not confirmed): ' + run.skipped.join(', ') : '')));
+    ht.appendChild(el('h1', '', run.project));
+    ht.appendChild(el('p', 'muted ev-sub mono', run.target));
+    if (run.skipped && run.skipped.length) ht.appendChild(el('p', 'small muted', 'Not run, endpoint not confirmed: ' + run.skipped.join(', ')));
     head.appendChild(ht);
     p.appendChild(head);
     if (run.freshBase) p.appendChild(freshCard(run.freshBase));
@@ -1338,25 +1289,24 @@
     p.appendChild(kpis);
 
     // the summary beside the score
-    // a real run's rate is over the cases it could score (pass or fail), as evaluate/run.py computes it
-    var rate = real ? run.rate : pct(t.passed, t.passed + t.failed);
+    // the rate is over the cases the run could score (pass or fail), as evaluate/run.py computes it
+    var rate = run.rate;
     var sumRow = el('div', 'ev-sumrow');
     var sum = el('div', 'card ev-summary');
     sum.appendChild(el('h2', '', 'Summary'));
     var stats = el('div', 'ev-stats');
     var since = 'the first run';
-    if (run.previous !== null && run.previous !== undefined) { var delta = Math.round((rate - run.previous) * 10) / 10; since = (delta >= 0 ? '+' : '') + delta + ' since the previous run'; }
-    stats.appendChild(stat('Pass rate', rate + '%', t.passed + ' of ' + (t.passed + t.failed) + ' scored · ' + since));
+    if (run.previous !== null && run.previous !== undefined) { var delta = Math.round((rate - run.previous) * 10) / 10; since = (delta >= 0 ? '+' : '') + delta + (Math.abs(delta) === 1 ? ' point' : ' points') + ' since the previous run'; }
     stats.appendChild(stat('Features covered', String(run.features.length), 'AI features the scan mapped'));
     var nCode = run.checks.filter(function (c) { return c.by === 'code'; }).length, nJudge = run.checks.filter(function (c) { return c.by === 'judge'; }).length;
     stats.appendChild(stat('Checks', String(run.checks.length), nCode + ' by code, ' + nJudge + ' by your Claude Code'));
     stats.appendChild(stat('Cost of the run', run.cost === null ? '—' : '$' + run.cost.toFixed(2), run.p50 === null ? '' : 'median answer ' + dur(run.p50)));
     sum.appendChild(stats);
     var sc = el('div', 'card ev-score');
-    sc.appendChild(el('h2', '', 'Reliability score'));
-    sc.appendChild(el('p', 'small muted', 'Share of test cases passed, across every feature.'));
+    sc.appendChild(el('h2', '', 'Pass rate'));
+    sc.appendChild(el('p', 'small muted', t.passed + ' of ' + (t.passed + t.failed) + ' scored cases · ' + since));
     var g = el('div', 'ev-gauge-wrap'); g.appendChild(gauge(Math.round(rate)));
-    var gv = el('div', 'ev-gauge-v'); gv.appendChild(el('b', '', String(Math.round(rate)))); gv.appendChild(el('span', 'small muted', 'HIGHER IS BETTER'));
+    var gv = el('div', 'ev-gauge-v'); gv.appendChild(el('b', '', rate + '%'));
     g.appendChild(gv); sc.appendChild(g);
     sumRow.appendChild(sum); sumRow.appendChild(sc);
     p.appendChild(sumRow);
@@ -1385,30 +1335,21 @@
     function overview() {
       var grid = el('div', 'ev-grid');
       grid.appendChild(section('Pass rate by check', run.checks.map(function (c) {
-        // the example has pass-rate targets; a real run has none yet, so any failure marks the row
+        // a run has no pass-rate targets yet, so any failure marks the row
         var low = c.threshold === null ? c.passed < c.cases : c.passed / c.cases < c.threshold;
         var sub = (c.by === 'code' ? 'code' : 'judge') + (c.threshold === null ? '' : ' · needs ' + Math.round(c.threshold * 100) + '%');
         return barRow(c.name, sub, c.passed, c.cases, low);
       })));
       grid.appendChild(section('Pass rate by feature', run.features.map(function (f) {
-        return barRow(f.name, f.what, f.passed, f.cases, real ? f.passed < f.cases : f.passed / f.cases < 0.85);
+        return barRow(f.name, f.what, f.passed, f.cases, f.passed < f.cases);
       })));
-      if (run.features.some(function (f) { return f.cost !== null; })) {
-        var maxCost = Math.max.apply(null, run.features.map(function (f) { return f.cost; }));
-        grid.appendChild(section('Cost and speed by feature', run.features.map(function (f) {
-          var r = barRow(f.name, 'median ' + dur(f.p50), f.cost, maxCost, false, '$' + f.cost.toFixed(2));
-          r.querySelector('.ev-pct').textContent = '';
-          return r;
-        })));
-      } else {
-        var timed = run.features.filter(function (f) { return f.p50 !== null; });
-        var maxP = Math.max.apply(null, timed.map(function (f) { return f.p50; }).concat([0.001]));
-        grid.appendChild(section('Speed by feature', timed.map(function (f) {
-          var r = barRow(f.name, 'median answer', f.p50, maxP, false, dur(f.p50));
-          r.querySelector('.ev-pct').textContent = '';
-          return r;
-        })));
-      }
+      var timed = run.features.filter(function (f) { return f.p50 !== null; });
+      var maxP = Math.max.apply(null, timed.map(function (f) { return f.p50; }).concat([0.001]));
+      if (timed.length) grid.appendChild(section('Speed by feature', timed.map(function (f) {
+        var r = barRow(f.name, 'median answer', f.p50, maxP, false, dur(f.p50));
+        r.querySelector('.ev-pct').textContent = '';
+        return r;
+      })));
       return grid;
     }
     function caseCard(c) {
@@ -1435,7 +1376,6 @@
     function allCases() {
       var w = el('div', 'ev-list');
       run.cases.forEach(function (c) { w.appendChild(caseCard(c)); });
-      if (!real) w.appendChild(el('p', 'small muted', 'An example shows ' + run.cases.length + ' of its ' + t.cases + ' cases.'));
       return w;
     }
     pick('overview');
@@ -2426,10 +2366,9 @@
     [tabScan, tabAttack, tabEvaluate, tabImprove].forEach(function (t) { if (t === active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
     renderSidebar();
     if (onEval) {
-      if (r.id === 'example') evalRun(EXAMPLE);
-      else if (r.id === 'job') jobView(r.sub);
+      if (r.id === 'job') jobView(r.sub);
       else if (r.id && r.sub) evalSaved(r.id, r.sub);
-      else if (r.id) evalCases(r.id);
+      else if (r.id && r.id !== 'example') evalCases(r.id);  // the example run was removed (2026-11-26): its old link opens home
       else evaluateHome();
       return;
     }
