@@ -88,11 +88,13 @@ class Ledger:
         approval: Approval = Approval.PENDING,
         outcome: Outcome = Outcome.PENDING,
         control_for: str | None = None,
+        finding: str | None = None,
     ) -> AttackStep:
         seq = len(self.run.steps) + 1
         step = AttackStep(
             id=step_id(self.run.id, seq), seq=seq, kind=kind, attack_class=attack_class, owasp=owasp or [],
             summary=summary, action=action, target=target, approval=approval, outcome=outcome, control_for=control_for,
+            finding=finding,
         )
         self.run = self.run.model_copy(update={"steps": [*self.run.steps, step]})
         self._write()

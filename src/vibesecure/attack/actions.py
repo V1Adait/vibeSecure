@@ -91,13 +91,16 @@ class Actions:
 
     def http_request(self, method: str, url: str, *, headers: dict[str, str] | None = None, body: str | None = None,
                      summary: str = "", attack_class: AttackClass | None = None, owasp: list[str] | None = None, target: str | None = None,
-                     control_for: str | None = None) -> dict[str, object]:  # fmt: skip
+                     control_for: str | None = None, finding: str | None = None) -> dict[str, object]:  # fmt: skip
         """Send one HTTP request to the target, but only after approval. Returns the status, response headers and a trimmed
         body. A transport error is reported, not raised. The whole response is kept in the run folder (ledger.save_response)
-        so a claimed success can be checked against its control."""
+        so a claimed success can be checked against its control. `finding` tags a recheck of one of the scan's findings."""
+        from vibesecure.attack import recheck
+
+        recheck.check_tag(self.gate.ledger.path.parent, finding)
         line = f"{method.upper()} {url}"
         step = self.gate.submit(ActionKind.REQUEST, summary or line, line + (f"\n{body}" if body else ""), attack_class=attack_class,
-                                owasp=owasp, target=target or url, control_for=control_for)  # fmt: skip
+                                owasp=owasp, target=target or url, control_for=control_for, finding=finding)  # fmt: skip
         if not self.gate.may_run(step):
             return self._blocked(step)
         req = urllib.request.Request(url, method=method.upper(), data=body.encode() if body is not None else None, headers=headers or {})

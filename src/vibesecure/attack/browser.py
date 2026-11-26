@@ -78,8 +78,11 @@ class BrowserDriver:
         self._ex.shutdown(wait=False)
 
     # --- gated actions --------------------------------------------------------
-    def goto(self, url: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None) -> dict[str, Any]:
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"open {url}", f"GOTO {url}", owasp=owasp, target=url, control_for=control_for)
+    def goto(self, url: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None,
+             finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+        self._tag(finding)
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"open {url}", f"GOTO {url}", owasp=owasp, target=url, control_for=control_for,
+                                finding=finding)  # fmt: skip
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -91,8 +94,11 @@ class BrowserDriver:
 
         return self._do(step, nav)
 
-    def click(self, selector: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None) -> dict[str, Any]:
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"click {selector}", f"CLICK {selector}", owasp=owasp, control_for=control_for)
+    def click(self, selector: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None,
+              finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+        self._tag(finding)
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"click {selector}", f"CLICK {selector}", owasp=owasp, control_for=control_for,
+                                finding=finding)  # fmt: skip
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -104,8 +110,10 @@ class BrowserDriver:
         return self._do(step, act)
 
     def fill(self, selector: str, value: str, *, summary: str = "", owasp: list[str] | None = None,
-             control_for: str | None = None) -> dict[str, Any]:  # fmt: skip
-        step = self.gate.submit(ActionKind.BROWSER, summary or f"fill {selector}", f"FILL {selector} = {value}", owasp=owasp, control_for=control_for)
+             control_for: str | None = None, finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+        self._tag(finding)
+        step = self.gate.submit(ActionKind.BROWSER, summary or f"fill {selector}", f"FILL {selector} = {value}", owasp=owasp, control_for=control_for,
+                                finding=finding)  # fmt: skip
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -121,6 +129,11 @@ class BrowserDriver:
         if not self._started or self._page is None:
             return {"url": None, "title": None, "text": "", "dialogs": []}
         return self._ex.submit(self._snapshot).result()
+
+    def _tag(self, finding: str | None) -> None:
+        from vibesecure.attack import recheck
+
+        recheck.check_tag(self.gate.ledger.path.parent, finding)
 
     # --- helpers (worker thread) ----------------------------------------------
     def _do(self, step: AttackStep, fn: Any) -> dict[str, Any]:

@@ -111,6 +111,18 @@ def ai_routes(run: AttackRun, folder: Path | None) -> dict[str, Any] | None:
                           "fields": [f.name for f in r.fields]} for r in left]}  # fmt: skip
 
 
+def rechecks(run: AttackRun, folder: Path | None) -> list[dict[str, Any]] | None:
+    """The scan's findings this run rechecked, each with the state code decided from its steps (attack/recheck.py), or
+    None when the run had no recheck list."""
+    from vibesecure.attack import recheck
+
+    items = recheck.load(folder) if folder is not None else []
+    if not items:
+        return None
+    keep = ("id", "title", "severity", "file", "line", "owasp", "state", "steps")
+    return [{k: r[k] for k in keep} for r in recheck.states(run, items)]
+
+
 def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, Any]:
     """The run as the web's data: surfaces, the OWASP categories tried on each (with their steps), the coverage, and the
     claims code did not confirm. `folder` is the run's folder, for the saved responses."""
@@ -160,6 +172,7 @@ def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, A
         "coverage": {"counts": c},
         "unconfirmed": unconfirmed(run, folder),
         "ai_routes": ai_routes(run, folder),
+        "rechecks": rechecks(run, folder),
     }
 
 
@@ -194,6 +207,10 @@ def page(run: AttackRun, folder: Path | None = None) -> str:
     <ul id="stats"></ul>
   </header>
   <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
+  <section id="rechecked" hidden><h2>Fixes rechecked</h2>
+    <p class="sub">The scan's findings whose file changed since the scan, tested again against the running app. "Held" means
+    the attack failed this time, not that the code is right.</p>
+    <div id="recheckedlist"></div></section>
   <section id="untested" hidden><h2>AI routes not tested</h2>
     <p class="sub" id="untestedsub"></p><div id="untestedlist"></div></section>
   <section id="unconf" hidden><h2>Claimed, not confirmed</h2>
@@ -259,6 +276,10 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);
 #provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
 #provenlist .item b{font-weight:600}
 #provenlist .item span{color:var(--text-3);font-size:12.5px}
+#recheckedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
+#recheckedlist .item.rc-still_reproduces{border-left-color:var(--accent)}
+#recheckedlist .item span{color:var(--text-3);font-size:12.5px}
+#recheckedlist .out.proven{color:var(--accent)}
 #untestedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
 #untestedlist .item span{color:var(--text-3);font-size:12.5px}
 #unconflist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
@@ -306,6 +327,22 @@ function stepHtml(st){
     const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
     d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
     box.appendChild(d);});
+})();
+
+// the scan's findings rechecked: still reproduces first, in the accent; then held, not rechecked, not fixed yet
+(function(){
+  const rows=DATA.rechecks;
+  if(!rows||!rows.length)return;
+  document.getElementById('rechecked').hidden=false;
+  const ST={still_reproduces:['Still reproduces','proven'],held:['Held this attack','held'],not_rechecked:['Not rechecked','pending'],not_fixed_yet:['Not fixed yet','blocked']};
+  const box=document.getElementById('recheckedlist');
+  rows.forEach(function(r){
+    const st=ST[r.state]||ST.not_rechecked;
+    const d=document.createElement('div');d.className='item rc rc-'+r.state;
+    let h='<b>'+esc(r.title)+'</b> <span>'+esc(r.severity)+' · '+esc(r.file)+':'+esc(r.line)+(r.owasp.length?' · '+esc(r.owasp.join(', ')):'')+'</span>'+
+      '<p class="det"><span class="out '+st[1]+'">'+esc(st[0])+'</span></p>';
+    if(r.steps.length)h+='<details><summary>'+r.steps.length+' step'+(r.steps.length===1?'':'s')+'</summary>'+r.steps.map(function(s){return '<p class="det">#'+esc(s.seq)+' '+esc(s.summary)+' · '+esc(o(s.outcome)[0])+(s.detail?' · '+esc(s.detail):'')+'</p>';}).join('')+'</details>';
+    d.innerHTML=h;box.appendChild(d);});
 })();
 
 // AI routes from the code that no step was sent to: a skipped target is shown, never counted as clean

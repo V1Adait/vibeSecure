@@ -227,7 +227,10 @@ class Sessions:
         from vibesecure.attack import routes
 
         # the scan's AI-route classification, run the first time a red team needs it and reused while the code is unchanged
+        from vibesecure.attack import recheck
+
         ai_routes = routes.for_attack(scan_dir or map_dir, out_dir, **(routes_kw or {}))
+        to_recheck = recheck.for_attack(scan_dir or map_dir, out_dir)  # findings whose file changed since the scan
         mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(
@@ -237,7 +240,7 @@ class Sessions:
         session = LiveSession(out_dir, proc)
         session.reader.start()
         session.timer.start()
-        session.send(request, first_prompt=live_prompt(ledger.run, map_dir is not None, request, ai_routes))
+        session.send(request, first_prompt=live_prompt(ledger.run, map_dir is not None, request, ai_routes, to_recheck))
         with self._lock:
             self._by_id[ledger.run.id] = session
         return session

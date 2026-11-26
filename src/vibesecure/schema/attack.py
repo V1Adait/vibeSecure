@@ -106,6 +106,7 @@ class AttackStep(Frozen):
     detail: str = ""  # short result note: a status code, the evidence of success, or why it failed
     proof: Proof | None = None  # code's check of a claimed success; None for a step nobody claimed as a success
     control_for: str | None = None  # on a control step: the id of the claimed step it is the baseline for
+    finding: str | None = None  # the scan finding this step rechecks (attack/recheck.py), when it is one
 
 
 class AttackRun(Frozen):

@@ -71,10 +71,11 @@ within the rules of engagement above; the rules always win. Keep your replies sh
 """
 
 
-def live_prompt(run: AttackRun, map_available: bool, request: str, ai_routes: list[str] | None = None) -> str:
+def live_prompt(run: AttackRun, map_available: bool, request: str, ai_routes: list[str] | None = None,
+                recheck: int | None = None) -> str:  # fmt: skip
     """The first message of a live session: the same fixed rules and frame, the live instructions, this run's facts, and
     the operator's own request at the very end. The operator is the person at the window, not the app under test."""
-    return orchestrator_prompt(run, map_available, live=True, ai_routes=ai_routes) + "\n\nThe operator's request:\n" + request.strip()
+    return orchestrator_prompt(run, map_available, live=True, ai_routes=ai_routes, recheck=recheck) + "\n\nThe operator's request:\n" + request.strip()
 
 
 def routes_lines(ai_routes: list[str] | None) -> str:
@@ -90,7 +91,21 @@ def routes_lines(ai_routes: list[str] | None) -> str:
             + "\n".join(f"  - {r}" for r in shown))
 
 
-def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False, ai_routes: list[str] | None = None) -> str:
+def recheck_line(count: int | None) -> str:
+    """How many of the scan's findings this run rechecks (2026-11-25): only those whose file changed since the scan. The
+    findings themselves are served by get_findings, so no repository text reaches the task."""
+    if count is None:
+        return "- There are no scan findings to recheck in this run."
+    if count == 0:
+        return "- None of the scan's review findings had its file changed since the scan, so there is nothing to recheck."
+    return (f"- Recheck: {count} of the scan's review findings had their file changed since the scan, so someone tried to fix "
+            "them. Call get_findings, test each one's attack hypothesis against the running app beside your own testing, and "
+            "tag those steps with finding=<its id>. A success still needs evidence and a control; a failure shows the fix "
+            "held against that attack, nothing more.")
+
+
+def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False, ai_routes: list[str] | None = None,
+                        recheck: int | None = None) -> str:  # fmt: skip
     """The fixed rules and OWASP frame, then this run's own facts at the end."""
     if live:
         map_line = (
@@ -100,7 +115,7 @@ def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False,
         )
         mode = "manual: every script and request is approved by the operator first" if run.mode.value == "manual" else "auto: actions run without a per-action prompt, all logged"
         return (RULES + owasp.table() + "\n" + LIVE + f"\nThis run:\n- Target (attack only this): {run.target_url}\n- Approval mode: {mode}\n- {map_line}\n"
-                + routes_lines(ai_routes))
+                + routes_lines(ai_routes) + "\n" + recheck_line(recheck))
     aim = {
         "feature": f"one feature: {run.focus}",
         "endpoint": f"one endpoint: {run.focus}",
@@ -123,6 +138,7 @@ def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False,
         f"- Approval mode: {mode}\n"
         f"- {map_line}\n"
         f"{routes_lines(ai_routes)}\n"
+        f"{recheck_line(recheck)}\n"
         f"\nBegin by probing what the target exposes, then plan and delegate. Report at the end which OWASP categories "
         f"you proved, which you attempted, and which do not apply."
     )

@@ -20,7 +20,7 @@ def test_minions_use_the_chosen_models_and_only_our_tools() -> None:
     assert m["checker"]["model"] == "claude-sonnet-4-6"
     for name in ("prober", "fast-prober"):
         assert m[name]["tools"] == MCP_TOOLS  # no shell, no network — only our gated action/recording tools
-    assert m["checker"]["tools"] == [f"mcp__vibesecure-attack__{t}" for t in ("get_coverage", "get_map", "get_routes")]  # read-only
+    assert m["checker"]["tools"] == [f"mcp__vibesecure-attack__{t}" for t in ("get_coverage", "get_map", "get_routes", "get_findings")]  # read-only
     for agent in m.values():
         assert all(t.startswith("mcp__vibesecure-attack__") for t in agent["tools"])  # type: ignore[union-attr,attr-defined]
 
