@@ -117,9 +117,9 @@ def _ask(srv: AppServer, rid: str, body: dict[str, object]) -> tuple[int, dict[s
 
 
 def test_a_red_team_conversation_is_its_own_and_always_launches_claude_code(server: tuple[AppServer, str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    from vibesecure.cli import agent_runner, chats
+    from vibesecure.cli import agent_runner
 
-    srv, rid, d = server
+    srv, rid, _ = server
     monkeypatch.setattr(agent_runner, "available", lambda _n: False)
     assert _ask(srv, rid, {"text": "what was proven?"}) == (409, {"error": "no_agent"})
     monkeypatch.setattr(agent_runner, "available", lambda _n: True)
@@ -127,7 +127,6 @@ def test_a_red_team_conversation_is_its_own_and_always_launches_claude_code(serv
     assert status == 200 and chat["route"] == "launch" and chat["tab"] == "attack"  # the agent route is not offered here
     listed = json.loads(_req(srv, f"/api/attacks/{rid}/chats", headers=_cookie())[1])
     assert [c["id"] for c in listed] == [chat["id"]]
-    assert chats.next_open(d, srv.cache_dir) is None  # never handed to the scan's waiting-agent front door
     assert _req(srv, "/api/attacks/nope/chats", headers=_cookie())[0] == 404
 
 

@@ -131,7 +131,7 @@ def post(srv: AppServer, rid: str, path: str, body: object, headers: dict[str, s
 
 
 def test_every_question_from_the_app_is_answered_by_claude_code_started_here(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
-    from vibesecure.cli import agent_runner, chats
+    from vibesecure.cli import agent_runner
 
     srv, rid = server
     monkeypatch.setattr(agent_runner, "available", lambda _n: False)
@@ -140,8 +140,6 @@ def test_every_question_from_the_app_is_answered_by_claude_code_started_here(ser
     for asked in (None, "agent", "key", "nonsense"):  # the page cannot pick another route
         status, chat = post(srv, rid, "/chats", {"text": "What matters most?", **({"route": asked} if asked else {})})
         assert status == 200 and chat["route"] == "launch" and chat["messages"][0]["text"] == "What matters most?"
-    out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
-    assert chats.next_open(out, srv.cache_dir) is None  # nothing waits for another agent
 
 
 def test_chat_writes_need_the_cookie_the_apps_own_origin_json_and_a_real_conversation(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,7 +171,7 @@ def test_the_launch_route_streams_an_agents_answer_and_traces_it_with_the_cost_i
     monkeypatch.setattr(agent_runner, "available", lambda _n: True)
     monkeypatch.setattr(agent_runner, "run", fake_run)
     _, chat = post(srv, rid, "/chats", {"text": "Which orders route is worst?", "route": "launch"})
-    assert chat["route"] == "launch" and chats.next_open(Path(str(runs.find_run(rid, srv.cache_dir)["path"])), srv.cache_dir) is None  # type: ignore[index]  # the waiting-tool route never sees it
+    assert chat["route"] == "launch"
     cookie = {"Cookie": f"{COOKIE}=secret-token"}
     _, body, _ = get(srv, f"/api/runs/{rid}/chats/{chat['id']}/stream", cookie)
     events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]

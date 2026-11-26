@@ -25,25 +25,23 @@ def make_scan(root: Path) -> Path:
 
 def test_a_question_is_stored_waits_and_is_answered(tmp_path: Path) -> None:
     out, db = make_scan(tmp_path), tmp_path / "cache"
-    chat = chats.ask(out, "  Which route is worst?  ", "agent", cache_dir=db)
-    assert chat["messages"][0]["text"] == "Which route is worst?" and chats.list_chats(out, db)[0]["waiting"]
+    chat = chats.ask(out, "  Which route is worst?  ", "launch", cache_dir=db)
+    assert chat["route"] == "launch" and chat["messages"][0]["text"] == "Which route is worst?" and chats.list_chats(out, db)[0]["waiting"]
     with pytest.raises(chats.ChatError):
-        chats.ask(out, "again", "agent", cid=chat["id"], cache_dir=db)  # one open question at a time
-    item = chats.next_open(out, db)
-    assert item is not None and item["conversation_id"] == chat["id"] and item["question"] == "Which route is worst?"
-    chats.reply(out, chat["id"], "The orders route.", "agent", db)
-    assert chats.next_open(out, db) is None and not chats.list_chats(out, db)[0]["waiting"]
-    chats.ask(out, "why?", "agent", cid=chat["id"], cache_dir=db)
-    assert chats.next_open(out, db)["history"][-1]["text"] == "The orders route."  # type: ignore[index]
+        chats.ask(out, "again", "launch", cid=chat["id"], cache_dir=db)  # one open question at a time
+    chats.reply(out, chat["id"], "The orders route.", "claude-code", db)
+    assert not chats.list_chats(out, db)[0]["waiting"]
+    got = chats.ask(out, "why?", "launch", cid=chat["id"], cache_dir=db)
+    assert [m["text"] for m in got["messages"]] == ["Which route is worst?", "The orders route.", "why?"]
 
 
-def test_launch_route_questions_are_not_offered_to_the_agent_and_cancel_withdraws(tmp_path: Path) -> None:
+def test_only_claude_code_answers_and_cancel_withdraws(tmp_path: Path) -> None:
     out, db = make_scan(tmp_path), tmp_path / "cache"
-    key_chat = chats.ask(out, "q1", "launch", cache_dir=db)
-    assert chats.next_open(out, db) is None
-    agent_chat = chats.ask(out, "q2", "agent", cache_dir=db)
-    chats.cancel(out, agent_chat["id"], db)
-    assert chats.next_open(out, db) is None and not chats.get(out, key_chat["id"], db)["messages"][-1].get("cancelled")
+    with pytest.raises(chats.ChatError):
+        chats.ask(out, "q", "agent", cache_dir=db)  # the waiting-agent route is gone (2026-11-26)
+    chat = chats.ask(out, "q", "launch", cache_dir=db)
+    chats.cancel(out, chat["id"], db)
+    assert chats.get(out, chat["id"], db)["messages"][-1].get("cancelled") and not chats.list_chats(out, db)[0]["waiting"]
 
 
 def test_the_chat_store_refuses_bad_ids_and_bad_text(tmp_path: Path) -> None:
@@ -52,50 +50,41 @@ def test_the_chat_store_refuses_bad_ids_and_bad_text(tmp_path: Path) -> None:
         with pytest.raises(chats.ChatError):
             chats.get(out, bad, db)
     with pytest.raises(chats.ChatError):
-        chats.ask(out, "   ", "agent", cache_dir=db)
+        chats.ask(out, "   ", "launch", cache_dir=db)
     with pytest.raises(chats.ChatError):
-        chats.ask(out, "x" * (chats.MAX_QUESTION + 1), "agent", cache_dir=db)
+        chats.ask(out, "x" * (chats.MAX_QUESTION + 1), "launch", cache_dir=db)
     with pytest.raises(chats.ChatError):
         chats.ask(out, "ok", "carrier-pigeon", cache_dir=db)
     with pytest.raises(chats.ChatError):
         chats.ask(out, "ok", "key", cache_dir=db)  # the API-key route is gone
     with pytest.raises(chats.ChatError):
-        chats.reply(out, chats.ask(out, "q", "agent", cache_dir=db)["id"], "", "agent", db)
+        chats.reply(out, chats.ask(out, "q", "launch", cache_dir=db)["id"], "", "claude-code", db)
 
 
-def test_a_conversation_belongs_to_its_scan_and_survives_a_route_switch(tmp_path: Path) -> None:
+def test_a_conversation_belongs_to_its_scan(tmp_path: Path) -> None:
     out, db = make_scan(tmp_path), tmp_path / "cache"
     other = tmp_path / "other"
     other.mkdir()
-    chat = chats.ask(out, "q1", "agent", cache_dir=db)
+    chat = chats.ask(out, "q1", "launch", cache_dir=db)
     with pytest.raises(chats.ChatError):
         chats.get(other, chat["id"], db)  # another scan cannot read or answer it
-    chats.reply(out, chat["id"], "a1", "agent", db)
-    chats.ask(out, "q2", "launch", cid=chat["id"], cache_dir=db)  # switched to the launch route mid-conversation
-    chats.reply(out, chat["id"], "a2", "claude-code", db)
+    chats.reply(out, chat["id"], "a1", "claude-code", db)
     got = chats.get(out, chat["id"], db)
-    assert [(m["role"], m["text"], m.get("by")) for m in got["messages"]] == [("user", "q1", None), ("assistant", "a1", "agent"), ("user", "q2", None), ("assistant", "a2", "claude-code")]
+    assert [(m["role"], m["text"], m.get("by")) for m in got["messages"]] == [("user", "q1", None), ("assistant", "a1", "claude-code")]
 
 
 def test_every_call_is_traced_with_its_ids_time_and_outcome(tmp_path: Path) -> None:
     out, db = make_scan(tmp_path), tmp_path / "cache"
-    chat = chats.ask(out, "q1", "agent", cache_dir=db)
-    assert [c["outcome"] for c in chats.calls(out, chat["id"], db)] == ["waiting"]
-    chats.reply(out, chat["id"], "a1", "agent", db)
-    call = chats.calls(out, chat["id"], db)[0]
-    assert (call["route"], call["kind"], call["outcome"], call["prompt"], call["response"]) == ("agent", "answer", "answered", "q1", "a1")
-    assert call["seconds"] is not None and call["cost_usd"] is None and call["message_id"] == chat["messages"][0]["id"]  # an agent reports no cost
-    chats.ask(out, "q2", "agent", cid=chat["id"], cache_dir=db)
-    chats.cancel(out, chat["id"], db)
-    assert chats.calls(out, chat["id"], db)[-1]["outcome"] == "cancelled"
+    chat = chats.ask(out, "q1", "launch", cache_dir=db)
+    assert chats.calls(out, chat["id"], db) == []  # the app traces the call it makes, with what it cost
     chats.record_call(out, chat["id"], "answer", "launch", chats.now(), "answered", db, model="m", prompt="p", response="r", input_tokens=10, output_tokens=2, cost_usd=0.01, seconds=1.5)
     last = chats.calls(out, chat["id"], db)[-1]
-    assert (last["model"], last["input_tokens"], last["cost_usd"], len(last["id"])) == ("m", 10, 0.01, 12)
+    assert (last["route"], last["model"], last["input_tokens"], last["cost_usd"], len(last["id"])) == ("launch", "m", 10, 0.01, 12)
 
 
 def test_clear_history_deletes_everything(tmp_path: Path) -> None:
     out, db = make_scan(tmp_path), tmp_path / "cache"
-    chats.ask(out, "q", "agent", cache_dir=db)
+    chats.ask(out, "q", "launch", cache_dir=db)
     chats.clear_history(db)
     assert chats.list_chats(out, db) == []
 
@@ -123,21 +112,3 @@ def test_the_trim_drops_extra_scan_facts_first_then_the_oldest_pairs_and_never_t
     assert "message 0" not in trimmed and "message 7" in trimmed  # then the oldest pairs, newest kept
     assert trimmed.rstrip().endswith("Question: orders?")
     assert estimate_tokens(chat_model.CHAT_PREFIX + trimmed) <= int(8000 * 0.7)
-
-
-def test_waiting_returns_a_question_at_once_times_out_when_none_comes_and_catches_a_late_one(tmp_path: Path) -> None:
-    import threading
-    import time
-
-    out, db = make_scan(tmp_path), tmp_path / "cache"
-    started = time.monotonic()
-    assert chats.wait_open(out, 0.6, db) is None and time.monotonic() - started >= 0.5  # nothing asked: gives up after the wait
-    chat = chats.ask(out, "ready?", "agent", cache_dir=db)
-    started = time.monotonic()
-    item = chats.wait_open(out, 5, db)
-    assert item is not None and item["conversation_id"] == chat["id"] and time.monotonic() - started < 1  # already open: no waiting
-    chats.reply(out, chat["id"], "yes", "agent", db)
-    threading.Timer(0.7, lambda: chats.ask(out, "late question", "agent", cid=chat["id"], cache_dir=db)).start()
-    started = time.monotonic()
-    late = chats.wait_open(out, 5, db)
-    assert late is not None and late["question"] == "late question" and time.monotonic() - started < 3  # caught within about a poll of arriving

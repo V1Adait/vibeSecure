@@ -11,7 +11,6 @@ from typing import Any
 
 from vibesecure.cache import snapshot
 from vibesecure.cache.content_hash_cache import default_cache_dir
-from vibesecure.cli import chat_context, chats, memory
 from vibesecure.cli.runs import record_run
 from vibesecure.l0.binaries import Fetcher, download
 from vibesecure.l0.coverage import list_files
@@ -250,22 +249,9 @@ def posture_dispatch(args: argparse.Namespace) -> int:
 
 
 def review(args: argparse.Namespace) -> int:
-    """`review run`: the security review of a finished scan. `review chat`: questions people asked in the app, for the
-    user's coding agent (the waiting-tool route)."""
-    if args.review_command == "run":
-        return rerun_review(args.out)
-    try:
-        if args.reply:
-            cid, text = args.reply
-            chats.reply(args.out, cid, Path(text[1:]).read_text(encoding="utf-8") if text.startswith("@") else text, "agent")
-            print("answer recorded")
-        else:
-            item = chats.wait_open(args.out, min(max(args.wait, 0), 50)) if args.wait else chats.next_open(args.out)
-            print(json.dumps(item and {**item, "scan_folder": str(args.out), "overview": chat_context.overview(args.out), "user_notes": memory.notes_text()}, indent=1))
-    except (OSError, ValueError) as exc:  # (ChatError is a ValueError)
-        print(f"error: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    return 0
+    """`review run`: the security review of a finished scan. (Questions people ask in the app are answered by Claude Code
+    started by the app; the `review chat` route for another agent was removed, 2026-11-26.)"""
+    return rerun_review(args.out)
 
 
 def attack_dispatch(args: argparse.Namespace) -> int:
@@ -390,14 +376,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     graph_parser = sub.add_parser("graph", help="write graph.html (the map as bubbles) for a finished scan")
     graph_parser.add_argument("out", type=Path, nargs="?", default=default_out, help="the scan's output directory")
     graph_parser.add_argument("--open", action="store_true", dest="open_page", help="open the page in the browser")
-    review_parser = sub.add_parser("review", help="the security review of a finished scan, and questions people asked in the app")
+    review_parser = sub.add_parser("review", help="the security review of a finished scan")
     review_sub = review_parser.add_subparsers(dest="review_command", required=True)
     run_parser = review_sub.add_parser("run", help="run the security review again on a finished scan, with your Claude Code")
     run_parser.add_argument("out", type=Path, help="the scan's output directory")
-    chat_parser = review_sub.add_parser("chat", help="questions people asked in the VibeSecure app: show the next one, or answer it")
-    chat_parser.add_argument("--out", type=Path, default=default_out)
-    chat_parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="wait up to this long (at most 50) for a question instead of returning at once; call it again after each reply")
-    chat_parser.add_argument("--reply", nargs=2, metavar=("CONVERSATION_ID", "ANSWER"), help="answer the open question in a conversation (plain text, or @file)")
     app_parser = sub.add_parser("app", help="open the local app: the reports of your finished scans (listens on this machine only)")
     app_parser.add_argument("--port", type=int, default=0, help="port to listen on (default: any free port)")
     app_parser.add_argument("--no-open", action="store_true", help="print the address but do not open the browser")
@@ -410,8 +392,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     map_run.add_argument("out", type=Path)
     map_step = map_sub.add_parser("step", help="check the answers of the last round and print the next batches, or write graph.html when done (JSON)")
     map_step.add_argument("out", type=Path)
-    mcp_parser = sub.add_parser("mcp", help="serve the app's chat questions to your coding agent over stdio (no network)")
-    mcp_parser.add_argument("--out", type=Path, default=default_out, help="the scan's output directory")
     attack_parser = sub.add_parser("attack", help="red team: test a running app you give a URL for (the OWASP Web/LLM/Agentic Top 10 against the live app)")
     attack_sub = attack_parser.add_subparsers(dest="attack_command", required=True)
     attack_run = attack_sub.add_parser("run", help="start a red team run against a running app (you run the app; VibeSecure acts only through approved, gated actions)")
@@ -466,10 +446,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return serve_app(0, open_browser=True)
     if args.command == "evaluate":
         return evaluate_dispatch(args)
-    if args.command == "mcp":
-        from vibesecure.cli.mcp_server import serve  # imported here: the server's dependencies load only when it is used
-
-        return serve(args.out)
     if args.command == "attack":
         return attack_dispatch(args)
     if args.command == "app":
