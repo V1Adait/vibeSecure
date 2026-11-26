@@ -587,7 +587,7 @@ body.improve .btn.sh-go:hover:not(:disabled) { background: #266f49; }
 .sh-phase.sh-current .sh-pdot { background: var(--sh-go); box-shadow: none; }
 .sh-phase.sh-out_of_date .sh-pdot { background: linear-gradient(90deg, var(--sh-warn-fill) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--sh-warn-fill); }
 .sh-phase.sh-out_of_date .sh-phase-st { color: var(--sh-warn); }
-.sh-sec { margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+.sh-sec { margin: 18px 0 6px; font-weight: 600; }
 .sh-items { padding-top: 4px; padding-bottom: 4px; }
 .sh-item { border-bottom: 1px solid var(--line); padding: 9px 0; }
 .sh-item:last-child { border-bottom: 0; }

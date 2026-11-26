@@ -34,6 +34,7 @@ from vibesecure.l0.types import RAN
 from vibesecure.l2.prepare import REDACTED, secret_files
 from vibesecure.schema.finding import Finding
 from vibesecure.schema.ship import AgentConcern, ItemResult, ItemState, ShipVerdict
+from vibesecure.improve.words import count
 
 RUNS = "runs"
 RESULT = "result.json"
@@ -133,7 +134,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
         add(no_supabase)
     tables = code_checks.supabase_tables(code)
     if supabase_url and supabase_key:
-        say(f"  ship: counting rows the anon user can read in {len(tables)} Supabase table(s)...")
+        say(f"  ship: counting rows the anon user can read in {count(len(tables), 'Supabase table')}...")
         add(supabase.check(supabase_url, supabase_key, [str(t["table"]) for t in tables], get=get))
 
     settled = [combine(i, rs) for i, rs in found.items() if rs]
@@ -175,7 +176,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     v = shown["verdict"]
     say(f"  ship: {v['verdict'].replace('_', '-')}{' (repository only)' if v['repository_only'] else ''}: "
-        f"{len(v['rule_blockers'])} blocker(s), {len(v['agent_blockers'])} from the agent, {len(v['not_checked'])} not checked")  # fmt: skip
+        f"{count(len(v['rule_blockers']), 'blocker')}, {len(v['agent_blockers'])} from the agent, {len(v['not_checked'])} not checked")  # fmt: skip
     return shown
 
 

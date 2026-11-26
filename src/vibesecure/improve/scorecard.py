@@ -36,6 +36,7 @@ from vibesecure.schema.posture import (
     SourceStatus,
 )
 from vibesecure.schema.ship import PhaseState, Quote
+from vibesecure.improve.words import count
 
 _MALICIOUS = "osv.malicious-package"
 
@@ -149,9 +150,9 @@ def _evaluate(c: Control, inp: Inputs) -> list[EvidenceItem]:
         return []
     failed, total = int(inp.evaluate.get("fail") or 0), int(inp.evaluate.get("cases") or 0)
     if failed:
-        return [EvidenceItem(source=Source.EVALUATE, ref="evaluate", effect=Effect.AGAINST, text=f"{failed} test case(s) failed")]
+        return [EvidenceItem(source=Source.EVALUATE, ref="evaluate", effect=Effect.AGAINST, text=f"{count(failed, 'test case')} failed")]
     if total:
-        return [EvidenceItem(source=Source.EVALUATE, ref="evaluate", effect=Effect.FOR, text=f"all {total} test case(s) passed")]
+        return [EvidenceItem(source=Source.EVALUATE, ref="evaluate", effect=Effect.FOR, text=f"{'the test case' if total == 1 else f'all {total} test cases'} passed")]
     return []
 
 

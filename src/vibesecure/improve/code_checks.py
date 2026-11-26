@@ -23,6 +23,7 @@ from vibesecure.improve.checklist import BY_ID
 from vibesecure.l0.coverage import classify
 from vibesecure.schema.finding import Finding
 from vibesecure.schema.ship import How, ItemResult, ItemState, Quote, RotationMark, Severity
+from vibesecure.improve.words import count
 
 READ_BYTES = 1_000_000
 MAX_QUOTES = 10
@@ -128,9 +129,9 @@ def w2(repo: Repo, findings: list[Finding], gitleaks_ran: bool) -> ItemResult:
     if quotes:
         why = []
         if names:
-            why.append(f"{len(names)} secret-looking variable(s) are exposed to the browser")
+            why.append(f"{count(len(names), 'secret-looking variable')} {'is' if len(names) == 1 else 'are'} exposed to the browser")
         if bundled:
-            why.append(f"{len(bundled)} secret(s) found in built or public files")
+            why.append(f"{count(len(bundled), 'secret')} found in built or public files")
         return _result("W2", ItemState.FAILED, "; ".join(why), quotes)
     note = [] if gitleaks_ran else ["Gitleaks did not run, so built files were not searched for secrets"]
     return _result("W2", ItemState.PASSED, "no secret-looking variable is exposed to the browser", observations=note)
@@ -257,8 +258,8 @@ def i2(repo: Repo) -> ItemResult:
     if not seen:
         return ItemResult(item="I2", state=ItemState.NOT_APPLICABLE, by=How.CODE, reason="no package manifest with dependencies")
     if missing:
-        return _result("I2", ItemState.FAILED, f"{len(missing)} manifest(s) have no lockfile (or unpinned requirements)", missing)
-    return _result("I2", ItemState.PASSED, f"all {seen} manifest(s) are locked")
+        return _result("I2", ItemState.FAILED, f"{count(len(missing), 'manifest')} {'has' if len(missing) == 1 else 'have'} no lockfile (or unpinned requirements)", missing)
+    return _result("I2", ItemState.PASSED, f"{'the manifest is' if seen == 1 else f'all {seen} manifests are'} locked")
 
 
 # --- the code side of W5, W6, W7 ---------------------------------------------------------------------------------
@@ -364,9 +365,9 @@ def i7(findings: list[Finding], gitleaks_ran: bool, marks: list[RotationMark]) -
         obs.append(f"{f.id[:12]} {rule} in {f.evidence.file} ({where}): rotate at {ROTATE.get(rule, 'the provider that issued it')}")
     quotes = [Quote(file=f.evidence.file, quote=f.title) for f in [*tree, *history]]
     if tree:
-        return _result("I7", ItemState.FAILED, f"{len(tree)} key(s) are still in the working tree: remove and rotate them", quotes, obs)
+        return _result("I7", ItemState.FAILED, f"{count(len(tree), 'key')} {'is' if len(tree) == 1 else 'are'} still in the working tree: remove and rotate {'it' if len(tree) == 1 else 'them'}", quotes, obs)
     if history:
-        return _result("I7", ItemState.FAILED, f"{len(history)} key(s) in git history are not marked rotated", quotes, obs)
+        return _result("I7", ItemState.FAILED, f"{count(len(history), 'key')} in git history {'is' if len(history) == 1 else 'are'} not marked rotated", quotes, obs)
     return _result("I7", ItemState.PASSED, f"every key found in git history ({len(keys)}) is marked rotated")
 
 

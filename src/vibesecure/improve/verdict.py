@@ -23,6 +23,7 @@ from typing import Any
 
 from vibesecure.cache import snapshot
 from vibesecure.improve.checklist import BY_ID
+from vibesecure.improve.words import count
 from vibesecure.schema.ship import (
     AgentConcern,
     Dismissal,
@@ -152,7 +153,7 @@ def evaluate_phase(out_dir: Path) -> PhaseStatus:
     except (OSError, ValueError):
         return PhaseStatus(phase="evaluate", state=PhaseState.NOT_RUN, run=latest.name)
     failed = int((res.get("totals") or {}).get("fail") or 0)
-    warnings = [f"{failed} test case(s) failed ({res.get('pass_rate')}% passed)"] if failed else []
+    warnings = [f"{count(failed, 'test case')} failed ({res.get('pass_rate')}% passed)"] if failed else []
     return PhaseStatus(phase="evaluate", state=_state(latest), run=latest.name, warnings=warnings)
 
 

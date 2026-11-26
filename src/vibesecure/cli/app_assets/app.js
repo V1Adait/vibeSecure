@@ -1393,19 +1393,19 @@
     stopLive();
     var p = el('div', 'page sh-home');
     p.appendChild(el('h1', '', 'Ship'));
-    p.appendChild(el('p', 'lede', 'Is it safe to deploy? Ship runs a fixed readiness checklist on your project: production config, AI controls and infrastructure. It reads your deployed site when you give its address, and joins what the scan, the red team and Evaluate found into one verdict: go, no-go, or not ready to call.'));
+    p.appendChild(el('p', 'lede', 'Ship runs a fixed readiness checklist on your project (production config, AI controls and infrastructure) and joins what the scan, the red team and Evaluate found into one verdict: go, no-go, or not ready to call.'));
     var card = el('div', 'card');
     var proj = el('select', 'vs-input');
     if (!runs.length) { var none = el('option', '', 'No scans yet: start one in Scan first'); none.value = ''; proj.appendChild(none); }
     var pick = defaultRun();
     runs.forEach(function (r) { var o = el('option', '', r.repo); o.value = r.id; if (pick && pick.id === r.id) o.selected = true; proj.appendChild(o); });
-    card.appendChild(field('Project', 'A scanned project. Ship reads its scan and the repository; nothing in it is run.', proj));
-    var url = el('input', 'vs-input'); url.type = 'url'; url.placeholder = 'https://your-app.example (optional)'; url.spellcheck = false;
+    card.appendChild(field('Project', 'Ship reads its scan and the repository; nothing in it is run.', proj));
+    var url = el('input', 'vs-input'); url.type = 'url'; url.placeholder = 'https://your-app.example'; url.spellcheck = false;
     card.appendChild(field('Deployed address', 'Optional. Only read-only requests to this address: headers, CORS, cookies, HTTPS, and whether /.env, /.git or source maps answer. Without it the verdict covers the repository only.', url));
-    var sbUrl = el('input', 'vs-input'); sbUrl.type = 'url'; sbUrl.placeholder = 'https://<project>.supabase.co (optional)'; sbUrl.spellcheck = false;
-    var sbKey = el('input', 'vs-input sh-key-in'); sbKey.type = 'password'; sbKey.placeholder = 'anon key'; sbKey.autocomplete = 'off';
-    card.appendChild(field('Supabase', 'Optional. With the project URL and its public anon key, Ship counts the rows anyone could read from each table. Only counts: no row is read, and the key is never saved.', sbUrl));
-    card.appendChild(sbKey);
+    var sbUrl = el('input', 'vs-input'); sbUrl.type = 'url'; sbUrl.placeholder = 'https://<project>.supabase.co'; sbUrl.spellcheck = false;
+    var sbKey = el('input', 'vs-input sh-key-in'); sbKey.type = 'password'; sbKey.autocomplete = 'off';
+    card.appendChild(field('Supabase project URL', 'Optional. With the project URL and its public anon key, Ship counts the rows anyone could read from each table. Only counts: no row is read, and the key is never saved.', sbUrl));
+    card.appendChild(field('Supabase anon key', '', sbKey));
     var row = el('div', 'btn-row');
     var go = el('button', 'btn sh-go', 'Check before deploying'); go.type = 'button'; go.disabled = !runs.length;
     row.appendChild(go);
@@ -1479,7 +1479,7 @@
       tally.appendChild(s);
     });
     hero.appendChild(tally);
-    hero.appendChild(el('p', 'small muted', (v.repository_only ? 'Repository only: give the deployed address to check the live site. ' : 'Checked ' + r.url + '. ') + 'Built just now from code’s rule.'));
+    hero.appendChild(el('p', 'small muted', v.repository_only ? 'Repository only: give the deployed address to check the live site.' : 'Checked ' + r.url + '.'));
     p.appendChild(hero);
     p.appendChild(freshCard(base));
     if (r.explanation) {
@@ -1596,9 +1596,14 @@
       r.dropped.forEach(function (x) { d.appendChild(el('div', 'small mono muted', x.part + ': ' + x.reason)); });
       p.appendChild(d);
     }
-    var foot = 'Agent: ' + r.agent + (r.usage && typeof r.usage.cost_usd === 'number' ? ' · $' + r.usage.cost_usd.toFixed(2) : '') + ' · ' + r.seconds + ' s';
-    p.appendChild(el('p', 'small muted sh-foot', foot));
+    p.appendChild(el('p', 'small muted sh-foot', runFoot(r)));
     return p;
+  }
+
+  // how long a run took and what your Claude Code cost; its state only when it did not finish
+  function runFoot(r) {
+    var cost = r.usage && typeof r.usage.cost_usd === 'number' ? ', $' + r.usage.cost_usd.toFixed(2) + ' on your plan' : '';
+    return 'Took ' + r.seconds + ' s' + cost + (r.agent && r.agent !== 'done' ? '. Your Claude Code: ' + r.agent : '');
   }
 
   // ---- Improve: Posture (the controls scorecard behind Ship's verdict, decided 2026-11-25). Code decides each of the 40
@@ -1616,7 +1621,7 @@
     stopLive();
     var p = el('div', 'page sh-home');
     p.appendChild(el('h1', '', 'Posture'));
-    p.appendChild(el('p', 'lede', 'Where do you stand, and what next? Posture scores your project on 40 security controls, from logins and secrets to agent permissions, using what Ship, the scan, the security review, the red team and Evaluate found. Each control is protected, unprotected, not applicable or unknown, and the roadmap orders what to add first.'));
+    p.appendChild(el('p', 'lede', 'Posture scores your project on 40 security controls, from logins and secrets to agent permissions, using what Ship, the scan, the security review, the red team and Evaluate found. The roadmap orders what to add first.'));
     var card = el('div', 'card');
     var proj = el('select', 'vs-input');
     if (!runs.length) { var none = el('option', '', 'No scans yet: start one in Scan first'); none.value = ''; proj.appendChild(none); }
@@ -1692,7 +1697,7 @@
     again.addEventListener('click', function () { postureStart(scan, again, err); });
     head.appendChild(again);
     hero.appendChild(head);
-    hero.appendChild(el('p', 'small muted po-formula', 'Protected controls out of all that apply. Unknown counts against the score, so a phase you skip never raises it.'));
+    hero.appendChild(el('p', 'small muted po-formula', 'Protected controls out of all that apply. Unknown counts against the score.'));
     if ((r.scores || []).length > 1) {
       var trend = el('div', 'small po-trend');
       trend.appendChild(el('span', 'muted', 'Each run: '));
@@ -1773,10 +1778,10 @@
     function scorecardView() {
       var v = el('div');
       var top = el('div', 'sh-row po-note');
-      top.appendChild(el('p', 'small muted', 'Each of the 40 controls, with the evidence that decided it. The download also holds the roadmap.'));
+      top.appendChild(el('p', 'small muted', 'The download also holds the roadmap.'));
       top.appendChild(download('scorecard'));
       v.appendChild(top);
-      if (r.since) v.appendChild(sinceCard(r.since));
+      if (r.since && (r.since.controls.length || r.since.new_findings.length || r.since.gone_findings.length)) v.appendChild(sinceCard(r.since));
       Object.keys(GROUP).forEach(function (g) {
         v.appendChild(el('div', 'sh-sec small muted', GROUP[g]));
         var c = el('div', 'card sh-items');
@@ -1845,7 +1850,7 @@
     function aibomView() {
       var v = el('div'), bom = r.aibom || { components: [], libraries: [], dropped: [] };
       var top = el('div', 'sh-row po-note');
-      top.appendChild(el('p', 'small muted', 'The AI parts of this project. Code found the model ids and MCP servers by their shape; your Claude Code named the rest, each with a quote code checked.'));
+      top.appendChild(el('span', ''));
       if (r.has_cyclonedx) { var dl = el('a', 'btn', 'Download CycloneDX'); dl.href = base + '/aibom.cdx.json'; dl.setAttribute('download', ''); top.appendChild(dl); }
       v.appendChild(top);
       var KIND = [['model', 'Models'], ['provider', 'Hosted AI services'], ['library', 'AI libraries'], ['agent', 'Agents'], ['tool', 'Tools a model can call'], ['mcp_server', 'MCP servers'], ['vector_store', 'Vector stores']];
@@ -1891,7 +1896,7 @@
     function runbookView() {
       var v = el('div'), book = r.runbook || { keys: [], switches: [], dropped: [] };
       var btop = el('div', 'sh-row po-note');
-      btop.appendChild(el('p', 'small muted', 'What to do when something goes wrong: how to switch each AI feature off, and which keys to rotate. Keep a copy where your team will look during an incident.'));
+      btop.appendChild(el('p', 'small muted', 'Keep a copy where your team will look during an incident.'));
       btop.appendChild(download('runbook'));
       v.appendChild(btop);
       v.appendChild(el('div', 'sh-sec small muted', 'Switch it off'));
@@ -1943,7 +1948,7 @@
     function threatView() {
       var v = el('div'), tm = r.threat_model || { entry_points: [], sinks: [], flows: [], boundaries: [], inputs: [], dropped: [] };
       var ttop = el('div', 'sh-row po-note');
-      ttop.appendChild(el('p', 'small muted', 'Where outside data enters, which boundaries it crosses, and where it could do harm. Routes come from the scan, sinks and flows from the security review, and the boundaries and inputs from your Claude Code, each with a quote code checked.'));
+      ttop.appendChild(el('span', ''));
       ttop.appendChild(download('threat-model'));
       v.appendChild(ttop);
       function section(title, rows, empty, draw) {
@@ -1997,8 +2002,7 @@
     }
 
     pick('scorecard');
-    var foot = 'Agent: ' + r.agent + (r.usage && typeof r.usage.cost_usd === 'number' ? ' · $' + r.usage.cost_usd.toFixed(2) : '') + ' · ' + r.seconds + ' s';
-    p.appendChild(el('p', 'small muted sh-foot', foot));
+    p.appendChild(el('p', 'small muted sh-foot', runFoot(r)));
     return p;
   }
 

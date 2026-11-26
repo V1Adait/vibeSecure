@@ -101,7 +101,7 @@ def test_phases_are_read_from_the_scan_folder_and_go_stale_when_the_code_changes
     run.mkdir(parents=True)
     (run / "result.json").write_text(json.dumps({"totals": {"fail": 2}, "pass_rate": 80.0}), encoding="utf-8")
     snapshot.record(run, repo)
-    assert v.evaluate_phase(out).warnings == ["2 test case(s) failed (80.0% passed)"]
+    assert v.evaluate_phase(out).warnings == ["2 test cases failed (80.0% passed)"]
     assert v.red_team_phase(repo, []).state is PhaseState.NOT_RUN
     (repo / "a.py").write_text("x = 2\n", encoding="utf-8")
     assert v.scan_phase(out).state is PhaseState.OUT_OF_DATE

@@ -15,6 +15,7 @@ from vibesecure.l0.scan import L0Result, run_l0
 from vibesecure.l0.types import RAN
 from vibesecure.schema.finding import Finding, Severity
 from vibesecure.schema.ship import DependencyVerdict, How, HitVerdict, ItemResult, ItemState, Quote
+from vibesecure.improve.words import count
 
 # --- I1: vulnerable production dependencies ----------------------------------------------------------------------
 
@@ -101,7 +102,7 @@ def i1(ran: bool, hits: list[Finding], verdicts: Collection[DependencyVerdict] =
     quotes = [q for f in confirmed for q in by_id[f.id].quotes]
     if confirmed:
         return ItemResult(item="I1", state=ItemState.FAILED, blocks=True, by=How.AGENT, quotes=quotes[:10],
-                          reason=f"{len(confirmed)} vulnerable package(s) the app uses", observations=obs)  # fmt: skip
+                          reason=f"{count(len(confirmed), 'vulnerable package')} the app uses", observations=obs)  # fmt: skip
     if open_:
         return ItemResult(item="I1", state=ItemState.FAILED, blocks=False, by=How.SCANNER, observations=obs,
                           reason=f"{len(open_)} advisory(ies) the agent could neither confirm nor refute")  # fmt: skip
@@ -224,5 +225,5 @@ def i6(repo: Repo) -> ItemResult:
         if not _TOP_PERMS.search(text) and not job_perms:
             why.append(f"{rel}: no permissions block, so the token gets the repository's default permissions")
     if why:
-        return _result("I6", ItemState.FAILED, f"{len(why)} problem(s): " + "; ".join(why[:8]) + (" …" if len(why) > 8 else ""), quotes)
+        return _result("I6", ItemState.FAILED, f"{count(len(why), 'problem')}: " + "; ".join(why[:8]) + (" …" if len(why) > 8 else ""), quotes)
     return _result("I6", ItemState.PASSED, "every action is pinned to a commit and every workflow sets its permissions")
