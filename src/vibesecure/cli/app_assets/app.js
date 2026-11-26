@@ -232,7 +232,7 @@
     runs.forEach(function (run) {
       var a = el('a', 'row');
       a.href = '#/reports/' + run.id;
-      a.title = run.repo + ' — ' + run.text;
+      a.title = run.repo + ': ' + run.text;
       if (r.name === 'reports' && r.id === run.id) a.setAttribute('aria-current', 'page');
       var t = el('div', 't');
       t.appendChild(el('span', 'dot ' + run.status));
@@ -246,7 +246,7 @@
     runs.forEach(function (run) {
       var a = el('a', 'row');
       a.href = '#/graph/' + run.id;
-      a.title = run.repo + ' — ' + run.text;
+      a.title = run.repo + ': ' + run.text;
       if (r.name === 'graph' && (r.id === run.id || (!r.id && defaultRun() && defaultRun().id === run.id))) a.setAttribute('aria-current', 'page');
       var t = el('div', 't');
       t.appendChild(el('span', 'dot ' + run.status));
@@ -397,8 +397,8 @@
     inner.appendChild(el('h1', '', 'VibeSecure'));
     var run = runs[0];
     inner.appendChild(el('p', 'lede', run
-      ? 'Ask about your latest scan: ' + run.repo + '.'
-      : 'No scans yet. Start one with New scan: pick a project folder and VibeSecure reads it.'));
+      ? 'Latest scan: ' + run.repo
+      : 'No scans yet. Start one with New scan.'));
     var box = composer({ placeholder: 'Ask about this scan', disabled: !run, onSend: function (text, done) { send(scanCtx(run, ''), text, '', done); } });
     inner.appendChild(box.node);
     var acts = el('div', 'btn-row home-acts');
@@ -469,8 +469,8 @@
   }
 
   function report(id) {
-    var run = runs.filter(function (r) { return r.id === id; })[0];
-    if (!run) { message(runs.length ? 'That report is not in the list any more.' : 'No scans yet.'); return; }
+    var run = id ? runs.filter(function (r) { return r.id === id; })[0] : defaultRun();  // no id: the latest scan
+    if (!run) { message(runs.length ? 'That report is not in the list any more.' : 'No scans yet. Start one with New scan.'); return; }
     message('Loading the report…');
     load(run).then(function (data) {
       if (route().id !== id) return;
@@ -559,7 +559,11 @@
     }
 
     page.appendChild(el('h2', '', 'All findings'));
-    var bar = el('div', 'toolbar');
+    if (!findings.length) {
+      var none = el('div', 'card'); none.appendChild(el('p', 'muted', 'No findings.'));
+      page.appendChild(none);
+    }
+    var bar = el('div', 'toolbar'); if (!findings.length) { bar.hidden = true; listHost.hidden = true; }
     var search = el('input', 'search'); search.type = 'search'; search.placeholder = 'Search findings, files'; search.setAttribute('aria-label', 'Search findings');
     var timer = null;
     search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { state.q = search.value; state.shown = PAGE; draw(); }, 150); });
@@ -570,7 +574,7 @@
     if (verdict.did_not_run && verdict.did_not_run.length) {
       page.appendChild(el('h2', '', 'Did not run'));
       var c = el('div', 'card');
-      verdict.did_not_run.forEach(function (d) { c.appendChild(el('div', 'small', d)); });
+      verdict.did_not_run.forEach(function (d) { c.appendChild(el('div', 'small', capFirst(d))); });
       page.appendChild(c);
     }
     draw();
@@ -754,7 +758,9 @@
     if (at.quote) body.appendChild(el('pre', 'mono cmd', at.quote));
     var refute = at.refutation || {};
     if (refute.reason) part('Checked by a second reviewer:', refute.reason);
-    var bits = [f.check_id, f.fix_type ? 'fix: ' + f.fix_type : '', f.needs_verification ? 'needs a person to confirm' : '', f.confidence ? 'confidence ' + Math.round(f.confidence * 100) + '%' : ''].filter(Boolean);
+    // the check id only when the title does not already say it; "plan the fix first" is how the fix prompt marks guidance
+    var idSaid = f.check_id && f.title && String(f.check_id).slice(-String(f.title).length) === f.title;
+    var bits = [idSaid ? '' : f.check_id, f.fix_type === 'guidance' ? 'plan the fix first' : '', f.needs_verification ? 'needs a person to confirm' : '', f.confidence ? 'confidence ' + Math.round(f.confidence * 100) + '%' : ''].filter(Boolean);
     body.appendChild(el('p', 'small muted', bits.join('  ·  ')));
     d.appendChild(body);
     if (run) d.addEventListener('contextmenu', function (e) {
@@ -2129,11 +2135,11 @@
     stopLive();
     var p = el('div', 'page rt-new');
     p.appendChild(el('h1', '', 'New scan'));
-    p.appendChild(el('p', 'lede', 'Scan a project on this machine. VibeSecure only reads it: the code scanners run first, then your Claude Code draws the map and reviews its security. Nothing in the project is run or changed. A scan takes a few minutes.'));
+    p.appendChild(el('p', 'lede', 'VibeSecure reads the project and never runs or changes it. The code scanners run first, then your Claude Code draws the map and reviews its security. A scan takes a few minutes.'));
     var card = el('div', 'card');
     var path = el('input', 'vs-input'); path.type = 'text'; path.spellcheck = false;
-    path.placeholder = 'The project folder’s full path'; path.value = store('vs-scan-path') || '';
-    card.appendChild(field('Project folder', 'The folder to scan, e.g. C:\\Users\\you\\projects\\my-app or /home/you/my-app.', path));
+    path.placeholder = 'C:\\Users\\you\\projects\\my-app or /home/you/my-app'; path.value = store('vs-scan-path') || '';
+    card.appendChild(field('Project folder', 'Its full path.', path));
     var seen = {};
     var again = runs.filter(function (r) { if (seen[r.target]) return false; seen[r.target] = true; return true; });
     if (again.length) {
@@ -2478,8 +2484,8 @@
       return;
     }
     if (r.name === 'chat') {
-      var run = runs.filter(function (x) { return x.id === r.id; })[0];
-      if (run) chatView(scanCtx(run, r.sub)); else message('That scan is not in the list any more.');
+      var run = r.id ? runs.filter(function (x) { return x.id === r.id; })[0] : defaultRun();  // no id: the latest scan
+      if (run) chatView(scanCtx(run, r.sub)); else message(runs.length ? 'That scan is not in the list any more.' : 'No scans yet. Start one with New scan.');
     }
     else if (r.name === 'attack-chat') attackChat(r.id, r.sub);
     else if (r.name === 'attack-new') attackNew();
