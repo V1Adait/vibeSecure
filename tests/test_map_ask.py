@@ -106,6 +106,25 @@ def test_stop_ends_the_agent_and_says_cancelled(tmp_path: Path) -> None:
     assert events == [("failure", {"code": "cancelled", "message": "stopped"})]
 
 
+def test_a_requested_flow_uses_its_own_fixed_prompt_and_reads_only_steps(tmp_path: Path) -> None:
+    out = scan(tmp_path)
+    reply = {"title": "Order to database", "description": "An order from request to row.",
+             "steps": [{"id": "r:0", "note": "the order arrives"}, {"id": "n:db", "note": "a row is written"}, {"note": "no id"}]}  # fmt: skip
+    events = list(map_ask.answer(out, str(tmp_path), "How is an order saved?", [{"q": "EARLIER-TURN", "a": "EARLIER-TURN"}], exe=sys.executable,
+                                 args=recorded(tmp_path, [{"type": "result", "result": json.dumps(reply)}]), mode="flow"))  # fmt: skip
+    assert events[-1] == ("answer", {"title": "Order to database", "description": "An order from request to row.",
+                                     "steps": [{"id": "r:0", "note": "the order arrives"}, {"id": "n:db", "note": "a row is written"}]})  # fmt: skip
+    prompt = (tmp_path / "prompt.txt").read_text(encoding="utf-8")
+    assert prompt.startswith(map_ask.FLOW_PREFIX) and "What to trace:\nHow is an order saved?" in prompt and "EARLIER-TURN" not in prompt
+    assert map_ask.parse_flow("PWNED")["steps"] == []  # not the JSON asked for: no flow, never a guessed one
+
+
+def test_a_saved_flow_keeps_only_its_shape() -> None:
+    good = {"id": "custom-1", "title": "T", "steps": [{"ref": "n:a", "note": "x", "extra": 1}, {"ref": "n:b"}], "html": "<b>"}
+    assert map_ask.clean_flow(good) == {"id": "custom-1", "title": "T", "description": "", "steps": [{"ref": "n:a", "note": "x"}, {"ref": "n:b", "note": ""}]}
+    assert map_ask.clean_flow({**good, "id": "a/b"}) is None and map_ask.clean_flow({**good, "steps": []}) is None and map_ask.clean_flow([]) is None
+
+
 def test_failures_get_the_codes_the_page_knows() -> None:
     assert map_ask.fail_code("Invalid API key · Please run /login") == "not_logged_in"
     assert map_ask.fail_code("Claude AI usage limit reached") == "rate_limited"
@@ -165,7 +184,23 @@ def test_the_app_answers_a_question_from_its_map_page_with_the_pages_own_token(s
     answer = json.loads(blocks[-1].split("data: ", 1)[1])
     assert answer["title"] == "How an order is saved" and answer["session"]
     assert srv.conversations.earlier(answer["session"]) == [{"q": "How is an order saved?", "a": ANSWER["answer"]}]
-    _, other = call(srv, "POST", "/api/ask", {"question": "q", "mode": "flow"}, ask)
-    assert other.startswith("event: failure")  # only questions, no flows or changes
+    _, change = call(srv, "POST", "/api/ask", {"question": "q", "mode": "change"}, ask)
+    assert change.startswith("event: failure")  # questions and flows, never a change to the plan
+    status, built = call(srv, "POST", "/api/ask", {"question": "How is an order saved?", "mode": "flow"}, ask)
+    flow = json.loads([b for b in built.split("\n\n") if b][-1].split("data: ", 1)[1])
+    assert status == 200 and set(flow) == {"title", "description", "steps"} and "session" not in flow  # a flow, not a conversation
+    assert len(srv.conversations.earlier(answer["session"])) == 1
+    # the page saves the flows it built on this server, in the scan's folder; they come back with the map
     assert call(srv, "GET", "/api/flows", headers={"x-floorplan-token": token}) == (200, '{"flows": []}')
+    saved = {"id": "custom-abc", "title": "Order to database", "steps": [{"ref": "route:POST /orders", "note": "taken"}, {"ref": "n:db", "note": "kept"}]}
+    js = {"Content-Type": "application/json", "x-floorplan-token": token}
+    assert call(srv, "POST", "/api/flows", {"flow": saved}, {**js, "x-floorplan-token": "wrong"})[0] == 401
+    assert call(srv, "POST", "/api/flows", {"flow": {**saved, "id": "../x"}}, js)[0] == 400
+    assert call(srv, "POST", "/api/flows", {"flow": {**saved, "steps": saved["steps"][:1]}}, js)[0] == 400  # a flow has two steps or more
+    assert call(srv, "POST", "/api/flows", {"flow": saved}, js)[0] == 200
+    status, listed = call(srv, "GET", "/api/flows", headers={"x-floorplan-token": token})
+    assert status == 200 and [f["title"] for f in json.loads(listed)["flows"]] == ["Order to database"]
+    assert (tmp_path / "out" / "ask" / "flows.json").is_file() and not (tmp_path / "repo" / "flows.json").exists()
+    assert call(srv, "DELETE", "/api/flows", {"id": "custom-abc"}, js)[0] == 200
+    assert json.loads(call(srv, "GET", "/api/flows", headers={"x-floorplan-token": token})[1])["flows"] == []
     assert call(srv, "POST", "/api/cancel", headers={"x-floorplan-token": token})[0] == 200

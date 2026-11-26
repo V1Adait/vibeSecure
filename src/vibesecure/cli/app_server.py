@@ -142,9 +142,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.FORBIDDEN, {"error": "unknown host"})
             return
         url = urlparse(self.path)
-        if url.path == "/api/flows":  # the map page asks for flows saved on the server; this one saves none
-            if self._ask_run() is not None:
-                self._json(HTTPStatus.OK, {"flows": []})
+        if url.path == "/api/flows":  # the map page reads the flows the person had built (saved in the scan's ask/ folder)
+            self._flows("GET")
             return
         given = parse_qs(url.query).get("t", [""])[0]
         cookie = {}
@@ -380,6 +379,9 @@ class _Handler(BaseHTTPRequestHandler):
         if parts == ["api", "ask"]:
             self._ask()
             return
+        if parts == ["api", "flows"]:
+            self._flows("POST")
+            return
         if len(parts) == 4 and parts[:2] == ["api", "attacks"] and parts[3] in ("approve", "reject"):
             self._attack_decide(parts[2], parts[3] == "approve")
             return
@@ -436,6 +438,8 @@ class _Handler(BaseHTTPRequestHandler):
         parts = [p for p in urlparse(self.path).path.split("/") if p]
         if len(parts) == 3 and parts[:2] == ["api", "memory"]:
             self._memory_write("DELETE", parts[2:])
+        elif parts == ["api", "flows"]:
+            self._flows("DELETE")
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
@@ -782,17 +786,18 @@ class _Handler(BaseHTTPRequestHandler):
         session = talk.session(body.get("session"))
         stop = self.server.start_ask(rid)
         events = None
+        mode = body.get("mode", "ask")
         try:
-            if body.get("mode", "ask") != "ask":
-                self._sse("failure", {"code": "cli_error", "message": "Only questions can be asked from this map for now."})
+            if mode not in map_ask.MODES:
+                self._sse("failure", {"code": "cli_error", "message": "This map can answer questions and build flows, not change the plan."})
             elif run is None or repo is None or not repo.is_dir():
                 self._sse("failure", {"code": "cli_error", "message": "The scanned folder is not on this machine any more."})
             elif not agent_runner.available("claude-code"):
                 self._sse("failure", {"code": "cli_missing", "message": "Claude Code was not found."})
             else:
-                events = map_ask.answer(Path(str(run["path"])), str(repo), question, talk.earlier(session), stop=stop)
+                events = map_ask.answer(Path(str(run["path"])), str(repo), question, talk.earlier(session) if mode == "ask" else [], stop=stop, mode=mode)
                 for name, data in events:
-                    if name == "answer":
+                    if name == "answer" and mode == "ask":
                         talk.add(session, question, str(data.get("answer") or ""))
                         data = {**data, "session": session}
                     self._sse(name, data)
@@ -802,6 +807,34 @@ class _Handler(BaseHTTPRequestHandler):
             if events is not None:
                 events.close()  # stops the agent if the page left before it finished
             self.server.end_ask(rid, stop)
+
+    def _flows(self, method: str) -> None:
+        """The flows the person built on a map page: read, save one, or delete one. Only for the page holding that map's
+        ask token (as for questions); kept in the scan's own folder, never in the scanned repository."""
+        if (rid := self._ask_run()) is None:
+            return
+        run = runs.find_run(rid, self.server.cache_dir)
+        if run is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "that scan does not exist"})
+            return
+        out = Path(str(run["path"]))
+        if method == "GET":
+            self._json(HTTPStatus.OK, {"flows": map_ask.load_flows(out)})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length)) if 0 < length <= MAX_ASK_BODY else None
+        except (ValueError, OSError):
+            body = None
+        if not (self.headers.get("Content-Type") or "").startswith("application/json") or not isinstance(body, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "send JSON"})
+        elif method == "DELETE":
+            map_ask.delete_flow(out, body.get("id"))
+            self._json(HTTPStatus.OK, {"ok": True})
+        elif map_ask.save_flow(out, body.get("flow")):
+            self._json(HTTPStatus.OK, {"ok": True})
+        else:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "not a flow"})
 
     def _sse(self, name: str, data: dict[str, Any]) -> None:
         self.wfile.write(f"event: {name}\ndata: {json.dumps(data)}\n\n".encode("utf-8"))
