@@ -217,8 +217,8 @@
     navRed.classList.toggle('hidden', !red);
     navEval.classList.toggle('hidden', !ev);
     navImprove.classList.toggle('hidden', !imp);
-    var st = document.getElementById('nav-settings');
-    if (r.name === 'settings') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
+    var st = document.getElementById('nav-memory');
+    if (r.name === 'memory') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
     if (red) { renderRedSidebar(); return; }
     if (ev) { renderEvalSidebar(); return; }
     if (imp) { renderShipSidebar(); return; }
@@ -935,13 +935,9 @@
           return writeJson('POST', base + '/chats', { text: question.text, conversation_id: cid, route: route });
         }).then(function (c) { draw(c); renderConversations(); }, function (err) { thread.appendChild(el('p', 'muted', friendly(err))); });
       }
-      // a red team question is always answered by Claude Code started here, so it is only asked again
-      var options = ctx.attack ? [['launch', 'Ask again', avail.launch, 'Claude Code was not found on this machine']] : [
-        ['launch', 'Ask Claude Code', avail.launch, 'Claude Code was not found on this machine'],
-        ['agent', 'Wait for my own agent', true, '']
-      ];
+      // every question is answered by Claude Code started here, so a waiting one is only asked again
+      var options = [['launch', 'Ask again', avail.launch, 'Claude Code was not found on this machine']];
       options.forEach(function (o) {
-        if (o[0] === chat.route && !ctx.attack) return;
         var b = el('button', 'btn', o[1]); b.type = 'button';
         if (!o[2]) { b.disabled = true; b.title = o[3]; }
         b.addEventListener('click', function () { again(o[0]); });
@@ -986,7 +982,7 @@
   function memorySection(host) {
     function draw(m) {
       host.replaceChildren();
-      host.appendChild(el('h2', '', 'Memory'));
+      host.appendChild(el('h1', '', 'Memory'));
       host.appendChild(el('p', 'lede', 'Short notes VibeSecure keeps about you and your projects, shared by every conversation. Only notes you write or approve are kept.'));
       var card = el('div', 'card');
       m.pending.forEach(function (p) { card.appendChild(suggestion(p, reload)); });
@@ -1012,12 +1008,6 @@
     reload();
   }
 
-  // ---- settings: the two spend caps and who answers conversations ----
-  function putSettings(body) {
-    return fetch('/api/settings', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
-  }
-
   function field(label, hint, input) {
     var row = el('label', 'field');
     row.appendChild(el('span', 'field-label', label));
@@ -1026,46 +1016,14 @@
     return row;
   }
 
-  function settingsPage() {
-    message('Loading settings…');
-    api('/api/settings').then(function (s) {
-      if (route().name !== 'settings') return;
-      var page = el('div', 'page');
-      page.appendChild(el('h1', '', 'Settings'));
-      page.appendChild(el('p', 'lede', 'VibeSecure calls no model itself: questions go to your own coding agent.'));
-      var card = el('div', 'card');
-
-      var route_ = el('div', 'field');
-      route_.appendChild(el('span', 'field-label', 'Conversations are answered by'));
-      var choice = s.chat_route;
-      [['launch', 'Claude Code, started for you', s.launch_available ? 'VibeSecure starts Claude Code (read-only, inside the scan folder) and streams its answer. No waiting, and it uses your Claude plan.' : 'Claude Code was not found on this machine.'],
-       ['agent', 'Your coding agent, when you tell it', 'The default. Your question waits for your agent to pick it up. Tell it once: keep answering VibeSecure chat.']]
-        .forEach(function (o) {
-          var lab = el('label', 'radio');
-          var r = el('input'); r.type = 'radio'; r.name = 'route'; r.value = o[0]; r.checked = choice === o[0];
-          if (o[0] === 'launch' && !s.launch_available) r.disabled = true;
-          r.addEventListener('change', function () { choice = o[0]; });
-          lab.appendChild(r);
-          var t = el('span'); t.appendChild(el('span', '', o[1])); t.appendChild(el('span', 'small muted block', o[2]));
-          lab.appendChild(t);
-          route_.appendChild(lab);
-        });
-      card.appendChild(route_);
-
-      var save = el('button', 'btn', 'Save'); save.type = 'button';
-      var status = el('span', 'small muted'); status.style.marginLeft = '12px';
-      save.addEventListener('click', function () {
-        putSettings({ chat_route: choice }).then(function () {
-          status.textContent = 'Saved.';
-        }, function () { status.textContent = 'Could not save. Reopen the address vibesecure printed.'; });
-      });
-      card.appendChild(save); card.appendChild(status);
-      page.appendChild(card);
-      var mem = el('div'); page.appendChild(mem); memorySection(mem);
-      main.replaceChildren(page);
-    }, function () { message('Could not read the settings.'); });
+  // ---- memory: the notes every conversation shares. Chat is always answered by Claude Code started here (the user,
+  // 2026-11-26), so there is nothing else to set: this page replaced Settings ----
+  function memoryPage() {
+    var page = el('div', 'page');
+    var mem = el('div'); page.appendChild(mem); memorySection(mem);
+    main.replaceChildren(page);
   }
-  document.getElementById('nav-settings').addEventListener('click', function () { location.hash = '#/settings'; });
+  document.getElementById('nav-memory').addEventListener('click', function () { location.hash = '#/memory'; });
 
   // ---- red team (Attack phase): same pattern as the scan views, red/black, its own graph ----
   var tabScan = document.getElementById('tab-scan');
@@ -2489,7 +2447,7 @@
     }
     else if (r.name === 'attack-chat') attackChat(r.id, r.sub);
     else if (r.name === 'attack-new') attackNew();
-    else if (r.name === 'settings') settingsPage();
+    else if (r.name === 'memory' || r.name === 'settings') memoryPage();  // an old Settings link opens Memory
     else if (r.name === 'scan-new') scanNew();
     else if (r.name === 'job') jobView(r.id);
     else if (r.name === 'reports') report(r.id);

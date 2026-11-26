@@ -3,8 +3,8 @@
 Python standard library only. It listens on 127.0.0.1 and nothing else, wants a random token (given in the address it
 opens, then kept in a cookie), and refuses a request whose Host header is not this machine's (a web page on another
 site cannot reach it through DNS tricks). It serves a fixed list of files from the scan folders recorded in `runs.json`;
-the browser names a run by its id and a file by a fixed key, never by a path. What it changes (settings,
-memory, conversations, red team approvals) goes by a stricter route than reading: the cookie only, JSON only, this
+the browser names a run by its id and a file by a fixed key, never by a path. What it changes (memory,
+conversations, red team approvals) goes by a stricter route than reading: the cookie only, JSON only, this
 page's own origin. It starts a live red team session (attack/live.py, decided 2026-11-16) and, by the same strict route, a scan or an
 Evaluate job (cli/jobs.py: our own CLI as a child process, 2026-11-17); both live in this process and stop when it closes.
 No logic lives here: it hands out what the scan already wrote, and the engine's modules do the rest.
@@ -28,9 +28,7 @@ from vibesecure.attack import store as attack_store
 from vibesecure.attack.approve import write_decision
 from vibesecure.attack.ledger import Ledger
 from vibesecure.cache import snapshot
-from vibesecure.cache.content_hash_cache import default_cache_dir
 from vibesecure.cli import agent_runner, chats, jobs, map_ask, memory, runs
-from vibesecure.cli.settings import DEFAULTS, load_settings, save_settings
 from vibesecure.report.fix_prompt import fix_prompt
 from vibesecure.report.html import HTML_FILE, PAGE_MARK, PAGE_MARK_NAME
 from vibesecure.report.json_report import REPORT_FILE, SUMMARY_FILE
@@ -58,7 +56,7 @@ STATIC = {
 APP_POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 COOKIE = "vibesecure_token"
 HOSTS = {"127.0.0.1", "localhost"}
-MAX_BODY = 8192  # settings are three small fields; a question is at most 4,000 characters
+MAX_BODY = 8192  # a question is at most 4,000 characters
 MAX_ASK_BODY = 32768  # a question from the map page carries the cards it is about
 ASK_HEADER = "x-floorplan-token"  # the header floorplan's page sends its token in
 
@@ -328,10 +326,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, {"feature": ep.feature, "confirmed": ep.confirmed})
 
     def _settings(self) -> dict[str, Any]:
-        return {**load_settings(self._cache_dir()), "launch_available": agent_runner.available("claude-code")}
-
-    def _cache_dir(self) -> Path:
-        return self.server.cache_dir or default_cache_dir()
+        """What the chat needs to know: whether Claude Code is on this machine. Nothing here can be changed."""
+        return {"launch_available": agent_runner.available("claude-code")}
 
     def _write_body(self) -> dict[str, Any] | None:
         """The JSON body of a request that changes something, or None after an error has been sent. Stricter than
@@ -353,13 +349,6 @@ class _Handler(BaseHTTPRequestHandler):
                 return body
             self._json(HTTPStatus.BAD_REQUEST, {"error": "send a JSON object"})
         return None
-
-    def do_PUT(self) -> None:  # noqa: N802 (the name the base class calls)
-        if urlparse(self.path).path != "/api/settings":
-            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-        elif (body := self._write_body()) is not None:
-            save_settings(self._cache_dir(), {k: v for k, v in body.items() if k in DEFAULTS})
-            self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json")
 
     def _run_dir(self, rid: str) -> Path | None:
         run = runs.find_run(rid, self.server.cache_dir)
@@ -419,11 +408,10 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                # the page may pick the route for one question; Settings holds the default. A red team question is always
-                # answered by Claude Code started here (on Sonnet 4.6): the agent route's front door serves scans only.
-                asked = body.get("route")
-                route = "launch" if attack else asked if asked in chats.ROUTES else str(load_settings(self._cache_dir())["chat_route"])
-                if route == "launch" and not agent_runner.available("claude-code"):
+                # every question is answered by Claude Code started here (the user, 2026-11-26: "we will always only be
+                # using claude code nothing else"); there is no setting and no other route from the app
+                route = "launch"
+                if not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
                     return
                 cid = body.get("conversation_id")

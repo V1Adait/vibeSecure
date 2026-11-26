@@ -110,29 +110,14 @@ def put(srv: AppServer, body: object, headers: dict[str, str] | None = None) -> 
         return err.code
 
 
-def test_settings_hold_only_the_chat_route_and_a_damaged_file_gives_the_default(tmp_path: Path) -> None:
-    from vibesecure.cli.settings import SETTINGS_FILE, load_settings, save_settings
+def test_there_is_nothing_to_set_only_whether_claude_code_is_here(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli import agent_runner
 
-    assert load_settings(tmp_path) == {"chat_route": "agent"}
-    assert save_settings(tmp_path, {"scan_cap_usd": 99, "chat_route": "other", "extra": 1}) == {"chat_route": "agent"}
-    assert save_settings(tmp_path, {"chat_route": "launch"}) == {"chat_route": "launch"}
-    assert save_settings(tmp_path, {"chat_route": "key"}) == {"chat_route": "agent"}  # the API-key route no longer exists
-    (tmp_path / SETTINGS_FILE).write_text("{not json", encoding="utf-8")
-    assert load_settings(tmp_path) == {"chat_route": "agent"}
-
-
-def test_settings_can_be_saved_only_by_the_apps_own_page(server: tuple[AppServer, str]) -> None:
     srv, _ = server
-    assert put(srv, {"chat_route": "launch"}) == 200
+    monkeypatch.setattr(agent_runner, "available", lambda _n: True)
     status, body, _ = get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})
-    settings = json.loads(body)
-    assert status == 200 and settings["chat_route"] == "launch" and "OPENROUTER" not in body.decode()
-    assert set(settings) == {"chat_route", "launch_available"}  # no caps, no key
-    assert put(srv, {"chat_route": "agent"}, {"Cookie": ""}) == 401  # no cookie
-    assert put(srv, {"chat_route": "agent"}, {"Origin": "http://evil.example"}) == 403  # another site
-    assert put(srv, {"chat_route": "agent"}, {"Content-Type": "text/plain"}) == 403  # not a JSON request
-    assert put(srv, ["not", "an", "object"]) == 400
-    assert json.loads(get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})[1])["chat_route"] == "launch"
+    assert status == 200 and json.loads(body) == {"launch_available": True}  # no route, no caps, no key
+    assert put(srv, {"chat_route": "agent"}) != 200  # nothing can be written
 
 
 def post(srv: AppServer, rid: str, path: str, body: object, headers: dict[str, str] | None = None) -> tuple[int, dict]:  # type: ignore[type-arg]
@@ -145,22 +130,25 @@ def post(srv: AppServer, rid: str, path: str, body: object, headers: dict[str, s
         return err.code, json.loads(err.read())
 
 
-def test_a_question_goes_to_the_agent_queue_and_the_reply_comes_back_through_the_page(server: tuple[AppServer, str]) -> None:
-    from vibesecure.cli import chats
+def test_every_question_from_the_app_is_answered_by_claude_code_started_here(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli import agent_runner, chats
 
     srv, rid = server
-    status, chat = post(srv, rid, "/chats", {"text": "What matters most?"})
-    assert status == 200 and chat["route"] == "agent" and chat["messages"][0]["text"] == "What matters most?"
+    monkeypatch.setattr(agent_runner, "available", lambda _n: False)
+    assert post(srv, rid, "/chats", {"text": "What matters most?"}) == (409, {"error": "no_agent"})  # no Claude Code: said, not queued
+    monkeypatch.setattr(agent_runner, "available", lambda _n: True)
+    for asked in (None, "agent", "key", "nonsense"):  # the page cannot pick another route
+        status, chat = post(srv, rid, "/chats", {"text": "What matters most?", **({"route": asked} if asked else {})})
+        assert status == 200 and chat["route"] == "launch" and chat["messages"][0]["text"] == "What matters most?"
     out = Path(str(runs.find_run(rid, srv.cache_dir)["path"]))  # type: ignore[index]
-    assert chats.next_open(out, srv.cache_dir)["question"] == "What matters most?"  # type: ignore[index]
-    chats.reply(out, chat["id"], "Look at orders.", "agent", srv.cache_dir)  # what the MCP tool or `review chat --reply` does
-    got = json.loads(get(srv, f"/api/runs/{rid}/chats/{chat['id']}", {"Cookie": f"{COOKIE}=secret-token"})[1])
-    assert got["messages"][-1] == {**got["messages"][-1], "role": "assistant", "text": "Look at orders.", "by": "agent"}
-    assert json.loads(get(srv, f"/api/runs/{rid}/chats", {"Cookie": f"{COOKIE}=secret-token"})[1])[0]["waiting"] is False
+    assert chats.next_open(out, srv.cache_dir) is None  # nothing waits for another agent
 
 
-def test_chat_writes_need_the_cookie_the_apps_own_origin_json_and_a_real_conversation(server: tuple[AppServer, str]) -> None:
+def test_chat_writes_need_the_cookie_the_apps_own_origin_json_and_a_real_conversation(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli import agent_runner
+
     srv, rid = server
+    monkeypatch.setattr(agent_runner, "available", lambda _n: True)
     assert post(srv, rid, "/chats", {"text": "q"}, {"Cookie": ""})[0] == 401
     assert post(srv, rid, "/chats", {"text": "q"}, {"Origin": "http://evil.example"})[0] == 403
     assert post(srv, rid, "/chats", {"text": ""})[0] == 400
@@ -168,15 +156,6 @@ def test_chat_writes_need_the_cookie_the_apps_own_origin_json_and_a_real_convers
     assert post(srv, "nope", "/chats", {"text": "q"})[0] == 404
     assert get(srv, f"/api/runs/{rid}/chats/..%2F..%2Fx", {"Cookie": f"{COOKIE}=secret-token"})[0] == 404
     assert get(srv, f"/api/runs/{rid}/chats")[0] == 401
-
-
-def test_a_single_question_can_pick_its_route_without_changing_the_default(server: tuple[AppServer, str]) -> None:
-    srv, rid = server
-    status, chat = post(srv, rid, "/chats", {"text": "q", "route": "nonsense"})
-    assert status == 200 and chat["route"] == "agent"  # an unknown route falls back to the saved default
-    status, chat = post(srv, rid, "/chats", {"text": "q2", "route": "key"})
-    assert status == 200 and chat["route"] == "agent"  # so does the removed API-key route
-    assert json.loads(get(srv, "/api/settings", {"Cookie": f"{COOKIE}=secret-token"})[1])["chat_route"] == "agent"
 
 
 def test_the_launch_route_streams_an_agents_answer_and_traces_it_with_the_cost_it_reports(server: tuple[AppServer, str], monkeypatch: pytest.MonkeyPatch) -> None:
