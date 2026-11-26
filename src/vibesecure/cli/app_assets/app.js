@@ -715,6 +715,15 @@
     return d;
   }
 
+  // the red team's Results page reports its height, so the frame grows to fit and the screen scrolls as one page. Only a
+  // number is read, and only from the frame currently shown (its origin is null: the sandbox gives it none).
+  var resultsFrame = null;
+  window.addEventListener('message', function (e) {
+    if (!resultsFrame || e.source !== resultsFrame.contentWindow) return;
+    var h = e.data && e.data.vibesecureResultsHeight;
+    if (typeof h === 'number' && isFinite(h) && h > 0) resultsFrame.style.height = Math.min(Math.ceil(h), 200000) + 'px';
+  });
+
   // ---- chat ----
   var poller = null;
   var stream = null;
@@ -2324,6 +2333,7 @@
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
       frame.src = '/api/attacks/' + rid + '/graph';
+      resultsFrame = frame;
       // above the page: the prompt that fixes what the red team proved (only when something was proven)
       var fixHost = el('div', 'rt-fix');
       // a running session is still hashing its code in the background, so only an ended run is compared with the disk
@@ -2348,7 +2358,7 @@
           shown.lines = s.transcript.length; shown.partial = s.partial;
         }
         box.setDisabled(!s.running);
-        finish.disabled = stopB.disabled = !s.running;
+        finish.hidden = stopB.hidden = !s.running;  // an ended session has nothing to finish or stop
         note.textContent = s.running ? (s.cost_usd ? 'Spent so far on your plan: $' + s.cost_usd.toFixed(2) : '') : 'This session has ended. Ask about the run, or start a new one.';
       }
       function drawDetail(d) {

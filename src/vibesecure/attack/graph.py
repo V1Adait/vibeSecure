@@ -277,6 +277,8 @@ body{font-family:var(--sans);color:var(--text);font-size:14px;line-height:1.45;-
     #0a0506;
   background-attachment:fixed}
 main{max-width:880px;margin:0 auto;padding:36px 28px 56px}
+html.framed body{background:transparent;min-height:0}  /* inside the app: its own red canvas shows through, one page */
+html.framed main{padding-top:20px}
 .kind{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text-3)}
 h1{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15;margin:0}
 h1.bad{color:var(--accent-text)}
@@ -348,6 +350,17 @@ _JS = r"""
 const OUT={succeeded:['Vulnerability proven','proven','●'],unconfirmed:['Claimed, not confirmed','unconfirmed','◌'],failed:['App withstood','held','○'],blocked:['Blocked','blocked','–'],error:['Could not run','error','!'],pending:['Not run yet','pending','·']};
 function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
 const o=k=>OUT[k]||OUT.pending;
+// framed in the app: tell it the content's height (not the window's, which only grows), so the frame fits and the
+// app's screen scrolls as one page. A number only, to the parent; the page still reaches no network.
+(function(){
+  if(window.parent===window)return;
+  document.documentElement.classList.add('framed');
+  let last=0;
+  function post(){const m=document.querySelector('main');if(!m)return;const h=Math.ceil(m.getBoundingClientRect().height);if(h!==last){last=h;window.parent.postMessage({vibesecureResultsHeight:h},'*');}}
+  if(window.ResizeObserver)new ResizeObserver(post).observe(document.querySelector('main'));
+  window.addEventListener('load',post);
+  window.addEventListener('toggle',post,true);
+})();
 const plural=(n,one,many)=>n+' '+(n===1?one:(many||one+'s'));
 const cap=s=>{s=String(s==null?'':s);return s.charAt(0).toUpperCase()+s.slice(1);};
 function row(sym,symCls,name,meta,metaCls,body,cls){

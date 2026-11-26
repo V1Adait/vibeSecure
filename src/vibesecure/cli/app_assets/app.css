@@ -367,11 +367,11 @@ body.redteam .btn:hover { background: rgba(255, 80, 90, .14); }
 .rt-seg-badge { min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; text-align: center; border-radius: 999px; background: #e0484f; color: #fff; font-size: 11px; font-weight: 600; }
 .rt-seg-badge.hidden { display: none; }
 /* the Results screen is the attack web, served as its own page inside this frame */
-.rt-screen.graph-body { overflow: hidden; display: flex; flex-direction: column; }
+.rt-screen.graph-body { overflow-y: auto; display: flex; flex-direction: column; }  /* one scroll: the frame grows to its page's height */
 .rt-screen.graph-body.hidden { display: none; }
 .rt-fix:empty { display: none; }
 .rt-fix { padding: 0 16px 8px; }
-.rt-screen.graph-body iframe { flex: 1; min-height: 0; }
+.rt-screen.graph-body iframe { flex: none; min-height: 100%; }
 .rt-act { color: var(--muted); padding: 2px 4px 6px 10px; border-left: 2px solid rgba(255, 80, 90, .35); margin: 0 0 6px; overflow-wrap: anywhere; }
 .rt-note { padding: 4px 4px 0; }
 .rt-new { max-width: 760px; }
