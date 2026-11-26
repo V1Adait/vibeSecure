@@ -12,6 +12,7 @@ orchestrator decides from that (and the page state) whether an injection actuall
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
@@ -138,14 +139,17 @@ class BrowserDriver:
     # --- helpers (worker thread) ----------------------------------------------
     def _do(self, step: AttackStep, fn: Any) -> dict[str, Any]:
         self._ensure()
+        started = time.monotonic()
         try:
             result = self._ex.submit(fn).result()
         except Exception as exc:  # noqa: BLE001 - a Playwright error is a result to report, not a crash
             self.gate.ledger.update(step.id, outcome=Outcome.ERROR, detail=f"{exc.__class__.__name__}: {exc}"[:300])
             return {"id": step.id, "error": f"browser action failed: {exc.__class__.__name__}"}
-        self.gate.ledger.save_response(step.id, page_text(result))
+        self.gate.ledger.save_response(step.id, page_text(result), ms=round((time.monotonic() - started) * 1000))
         self.gate.ledger.update(step.id, outcome=Outcome.FAILED, detail=("dialog: " + "; ".join(result["dialogs"]))[:300] if result.get("dialogs") else "ok")
-        return {"id": step.id, **result}
+        from vibesecure.attack import honesty
+
+        return honesty.with_note(self.gate.ledger.run, {"id": step.id, **result})
 
     def _snapshot(self, status: int | None = None) -> dict[str, Any]:
         assert self._page is not None

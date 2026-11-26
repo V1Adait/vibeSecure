@@ -60,6 +60,9 @@ def run_attack(out_dir: Path, workdir: Path, map_dir: Path | None = None, timeou
 
     ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True))  # on demand (2026-11-25)
     to_recheck = recheck.for_attack(map_dir, out_dir)  # the scan's findings whose file changed since the scan (2026-11-25)
+    from vibesecure.attack import stages
+
+    stages.record(out_dir, map_dir, map_dir, ai_routes, routes.why_none(map_dir) if ai_routes is None else None, to_recheck)
     mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
     args = orchestrator_args(mcp_path, agents_path)
     prompt = orchestrator_prompt(ledger.run, map_available=map_dir is not None and (map_dir / "graph.json").is_file(), ai_routes=ai_routes, recheck=to_recheck)

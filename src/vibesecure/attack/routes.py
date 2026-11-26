@@ -263,6 +263,20 @@ def for_attack(scan_dir: Path | None, attack_dir: Path, say: Callable[[str], Non
     return [line(r) for r in rmap.ai()]
 
 
+def why_none(scan_dir: Path | None) -> str:
+    """Why a red team run has no AI-route classification, in a line."""
+    if scan_dir is None:
+        return "no scanned project was chosen"
+    scan = _scan(scan_dir)
+    if scan is None:
+        return "the scan is not finished or its project folder is gone"
+    if not scan[1]:
+        return "the scan found no routes"
+    if not agent_runner.available("claude-code"):
+        return "Claude Code was not found, so the routes could not be classified"
+    return "the classification did not finish"
+
+
 def for_run(attack_dir: Path) -> RouteMap | None:
     try:
         return RouteMap.model_validate_json((attack_dir / ATTACK_FILE).read_text(encoding="utf-8"))

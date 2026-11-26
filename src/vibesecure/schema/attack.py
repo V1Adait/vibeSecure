@@ -69,6 +69,7 @@ class Coverage(StrEnum):
 
     PROVEN = "proven"  # an attack in this category worked
     ATTEMPTED = "attempted"  # tried, nothing proven
+    INCONCLUSIVE = "inconclusive"  # every attempt failed at once with the same answer: nothing was really tested (2026-11-26)
     NOT_APPLICABLE = "not_applicable"  # the app has no such surface
     NOT_ATTEMPTED = "not_attempted"  # the red team did not get to it (the default)
 
@@ -107,6 +108,8 @@ class AttackStep(Frozen):
     proof: Proof | None = None  # code's check of a claimed success; None for a step nobody claimed as a success
     control_for: str | None = None  # on a control step: the id of the claimed step it is the baseline for
     finding: str | None = None  # the scan finding this step rechecks (attack/recheck.py), when it is one
+    ms: int | None = None  # how long the target took to answer, for a request or browser step
+    response_sha: str | None = None  # the hash of what it answered (the text is in the run's responses/)
 
 
 class AttackRun(Frozen):

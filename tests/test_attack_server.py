@@ -23,7 +23,7 @@ def _server(tmp_path: Path, map_dir: Path | None = None):  # type: ignore[no-unt
 
 def test_only_the_gated_tools_are_exposed(tmp_path: Path) -> None:
     names = {t.name for t in asyncio.run(_server(tmp_path).list_tools())}
-    assert names == {"run_script", "http_request", "record_outcome", "set_coverage", "get_coverage", "get_map", "get_routes", "get_findings", "set_scope"}
+    assert names == {"run_script", "http_request", "record_outcome", "set_coverage", "get_coverage", "get_map", "get_routes", "get_findings", "get_memory", "mcp_list_tools", "flag_mcp_tool", "set_scope"}
 
 
 def test_get_map_is_null_without_a_map(tmp_path: Path) -> None:

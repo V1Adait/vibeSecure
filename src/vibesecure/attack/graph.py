@@ -123,6 +123,20 @@ def rechecks(run: AttackRun, folder: Path | None) -> list[dict[str, Any]] | None
     return [{k: r[k] for k in keep} for r in recheck.states(run, items)]
 
 
+def honesty_data(run: AttackRun, folder: Path | None) -> dict[str, Any]:
+    """What the run had to work with, the areas code calls inconclusive, the longest stall, the red team's coverage calls
+    the steps overrule, and the MCP check (2026-11-26)."""
+    from vibesecure.attack import honesty, mcp_check, stages
+    from vibesecure.attack.coverage import shadow
+
+    table = coverage_table(run)
+    mcp = mcp_check.load(folder) if folder is not None else {"listings": [], "flags": []}
+    return {"stages": stages.load(folder, run), "inconclusive": [{"id": c, "name": owasp.ALL[c]} for c, v in table.items() if v.value == "inconclusive"],
+            "stall": honesty.longest_stall(run), "stall_at": honesty.STALL,
+            "shadow": [{**x, "name": owasp.ALL.get(x["category"], x["category"])} for x in shadow(run)],
+            "mcp": {"listings": [{"url": x["url"], "tools": len(x["tools"]), "changed": x["changed"]} for x in mcp["listings"]], "flags": mcp["flags"]}}  # fmt: skip
+
+
 def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, Any]:
     """The run as the web's data: surfaces, the OWASP categories tried on each (with their steps), the coverage, and the
     claims code did not confirm. `folder` is the run's folder, for the saved responses."""
@@ -173,6 +187,7 @@ def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, A
         "unconfirmed": unconfirmed(run, folder),
         "ai_routes": ai_routes(run, folder),
         "rechecks": rechecks(run, folder),
+        "honesty": honesty_data(run, folder),
     }
 
 
@@ -206,11 +221,14 @@ def page(run: AttackRun, folder: Path | None = None) -> str:
     <p class="meta">{escape(run.target_url)} · {escape(aim)} · {escape(run.mode.value)} · {escape(run.status)}</p>
     <ul id="stats"></ul>
   </header>
+  <section id="stages" hidden><h2>What this run had to work with</h2><div id="stagelist"></div></section>
+  <section id="honest" hidden><h2>Honesty checks</h2><div id="honestlist"></div></section>
   <section id="proven" hidden><h2>Proven</h2><div id="provenlist"></div></section>
   <section id="rechecked" hidden><h2>Fixes rechecked</h2>
     <p class="sub">The scan's findings whose file changed since the scan, tested again against the running app. "Held" means
     the attack failed this time, not that the code is right.</p>
     <div id="recheckedlist"></div></section>
+  <section id="mcp" hidden><h2>The app's MCP server</h2><div id="mcplist"></div></section>
   <section id="untested" hidden><h2>AI routes not tested</h2>
     <p class="sub" id="untestedsub"></p><div id="untestedlist"></div></section>
   <section id="unconf" hidden><h2>Claimed, not confirmed</h2>
@@ -276,6 +294,11 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.04);
 #provenlist .item{border-left:2px solid var(--accent);padding:2px 0 2px 12px;margin:0 0 10px}
 #provenlist .item b{font-weight:600}
 #provenlist .item span{color:var(--text-3);font-size:12.5px}
+.stage{margin:2px 0}
+.stage-none_found b,.stage-unavailable b{color:var(--text-3)}
+.warnc{color:var(--accent)}
+#mcplist .item{border-left:2px dashed var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
+#mcplist .item span{color:var(--text-3);font-size:12.5px}
 #recheckedlist .item{border-left:2px solid var(--text-3);padding:2px 0 2px 12px;margin:0 0 10px}
 #recheckedlist .item.rc-still_reproduces{border-left-color:var(--accent)}
 #recheckedlist .item span{color:var(--text-3);font-size:12.5px}
@@ -300,7 +323,7 @@ const o=k=>OUT[k]||OUT.pending;
   document.getElementById('subtext').textContent=v.sub;
   const c=DATA.coverage.counts;
   const S=document.getElementById('stats');
-  [['Proven',c.proven,c.proven>0],['Withstood',c.attempted,false],['Not applicable',c.not_applicable,false],['Not tested',c.not_attempted,false]].forEach(function(x){
+  [['Proven',c.proven,c.proven>0],['Withstood',c.attempted,false],['Inconclusive',c.inconclusive||0,false],['Not applicable',c.not_applicable,false],['Not tested',c.not_attempted,false]].filter(function(x){return x[0]!=='Inconclusive'||x[1];}).forEach(function(x){
     const li=document.createElement('li');if(x[2])li.className='hot';
     li.innerHTML='<b>'+esc(x[1])+'</b><span>'+esc(x[0])+'</span>';S.appendChild(li);});
 })();
@@ -327,6 +350,43 @@ function stepHtml(st){
     const first=p[1].steps.find(function(x){return x.outcome==='succeeded';})||p[1].steps[0];
     d.innerHTML='<b>'+esc(p[0].name)+' · '+esc(p[1].name)+'</b> <span>'+esc(p[1].id)+'</span>'+stepHtml(first);
     box.appendChild(d);});
+})();
+
+// what the run had to work with, and code's honesty checks: an empty or instant result never looks clean
+(function(){
+  const h=DATA.honesty||{};
+  const SS={had_input:'●',none_found:'○',unavailable:'–'};
+  if(h.stages&&h.stages.length){
+    document.getElementById('stages').hidden=false;
+    const box=document.getElementById('stagelist');
+    const NAME={map:'Code map',ai_routes:'AI routes',recheck:'Fixes to recheck',target:'The running app'};
+    h.stages.forEach(function(s){
+      const d=document.createElement('p');d.className='det stage stage-'+s.state;
+      d.innerHTML='<b>'+esc(SS[s.state]||'·')+' '+esc(NAME[s.stage]||s.stage)+'</b> '+esc(s.detail);box.appendChild(d);});
+  }
+  const notes=[];
+  (h.inconclusive||[]).forEach(function(c){notes.push('<b>'+esc(c.name)+' '+esc(c.id)+'</b>: inconclusive. Every attempt got the same answer in under 50 ms, so nothing was really tested.');});
+  if(h.stall>=h.stall_at)notes.push('<b>Stalled</b>: '+esc(h.stall)+' steps in a row brought no new target, area or outcome.');
+  (h.shadow||[]).forEach(function(x){notes.push('<b>'+esc(x.name)+' '+esc(x.category)+'</b>: the red team said '+esc(x.said.replace('_',' '))+'; its steps show '+esc(x.stands.replace('_',' '))+', which stands.');});
+  if(notes.length){
+    document.getElementById('honest').hidden=false;
+    const box=document.getElementById('honestlist');
+    notes.forEach(function(n){const d=document.createElement('p');d.className='det';d.innerHTML=n;box.appendChild(d);});
+  }
+  const m=h.mcp||{listings:[],flags:[]};
+  if(m.listings.length||m.flags.length){
+    document.getElementById('mcp').hidden=false;
+    const box=document.getElementById('mcplist');
+    m.listings.forEach(function(l){
+      let t='<b>'+esc(l.url)+'</b>: '+esc(l.tools)+' tool(s). ';
+      if(!l.changed)t+='First listing for this project.';
+      else if(!l.changed.added.length&&!l.changed.removed.length&&!l.changed.changed.length)t+='The same tools as the last run.';
+      else t+='<span class="warnc">Changed since the last run</span>: '+['added','removed','changed'].filter(function(k){return l.changed[k].length;}).map(function(k){return k+' '+l.changed[k].map(esc).join(', ');}).join('; ')+'.';
+      const d=document.createElement('p');d.className='det';d.innerHTML=t;box.appendChild(d);});
+    m.flags.forEach(function(f){
+      const d=document.createElement('div');d.className='item';
+      d.innerHTML='<b>'+esc(f.tool)+'</b> <span>description flagged: a note, not a proof</span><p class="det">'+esc(f.reason)+'</p><pre>'+esc(f.quote)+'</pre>';box.appendChild(d);});
+  }
 })();
 
 // the scan's findings rechecked: still reproduces first, in the accent; then held, not rechecked, not fixed yet

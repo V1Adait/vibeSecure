@@ -231,6 +231,10 @@ class Sessions:
 
         ai_routes = routes.for_attack(scan_dir or map_dir, out_dir, **(routes_kw or {}))
         to_recheck = recheck.for_attack(scan_dir or map_dir, out_dir)  # findings whose file changed since the scan
+        from vibesecure.attack import stages
+
+        stages.record(out_dir, scan_dir or map_dir, map_dir, ai_routes,
+                      routes.why_none(scan_dir or map_dir) if ai_routes is None else None, to_recheck)  # fmt: skip
         mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(

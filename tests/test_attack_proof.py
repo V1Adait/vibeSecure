@@ -47,6 +47,7 @@ def app() -> Iterator[str]:
         yield f"http://127.0.0.1:{httpd.server_address[1]}"
     finally:
         httpd.shutdown()
+        httpd.server_close()
 
 
 def _actions(tmp_path: Path, mode: AttackMode = AttackMode.AUTO, approver: Any = None) -> Actions:

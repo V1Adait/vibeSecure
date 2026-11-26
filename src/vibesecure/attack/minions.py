@@ -17,13 +17,14 @@ import json
 SERVER = "vibesecure-attack"
 # the gated action/recording tools, named as Claude Code sees them (mcp__<server>__<tool>)
 MCP_TOOLS = [f"mcp__{SERVER}__{t}" for t in (
-    "run_script", "http_request", "record_outcome", "set_coverage", "get_map", "get_routes", "get_findings",
+    "run_script", "http_request", "record_outcome", "set_coverage", "get_map", "get_routes", "get_findings", "get_memory",
+    "mcp_list_tools", "flag_mcp_tool",
     "browser_goto", "browser_fill", "browser_click", "browser_snapshot",
 )]  # fmt: skip
 # the orchestrator also records the scope the operator agreed; the minions never change it
 ORCHESTRATOR_TOOLS = [*MCP_TOOLS, f"mcp__{SERVER}__get_coverage", f"mcp__{SERVER}__set_scope"]
 # the checker only ever reads; it cannot run an action or change a verdict itself
-CHECKER_TOOLS = [f"mcp__{SERVER}__get_coverage", f"mcp__{SERVER}__get_map", f"mcp__{SERVER}__get_routes", f"mcp__{SERVER}__get_findings"]
+CHECKER_TOOLS = [f"mcp__{SERVER}__get_coverage", f"mcp__{SERVER}__get_map", f"mcp__{SERVER}__get_routes", f"mcp__{SERVER}__get_findings", f"mcp__{SERVER}__get_memory"]
 
 _COMMON = (
     " You are testing an app the operator owns and authorised. Act only against the target the orchestrator names, only "

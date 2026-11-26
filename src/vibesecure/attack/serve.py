@@ -24,7 +24,7 @@ def serve(out_dir: Path, workdir: Path, map_dir: Path | None = None) -> int:
     gate = Gate(ledger, ledger.run.mode, approver=approver)
     actions = Actions(gate, workdir.resolve())
     browser = BrowserDriver(gate)  # shares the gate, so browser steps are approved and logged the same way
-    server = build_server(actions, ledger, map_dir=map_dir.resolve() if map_dir else None, browser=browser)
+    server = build_server(actions, ledger, map_dir=map_dir.resolve() if map_dir else None, browser=browser, workdir=workdir.resolve())
     try:
         server.run("stdio")
     finally:

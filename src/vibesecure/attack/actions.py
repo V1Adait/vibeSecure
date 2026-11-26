@@ -14,10 +14,12 @@ running when the run ends.
 from __future__ import annotations
 
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+from vibesecure.attack import honesty
 from vibesecure.attack.gate import Gate
 from vibesecure.schema.attack import ActionKind, AttackClass, AttackStep, Outcome
 
@@ -99,11 +101,18 @@ class Actions:
 
         recheck.check_tag(self.gate.ledger.path.parent, finding)
         line = f"{method.upper()} {url}"
+        action = line + (f"\n{body}" if body else "")
+        if control_for is None and (headers or {}) == {} and (earlier := honesty.repeat_of(self.gate.ledger.run, action, owasp)) is not None:
+            # the same request again: not sent, and the person is not asked twice (2026-11-26)
+            return honesty.with_note(self.gate.ledger.run, {"id": earlier.id, "repeat": True,
+                    "note": f"identical to step {earlier.seq}, which was already sent: not sent again; its answer is below",
+                    "status": earlier.detail, "body": _trim(self._answer(earlier.id))})  # fmt: skip
         step = self.gate.submit(ActionKind.REQUEST, summary or line, line + (f"\n{body}" if body else ""), attack_class=attack_class,
                                 owasp=owasp, target=target or url, control_for=control_for, finding=finding)  # fmt: skip
         if not self.gate.may_run(step):
             return self._blocked(step)
         req = urllib.request.Request(url, method=method.upper(), data=body.encode() if body is not None else None, headers=headers or {})
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:  # noqa: S310 - the person gave this URL; it is the target
                 status, resp_headers, raw = resp.status, dict(resp.headers.items()), resp.read()
@@ -113,10 +122,15 @@ class Actions:
             self.gate.ledger.update(step.id, outcome=Outcome.ERROR, detail=f"{exc.__class__.__name__}: {exc}"[:300])
             return {"id": step.id, "error": f"request failed: {exc.__class__.__name__}"}
         full = raw.decode("utf-8", "replace")
-        self.gate.ledger.save_response(step.id, response_text(status, resp_headers, full))
+        self.gate.ledger.save_response(step.id, response_text(status, resp_headers, full), ms=round((time.monotonic() - started) * 1000))
         text = _trim(full)
         self.gate.ledger.update(step.id, outcome=Outcome.FAILED, detail=f"{status}")
-        return {"id": step.id, "status": status, "headers": resp_headers, "body": text}
+        return honesty.with_note(self.gate.ledger.run, {"id": step.id, "status": status, "headers": resp_headers, "body": text})
+
+    def _answer(self, sid: str) -> str:
+        """An earlier step's saved body (the text after the status line and headers)."""
+        saved = self.gate.ledger.response(sid) or ""
+        return saved.split("\n\n", 1)[1] if "\n\n" in saved else saved
 
     def record_outcome(self, step_id: str, succeeded: bool, detail: str, evidence: str = "", control: object = None,
                        browser: object = None) -> dict[str, object]:  # fmt: skip

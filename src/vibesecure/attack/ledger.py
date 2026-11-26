@@ -129,14 +129,18 @@ class Ledger:
     def responses_dir(self) -> Path:
         return self.path.parent / RESPONSES
 
-    def save_response(self, sid: str, text: str) -> None:
+    def save_response(self, sid: str, text: str, ms: int | None = None) -> None:
         """What one request or browser step got back, kept so a claimed success can be checked against its control. Only
-        the run folder is written; the text is trimmed, never the person's secrets beyond what the app sent back."""
+        the run folder is written; the text is trimmed, never the person's secrets beyond what the app sent back. The step
+        keeps the answer's hash and how long it took (the honesty checks, 2026-11-26)."""
         folder = self.responses_dir()
         folder.mkdir(parents=True, exist_ok=True)
         body = text[:MAX_RESPONSE]
-        data = {"sha256": hashlib.sha256(body.encode("utf-8", "replace")).hexdigest(), "text": body}
-        (folder / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
+        sha = hashlib.sha256(body.encode("utf-8", "replace")).hexdigest()
+        (folder / f"{sid}.json").write_text(json.dumps({"sha256": sha, "text": body}), encoding="utf-8")
+        steps = [s.model_copy(update={"ms": ms, "response_sha": sha}) if s.id == sid else s for s in self.run.steps]
+        self.run = self.run.model_copy(update={"steps": steps})
+        self._write()
 
     def response(self, sid: str) -> str | None:
         try:
