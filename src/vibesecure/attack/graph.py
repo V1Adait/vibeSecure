@@ -177,7 +177,7 @@ def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, A
             "proven": c["proven"], "probed": probed, "total": total,
             "head": (f"{c['proven']} vulnerabilit{'y' if c['proven'] == 1 else 'ies'} proven" if c["proven"]
                      else ("Nothing proven yet" if run.status == "running" else "Nothing proven")),
-            "sub": (f"{probed} of {total} OWASP areas probed" + ("" if c["proven"] else " — all withstood")) if probed
+            "sub": (f"{probed} of {total} OWASP areas probed" + ("" if c["proven"] else ", all withstood")) if probed
                    else ("Probing not started yet" if run.status == "running" else "No areas probed"),
         },
         "surfaces": surfaces,

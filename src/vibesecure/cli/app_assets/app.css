@@ -174,6 +174,27 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margi
 .msg { margin: 0 0 18px; max-width: 86%; }
 .msg.user { margin-left: auto; background: var(--side); border-radius: 18px; padding: 9px 15px; width: fit-content; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* an agent's Markdown, as blocks (app.js rich()) */
+.msg-text.md { white-space: normal; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md-p { margin: 0 0 10px; white-space: pre-wrap; line-height: 1.55; }
+.md-h { font-weight: 650; letter-spacing: -.01em; margin: 16px 0 6px; line-height: 1.3; }
+.md-h1 { font-size: 17px; }
+.md-h2 { font-size: 15.5px; }
+.md-h3 { font-size: 14px; }
+.md-list { margin: 0 0 10px; padding-left: 22px; line-height: 1.55; }
+.md-list li + li { margin-top: 3px; }
+.md-list li::marker { color: var(--muted); }
+.md-pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .22); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+.md-hr { border: 0; height: 1px; background: var(--line); margin: 14px 0; }
+.md-table { overflow-x: auto; margin: 0 0 10px; border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); }
+.md-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.md-table th, .md-table td { text-align: left; vertical-align: top; padding: 7px 11px; }
+.md-table th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+.md-table tr + tr td { border-top: .5px solid var(--line); }
+.md-table th { border-bottom: .5px solid var(--line); }
+.md code { font-size: .92em; padding: 1px 5px; border-radius: 6px; background: rgba(127, 127, 127, .16); }
 .msg-by { margin-top: 4px; }
 .notice { margin: 8px 0 18px; }
 .notice p { margin: 0 0 8px; }
@@ -372,7 +393,11 @@ body.redteam .btn:hover { background: rgba(255, 80, 90, .14); }
 .rt-fix:empty { display: none; }
 .rt-fix { padding: 0 16px 8px; }
 .rt-screen.graph-body iframe { flex: none; min-height: 100%; }
-.rt-act { color: var(--muted); padding: 2px 4px 6px 10px; border-left: 2px solid rgba(255, 80, 90, .35); margin: 0 0 6px; overflow-wrap: anywhere; }
+/* the red team's tool calls, as one compact log between messages */
+.rt-act { color: var(--muted); font-size: 12px; line-height: 1.55; padding: 1px 0; margin: 0; overflow-wrap: anywhere; }
+.rt-act + .msg { margin-top: 16px; }
+.msg + .rt-act { margin-top: -6px; }
+body.redteam .msg.user { background: rgba(255, 255, 255, .07); box-shadow: 0 0 0 .5px rgba(255, 80, 90, .18); }
 .rt-note { padding: 4px 4px 0; }
 .rt-new { max-width: 760px; }
 .rt-new > .composer-wrap { margin-top: 24px; }

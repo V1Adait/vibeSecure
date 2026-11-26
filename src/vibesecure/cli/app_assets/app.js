@@ -27,6 +27,55 @@
     }
     if (last < text.length) node.appendChild(document.createTextNode(text.slice(last)));
   }
+  // An agent's answer as Markdown blocks (headings, lists, tables, code blocks, paragraphs), also built as elements and
+  // never as HTML; inline marks go through inline(). Anything it does not recognise stays as plain text.
+  var LIST_ITEM = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/;
+  var TABLE_ROW = /^\s*\|.*\|\s*$/;
+  function mdCells(row) { return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
+  function mdTable(rows) {
+    var wrap = el('div', 'md-table'), t = el('table');
+    var sep = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
+    rows.forEach(function (r, k) {
+      if (sep && k === 1) return;
+      var tr = el('tr');
+      mdCells(r).forEach(function (c) { var cell = el(sep && k === 0 ? 'th' : 'td'); inline(cell, c); tr.appendChild(cell); });
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+    return wrap;
+  }
+  function rich(node, text) {
+    node.replaceChildren();
+    var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    var i = 0, para = [], m;
+    function flush() { if (para.length) { var p = el('p', 'md-p'); inline(p, para.join('\n')); node.appendChild(p); para = []; } }
+    while (i < lines.length) {
+      var ln = lines[i];
+      if (/^\s*```/.test(ln)) {
+        flush(); var code = []; i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
+        i++; node.appendChild(el('pre', 'mono md-pre', code.join('\n'))); continue;
+      }
+      if ((m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(ln))) {
+        flush(); var h = el('div', 'md-h md-h' + Math.min(m[1].length, 3)); inline(h, m[2]); node.appendChild(h); i++; continue;
+      }
+      if (TABLE_ROW.test(ln)) {
+        flush(); var rows = [];
+        while (i < lines.length && TABLE_ROW.test(lines[i])) rows.push(lines[i++]);
+        node.appendChild(mdTable(rows)); continue;
+      }
+      if ((m = LIST_ITEM.exec(ln))) {
+        flush(); var list = el(m[1] ? 'ol' : 'ul', 'md-list');
+        if (m[1] && m[1] !== '1') list.start = parseInt(m[1], 10);
+        while (i < lines.length && (m = LIST_ITEM.exec(lines[i]))) { var li = el('li'); inline(li, m[2]); list.appendChild(li); i++; }
+        node.appendChild(list); continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(ln)) { flush(); node.appendChild(el('hr', 'md-hr')); i++; continue; }
+      if (!ln.trim()) { flush(); i++; continue; }
+      para.push(ln.trim()); i++;
+    }
+    flush();
+  }
   function api(path) {
     return fetch(path, { credentials: 'same-origin' }).then(function (r) {
       if (!r.ok) return r.json().catch(function () { return {}; }).then(function (b) { var e = new Error(String(r.status)); e.code = b.error; throw e; });
@@ -43,6 +92,7 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function capFirst(s) { s = String(s == null ? '' : s); return s.charAt(0).toUpperCase() + s.slice(1); }
   function sevRank(s) { var i = SEVERITIES.indexOf(s); return i < 0 ? SEVERITIES.length : i; }
 
   var shell = document.getElementById('shell');
@@ -143,13 +193,13 @@
       attacks.forEach(function (a) {
         var row = el('a', 'row');
         row.href = '#/attack/' + a.id;
-        row.title = a.target + ' — ' + a.counts.proven + ' proven, ' + a.counts.attempted + ' attempted';
+        row.title = a.target + ': ' + a.counts.proven + ' proven, ' + a.counts.attempted + ' attempted';
         if (r.name === 'attack' && a.id === current) row.setAttribute('aria-current', 'page');
         var t = el('div', 't');
         t.appendChild(el('span', 'dot ' + (a.counts.proven ? 'issues_found' : a.status === 'running' ? 'incomplete' : 'no_issues_found')));
         t.appendChild(el('span', '', a.target));
         row.appendChild(t);
-        row.appendChild(el('div', 's label', a.mode + ' · ' + when(a.date)));
+        row.appendChild(el('div', 's label', when(a.date)));
         attackList.appendChild(row);
       });
       if (r.name === 'attack') attacksBtn.setAttribute('aria-current', 'page'); else attacksBtn.removeAttribute('aria-current');
@@ -567,7 +617,7 @@
       card.hidden = false;
       card.appendChild(el('b', '', 'Out of date'));
       var why = files.length ? plural(files.length, 'file', 'files') + ' changed since this run' + (res.commit ? ' (recorded at commit ' + String(res.commit).slice(0, 12) + ')' : '') + '. Run it again to check the code as it is now.'
-        : (res.reason || 'This run cannot be matched to the code on disk.') + '. Run it again to check the code as it is now.';
+        : capFirst(String(res.reason || 'This run cannot be matched to the code on disk').replace(/\.$/, '')) + '. Run it again to check the code as it is now.';
       card.appendChild(el('p', 'small muted', why));
       if (!files.length) return;
       var list = el('div', 'small mono fresh-files');
@@ -797,7 +847,7 @@
 
   function bubble(m) {
     var b = el('div', 'msg ' + m.role);
-    var bt = el('div', 'msg-text'); inline(bt, m.text || ''); b.appendChild(bt);
+    var bt = el('div', 'msg-text' + (m.role === 'assistant' ? ' md' : '')); (m.role === 'assistant' ? rich : inline)(bt, m.text || ''); b.appendChild(bt);
     if (m.role === 'assistant') b.appendChild(el('div', 'msg-by small muted', m.by === 'agent' ? 'Your coding agent' : m.by === 'claude-code' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
     if (m.cancelled) b.appendChild(el('div', 'msg-by small muted', 'Withdrawn'));
     return b;
@@ -835,13 +885,13 @@
     // the key route: the answer streams in over server-sent events
     function liveAnswer(chat, host) {
       var live = el('div', 'msg assistant');
-      var text = el('div', 'msg-text'); live.appendChild(text); var raw = '';
+      var text = el('div', 'msg-text md'); live.appendChild(text); var raw = '';
       live.appendChild(el('div', 'msg-by small muted', chat.route === 'launch' ? 'Claude Code, started by VibeSecure' : 'VibeSecure · your API key'));
       host.appendChild(live);
       stream = new EventSource(base + '/chats/' + cid + '/stream');
       stream.onmessage = function (e) {
         var ev; try { ev = JSON.parse(e.data); } catch (x) { return; }
-        if (ev.delta) { raw += ev.delta; inline(text, raw); thread.scrollTop = thread.scrollHeight; }
+        if (ev.delta) { raw += ev.delta; rich(text, raw); thread.scrollTop = thread.scrollHeight; }
         else if (ev.done !== undefined) { stopLive(); reload(); }
         else if (ev.error) { stopLive(); failed(chat, host, live, friendly({ code: ev.error, message: ev.error })); }
       };
@@ -2190,7 +2240,7 @@
   function attackEmpty() {
     var p = el('div', 'page rt-empty');
     p.appendChild(el('h1', '', 'Red team'));
-    p.appendChild(el('p', 'lede', 'Attack your running app across the OWASP Web, LLM and Agentic Top 10: one feature, several features together, or the whole app. You tell the red team what to test in a chat; it proposes a plan, waits for your go-ahead, and in manual mode you approve each script and request before it runs.'));
+    p.appendChild(el('p', 'lede', 'Attack your running app across the OWASP Web, LLM and Agentic Top 10. The red team proposes a plan and waits for your go-ahead. In manual mode you approve each script and request before it runs.'));
     p.appendChild(startButton());
     return p;
   }
@@ -2200,7 +2250,7 @@
     stopLive();
     var p = el('div', 'page rt-new');
     p.appendChild(el('h1', '', 'New red team run'));
-    p.appendChild(el('p', 'lede', 'Say what to test: one feature, several features together, or the whole app. The red team (Claude Code on Opus 4.6) proposes a plan first and waits for you before it acts. You can steer it in the chat while it works.'));
+    p.appendChild(el('p', 'lede', 'The red team (Claude Code on Opus 4.6) proposes a plan and waits for your go-ahead before it acts. You can steer it in the chat while it works.'));
     var card = el('div', 'card');
     var proj = el('select', 'rt-sel');
     var none = el('option', '', 'No scanned project'); none.value = ''; proj.appendChild(none);
@@ -2212,8 +2262,8 @@
     var mode = 'manual';
     var modes = el('div', 'field');
     modes.appendChild(el('span', 'field-label', 'Approval'));
-    [['manual', 'Manual', 'You approve each script and request before it runs. The default.'],
-     ['auto', 'Auto', 'Actions run without asking; every one is still logged on the attack path.']].forEach(function (o) {
+    [['manual', 'Manual', 'You approve each script and request before it runs.'],
+     ['auto', 'Auto', 'Actions run without asking. Each one is still logged.']].forEach(function (o) {
       var lab = el('label', 'radio');
       var r = el('input'); r.type = 'radio'; r.name = 'rt-mode'; r.value = o[0]; r.checked = o[0] === mode;
       r.addEventListener('change', function () { mode = o[0]; });
@@ -2260,8 +2310,7 @@
   function liveLine(m) {
     if (m.role === 'activity') return el('div', 'rt-act small mono', m.text);
     var b = el('div', 'msg ' + (m.role === 'operator' ? 'user' : 'assistant'));
-    var t = el('div', 'msg-text'); inline(t, m.text || ''); b.appendChild(t);
-    if (m.role === 'agent') b.appendChild(el('div', 'msg-by small muted', 'Red team · Claude Code (Opus 4.6)'));
+    var t = el('div', 'msg-text' + (m.role === 'agent' ? ' md' : '')); (m.role === 'agent' ? rich : inline)(t, m.text || ''); b.appendChild(t);
     return b;
   }
 
@@ -2329,7 +2378,7 @@
       // the Results screen is the attack web, served as its own page and framed like the scan's map: a null origin, its
       // own Content-Security-Policy, no network. It is rebuilt on disk as the run grows, so we reload it when steps change.
       var frame = document.createElement('iframe');
-      frame.title = 'Attack web of ' + run.target;
+      frame.title = 'Results for ' + run.target;
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
       frame.src = '/api/attacks/' + rid + '/graph';
@@ -2362,7 +2411,8 @@
         note.textContent = s.running ? (s.cost_usd ? 'Spent so far on your plan: $' + s.cost_usd.toFixed(2) : '') : 'This session has ended. Ask about the run, or start a new one.';
       }
       function drawDetail(d) {
-        facts.textContent = plural(d.steps.length, 'step', 'steps') + ' · ' + d.mode + ' mode · ' + d.status;
+        var n = plural(d.steps.length, 'step', 'steps');
+        facts.textContent = d.status === 'running' ? 'Running, ' + n + ' so far' : capFirst(d.status) + ' after ' + n;
         var np = (d.pending || []).length;
         pendBadge.textContent = String(np);
         pendBadge.classList.toggle('hidden', !np);
