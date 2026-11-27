@@ -1,4 +1,4 @@
-"""The red team's recheck of the scan's fixed findings (docs/decisions.md, 2026-11-19, settled 2026-11-25/26).
+"""The red team's recheck of the scan's fixed findings.
 
 At the start of a red team run, code lists the scan's security-review findings that carry an attack hypothesis, and
 marks each one whose file changed since the scan (from the scan's saved file hashes, cache/snapshot.py): those are the
@@ -12,7 +12,7 @@ Each finding's state is decided by code from its steps (control steps never coun
 - not rechecked: its file changed, but no step for it ran;
 - not fixed yet: its file has not changed since the scan.
 A held recheck is never called "fixed": it shows one attack failed, not that the code is right. The scan's own report is
-never changed (2026-11-26).
+never changed.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def from_scan(scan_dir: Path) -> list[dict[str, Any]] | None:
             continue
         out.append({"id": f.id, "title": f.title[:200], "severity": f.severity.value, "file": f.evidence.file,
                     "line": f.evidence.start_line, "owasp": [str(o) for o in f.attrs.get("owasp") or []],  # type: ignore[union-attr]
-                    "attack": attack.strip()[:800], "changed": f.evidence.file in changed and snap is not None})  # fmt: skip
+                    "attack": attack.strip()[:800], "changed": f.evidence.file in changed and snap is not None})
     return out[:MAX_FINDINGS] or None
 
 
@@ -97,5 +97,5 @@ def states(run: AttackRun, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         else:
             state = "not_rechecked"
         out.append({**i, "state": state, "steps": [{"seq": s.seq, "summary": s.summary[:200], "outcome": s.outcome.value,
-                                                    "detail": s.detail[:300]} for s in steps]})  # fmt: skip
+                                                    "detail": s.detail[:300]} for s in steps]})
     return sorted(out, key=lambda x: STATES.index(x["state"]))

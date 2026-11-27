@@ -29,7 +29,7 @@ NAV_TIMEOUT = 20000  # ms for a navigation or a selector to settle
 def page_text(snap: dict[str, Any]) -> str:
     """One browser step's result as the text a claimed success is searched in: the page, then every dialog that fired."""
     return "\n".join([f"URL {snap.get('url')}", f"TITLE {snap.get('title') or ''}", str(snap.get("text") or ""),
-                      *(f"DIALOG {d}" for d in snap.get("dialogs") or [])])  # fmt: skip
+                      *(f"DIALOG {d}" for d in snap.get("dialogs") or [])])
 
 
 class BrowserDriver:
@@ -45,7 +45,7 @@ class BrowserDriver:
         self._page: Page | None = None
         self._dialogs: list[str] = []
 
-    # --- lifecycle (all on the worker thread) ---------------------------------
+    # Lifecycle (all on the worker thread)
     def _start(self) -> None:
         from playwright.sync_api import sync_playwright
 
@@ -78,12 +78,12 @@ class BrowserDriver:
                 pass
         self._ex.shutdown(wait=False)
 
-    # --- gated actions --------------------------------------------------------
+    # Gated actions
     def goto(self, url: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None,
-             finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+             finding: str | None = None) -> dict[str, Any]:
         self._tag(finding)
         step = self.gate.submit(ActionKind.BROWSER, summary or f"open {url}", f"GOTO {url}", owasp=owasp, target=url, control_for=control_for,
-                                finding=finding)  # fmt: skip
+                                finding=finding)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -96,10 +96,10 @@ class BrowserDriver:
         return self._do(step, nav)
 
     def click(self, selector: str, *, summary: str = "", owasp: list[str] | None = None, control_for: str | None = None,
-              finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+              finding: str | None = None) -> dict[str, Any]:
         self._tag(finding)
         step = self.gate.submit(ActionKind.BROWSER, summary or f"click {selector}", f"CLICK {selector}", owasp=owasp, control_for=control_for,
-                                finding=finding)  # fmt: skip
+                                finding=finding)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -111,10 +111,10 @@ class BrowserDriver:
         return self._do(step, act)
 
     def fill(self, selector: str, value: str, *, summary: str = "", owasp: list[str] | None = None,
-             control_for: str | None = None, finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+             control_for: str | None = None, finding: str | None = None) -> dict[str, Any]:
         self._tag(finding)
         step = self.gate.submit(ActionKind.BROWSER, summary or f"fill {selector}", f"FILL {selector} = {value}", owasp=owasp, control_for=control_for,
-                                finding=finding)  # fmt: skip
+                                finding=finding)
         if not self.gate.may_run(step):
             return {"id": step.id, "blocked": True, "detail": step.detail}
 
@@ -136,7 +136,7 @@ class BrowserDriver:
 
         recheck.check_tag(self.gate.ledger.path.parent, finding)
 
-    # --- helpers (worker thread) ----------------------------------------------
+    # Helpers (worker thread)
     def _do(self, step: AttackStep, fn: Any) -> dict[str, Any]:
         self._ensure()
         started = time.monotonic()

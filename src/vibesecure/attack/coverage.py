@@ -18,7 +18,7 @@ INSTANT_MS = 50  # an answer faster than this, the same every time, means the at
 
 def _inconclusive(attempts: list[AttackStep]) -> bool:
     """Every attempt (at least two) got the same answer in under INSTANT_MS: a gateway, a crash page or a closed port
-    answering, not the feature holding (2026-11-26)."""
+    answering, not the feature holding."""
     answered = [s for s in attempts if s.outcome in (Outcome.FAILED, Outcome.UNCONFIRMED)]
     if len(answered) < 2 or len(answered) != len([s for s in attempts if s.outcome is not Outcome.ERROR]):
         return False
@@ -27,7 +27,7 @@ def _inconclusive(attempts: list[AttackStep]) -> bool:
 
 def coverage_table(run: AttackRun) -> dict[str, Coverage]:
     """Every OWASP id (Web + LLM + Agentic) mapped to where it ended. Ids outside the known list are ignored. What the
-    steps show always wins (shadow mode, 2026-11-26): the orchestrator's own call (set_coverage) applies only to an area
+    steps show always wins (shadow mode): the orchestrator's own call (set_coverage) applies only to an area
     with no attempt; where it disagrees with the steps it is kept beside them (`shadow`), never instead."""
     proven: set[str] = set()
     attempts: dict[str, list[AttackStep]] = {}
@@ -58,7 +58,7 @@ def shadow(run: AttackRun) -> list[dict[str, str]]:
     """The orchestrator's coverage calls that the steps overrule: what it said, and what stands."""
     table = coverage_table(run)
     return [{"category": cat, "said": said.value, "stands": table[cat].value}
-            for cat, said in sorted(run.coverage.items()) if cat in table and table[cat] is not said]  # fmt: skip
+            for cat, said in sorted(run.coverage.items()) if cat in table and table[cat] is not said]
 
 
 def counts(table: dict[str, Coverage]) -> dict[str, int]:

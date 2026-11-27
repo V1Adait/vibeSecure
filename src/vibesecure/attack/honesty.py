@@ -1,4 +1,4 @@
-"""The red team's stall and honesty checks, by code (docs/decisions.md, 2026-11-26).
+"""The red team's stall and honesty checks, by code.
 
 - **No repeats:** a request identical to one already sent (same method, URL, headers and body) is not sent again; the
   earlier result comes back with a note, and the person is not asked to approve it twice. Requests tagged LLM10 (unbounded

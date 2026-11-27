@@ -33,7 +33,7 @@ def orchestrator_args(mcp_path: Path, agents_path: Path, model: str = "claude-op
     removes the code-running and web tools; the orchestrator acts only through our gated MCP tools, plus Task to delegate
     to the minions. `--strict-mcp-config` loads no MCP server but ours; `dontAsk` refuses anything that would still prompt
     (our tools are pre-allowed and do their own gating). `live` keeps the session open for the operator's messages: each
-    stream-json line on stdin is one more turn, and closing stdin ends it (checked on 2.1.325, 2026-11-16)."""
+    stream-json line on stdin is one more turn, and closing stdin ends it (checked on 2.1.325)."""
     return [
         "-p", *(["--input-format", "stream-json"] if live else []), "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--model", model,
@@ -41,4 +41,4 @@ def orchestrator_args(mcp_path: Path, agents_path: Path, model: str = "claude-op
         "--agents", str(agents_path),
         "--allowedTools", "Task", *ORCHESTRATOR_TOOLS,
         "--permission-mode", "dontAsk", "--disable-slash-commands", "--no-session-persistence",
-    ]  # fmt: skip
+    ]

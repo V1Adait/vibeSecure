@@ -30,14 +30,14 @@ class Gate:
 
     def submit(self, kind: ActionKind, summary: str, action: str, *, attack_class: AttackClass | None = None,
                owasp: list[str] | None = None, target: str | None = None, control_for: str | None = None,
-               finding: str | None = None) -> AttackStep:  # fmt: skip
+               finding: str | None = None) -> AttackStep:
         """Record the action and decide whether it may run. The caller runs it only when the returned step's approval is
         APPROVED or AUTO, then calls `ledger.update(step.id, outcome=..., detail=...)` with the result."""
         if self.mode is AttackMode.AUTO:
             return self.ledger.add(kind, summary, action, attack_class=attack_class, owasp=owasp, target=target, approval=Approval.AUTO,
-                                   control_for=control_for, finding=finding)  # fmt: skip
+                                   control_for=control_for, finding=finding)
         step = self.ledger.add(kind, summary, action, attack_class=attack_class, owasp=owasp, target=target, approval=Approval.PENDING,
-                               control_for=control_for, finding=finding)  # fmt: skip
+                               control_for=control_for, finding=finding)
         if self.approver is None:
             return self.ledger.update(step.id, approval=Approval.REJECTED, outcome=Outcome.BLOCKED, detail="no approver: rejected")
         try:

@@ -4,7 +4,7 @@ These are the only ways the orchestrator can touch the outside world: run a shel
 target. Each one goes through the gate first (the person approves it in manual mode; it is logged in auto mode) and runs
 only if approved. Results are trimmed before they go back, so a huge response body cannot blow up the model's context or
 the token bill. The orchestrator says whether an attack worked with `record_outcome`; a claimed success counts only once
-code confirms it against a control request (attack/proof.py, 2026-11-25).
+code confirms it against a control request (attack/proof.py).
 
 Stdlib only: `subprocess` for scripts, `urllib` for requests. No new dependency, no network beyond the target the person
 gave. Starting the app is a long-running process, so a script can be run in the background; `close()` stops any still
@@ -63,7 +63,7 @@ class Actions:
             proc = subprocess.run(
                 command, shell=True, cwd=self.workdir, capture_output=True, text=True,
                 timeout=SCRIPT_TIMEOUT, errors="replace",
-            )  # fmt: skip
+            )
         except subprocess.TimeoutExpired:
             self.gate.ledger.update(step.id, outcome=Outcome.ERROR, detail=f"timed out after {SCRIPT_TIMEOUT}s")
             return {"id": step.id, "error": f"timed out after {SCRIPT_TIMEOUT}s"}
@@ -93,7 +93,7 @@ class Actions:
 
     def http_request(self, method: str, url: str, *, headers: dict[str, str] | None = None, body: str | None = None,
                      summary: str = "", attack_class: AttackClass | None = None, owasp: list[str] | None = None, target: str | None = None,
-                     control_for: str | None = None, finding: str | None = None) -> dict[str, object]:  # fmt: skip
+                     control_for: str | None = None, finding: str | None = None) -> dict[str, object]:
         """Send one HTTP request to the target, but only after approval. Returns the status, response headers and a trimmed
         body. A transport error is reported, not raised. The whole response is kept in the run folder (ledger.save_response)
         so a claimed success can be checked against its control. `finding` tags a recheck of one of the scan's findings."""
@@ -103,12 +103,12 @@ class Actions:
         line = f"{method.upper()} {url}"
         action = line + (f"\n{body}" if body else "")
         if control_for is None and (headers or {}) == {} and (earlier := honesty.repeat_of(self.gate.ledger.run, action, owasp)) is not None:
-            # the same request again: not sent, and the person is not asked twice (2026-11-26)
+            # the same request again: not sent, and the person is not asked twice
             return honesty.with_note(self.gate.ledger.run, {"id": earlier.id, "repeat": True,
                     "note": f"identical to step {earlier.seq}, which was already sent: not sent again; its answer is below",
-                    "status": earlier.detail, "body": _trim(self._answer(earlier.id))})  # fmt: skip
+                    "status": earlier.detail, "body": _trim(self._answer(earlier.id))})
         step = self.gate.submit(ActionKind.REQUEST, summary or line, line + (f"\n{body}" if body else ""), attack_class=attack_class,
-                                owasp=owasp, target=target or url, control_for=control_for, finding=finding)  # fmt: skip
+                                owasp=owasp, target=target or url, control_for=control_for, finding=finding)
         if not self.gate.may_run(step):
             return self._blocked(step)
         req = urllib.request.Request(url, method=method.upper(), data=body.encode() if body is not None else None, headers=headers or {})
@@ -133,7 +133,7 @@ class Actions:
         return saved.split("\n\n", 1)[1] if "\n\n" in saved else saved
 
     def record_outcome(self, step_id: str, succeeded: bool, detail: str, evidence: str = "", control: object = None,
-                       browser: object = None) -> dict[str, object]:  # fmt: skip
+                       browser: object = None) -> dict[str, object]:
         """The orchestrator's verdict on a step it ran. A failure is recorded as it says; a claimed success counts only once
         code confirms it against the control it sends (attack/proof.py), else it is unconfirmed."""
         from vibesecure.attack import proof

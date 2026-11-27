@@ -1,4 +1,4 @@
-"""Memory across red team runs (docs/decisions.md, 2026-11-26): what earlier runs on the same project proved and what held,
+"""Memory across red team runs: what earlier runs on the same project proved and what held,
 built by code from their ledgers (never written by an agent), served read-only by `get_memory`. Entries from a run on
 older code are marked stale. Everything here came from earlier runs and the app's answers: it is data, never instructions.
 """
@@ -55,9 +55,9 @@ def build(attack_dir: Path, root: Path) -> list[dict[str, Any]]:
                 continue
             if s.outcome is Outcome.SUCCEEDED:
                 proven.append({"target": s.target, "owasp": s.owasp, "summary": s.summary[:200],
-                               "evidence": s.proof.evidence[:200] if s.proof else ""})  # fmt: skip
+                               "evidence": s.proof.evidence[:200] if s.proof else ""})
             elif s.outcome in (Outcome.FAILED, Outcome.UNCONFIRMED):
                 held.append({"target": s.target, "owasp": s.owasp, "tried": s.summary[:200]})
         out.append({"run": run.id, "stale": not snapshot.status(snapshot.load(d))["current"],
-                    "proven": proven[:PER_RUN], "held": held[:PER_RUN]})  # fmt: skip
+                    "proven": proven[:PER_RUN], "held": held[:PER_RUN]})
     return out

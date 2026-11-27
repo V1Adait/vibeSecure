@@ -53,13 +53,13 @@ def run_attack(out_dir: Path, workdir: Path, map_dir: Path | None = None, timeou
         print("error: the red team runs on Claude Code, which was not found", file=sys.stderr)
         return 2
     ledger = Ledger.load(out_dir)
-    snapshot.record(out_dir, workdir.resolve())  # what code this run tests (decided 2026-11-20)
+    snapshot.record(out_dir, workdir.resolve())  # what code this run tests
     from vibesecure.attack import routes
 
     from vibesecure.attack import recheck
 
-    ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True))  # on demand (2026-11-25)
-    to_recheck = recheck.for_attack(map_dir, out_dir)  # the scan's findings whose file changed since the scan (2026-11-25)
+    ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True))  # on demand
+    to_recheck = recheck.for_attack(map_dir, out_dir)  # the scan's findings whose file changed since the scan
     from vibesecure.attack import stages
 
     stages.record(out_dir, map_dir, map_dir, ai_routes, routes.why_none(map_dir) if ai_routes is None else None, to_recheck)

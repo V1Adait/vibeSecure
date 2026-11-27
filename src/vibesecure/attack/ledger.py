@@ -29,7 +29,7 @@ from vibesecure.schema.attack import (
 )
 
 LEDGER_FILE = "attack.json"
-RESPONSES = "responses"  # one file per request or browser step: what it got back (2026-11-25)
+RESPONSES = "responses"  # one file per request or browser step: what it got back
 MAX_RESPONSE = 400_000  # characters kept per response
 
 
@@ -101,7 +101,7 @@ class Ledger:
         return step
 
     def update(self, sid: str, *, approval: Approval | None = None, outcome: Outcome | None = None, detail: str | None = None,
-               proof: Proof | None = None) -> AttackStep:  # fmt: skip
+               proof: Proof | None = None) -> AttackStep:
         steps = list(self.run.steps)
         for i, step in enumerate(steps):
             if step.id == sid:
@@ -132,7 +132,7 @@ class Ledger:
     def save_response(self, sid: str, text: str, ms: int | None = None) -> None:
         """What one request or browser step got back, kept so a claimed success can be checked against its control. Only
         the run folder is written; the text is trimmed, never the person's secrets beyond what the app sent back. The step
-        keeps the answer's hash and how long it took (the honesty checks, 2026-11-26)."""
+        keeps the answer's hash and how long it took for the honesty checks."""
         folder = self.responses_dir()
         folder.mkdir(parents=True, exist_ok=True)
         body = text[:MAX_RESPONSE]

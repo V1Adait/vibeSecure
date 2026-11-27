@@ -1,4 +1,4 @@
-"""Code's check of a claimed red-team success (docs/decisions.md, 2026-11-25).
+"""Code's check of a claimed red-team success.
 
 A success counts only when code confirms it against a control. With the claim, the orchestrator names an evidence text
 (at least 8 characters) and writes the control: for a request step, the same request with the identifier changed or the
@@ -65,7 +65,7 @@ def _send_request(actions: Actions, step: AttackStep, control: dict[str, Any]) -
     res = actions.http_request(str(control["method"]), str(control["url"]),
                                headers={str(k): str(v) for k, v in headers.items()} if isinstance(headers, dict) else None,
                                body=str(body) if body is not None else None, summary=f"control for step {step.seq}",
-                               attack_class=step.attack_class, owasp=step.owasp, control_for=step.id)  # fmt: skip
+                               attack_class=step.attack_class, owasp=step.owasp, control_for=step.id)
     sid = str(res["id"])
     if res.get("blocked"):
         return [sid], None, "the control request was rejected"
@@ -86,7 +86,7 @@ def _browser_url(ledger: Ledger, step: AttackStep) -> str:
 
 
 def _send_browser(ledger: Ledger, browser: BrowserDriver | None, step: AttackStep,
-                  control: list[Any]) -> tuple[list[str], str | None, str | None]:  # fmt: skip
+                  control: list[Any]) -> tuple[list[str], str | None, str | None]:
     """Run the control's browser actions in order: the first opens a page on the claimed step's origin."""
     if browser is None:
         return [], None, "no browser in this run"
@@ -115,7 +115,7 @@ def _send_browser(ledger: Ledger, browser: BrowserDriver | None, step: AttackSte
 
 
 def check(ledger: Ledger, actions: Actions, browser: BrowserDriver | None, step: AttackStep, evidence: str,
-          control: Any) -> Proof:  # fmt: skip
+          control: Any) -> Proof:
     """Send the control and decide. Never raises on the orchestrator's input: a bad claim is an unconfirmed one."""
     ev = evidence.strip()
 
@@ -145,7 +145,7 @@ def check(ledger: Ledger, actions: Actions, browser: BrowserDriver | None, step:
 
 
 def record(ledger: Ledger, actions: Actions, browser: BrowserDriver | None, step_id: str, succeeded: bool, detail: str,
-           evidence: str = "", control: Any = None) -> dict[str, object]:  # fmt: skip
+           evidence: str = "", control: Any = None) -> dict[str, object]:
     """The orchestrator's verdict on a step. A failure is recorded as it says; a success only once code confirms it."""
     step = ledger.step(step_id)
     if not succeeded:

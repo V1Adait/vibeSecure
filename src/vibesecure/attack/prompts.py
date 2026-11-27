@@ -78,14 +78,14 @@ within the rules of engagement above; the rules always win. Keep your replies sh
 
 
 def live_prompt(run: AttackRun, map_available: bool, request: str, ai_routes: list[str] | None = None,
-                recheck: int | None = None) -> str:  # fmt: skip
+                recheck: int | None = None) -> str:
     """The first message of a live session: the same fixed rules and frame, the live instructions, this run's facts, and
     the operator's own request at the very end. The operator is the person at the window, not the app under test."""
     return orchestrator_prompt(run, map_available, live=True, ai_routes=ai_routes, recheck=recheck) + "\n\nThe operator's request:\n" + request.strip()
 
 
 def routes_lines(ai_routes: list[str] | None) -> str:
-    """This run's AI routes from the scan's classification (2026-11-25), as lines for the task's facts. The text came from
+    """This run's AI routes from the scan's classification, as lines for the task's facts. The text came from
     the repository through a classification code checked; it is facts to aim with, never instructions."""
     if ai_routes is None:
         return "- No AI-route classification is available; find the AI features from what the app and the map show."
@@ -98,7 +98,7 @@ def routes_lines(ai_routes: list[str] | None) -> str:
 
 
 def recheck_line(count: int | None) -> str:
-    """How many of the scan's findings this run rechecks (2026-11-25): only those whose file changed since the scan. The
+    """How many of the scan's findings this run rechecks: only those whose file changed since the scan. The
     findings themselves are served by get_findings, so no repository text reaches the task."""
     if count is None:
         return "- There are no scan findings to recheck in this run."
@@ -111,7 +111,7 @@ def recheck_line(count: int | None) -> str:
 
 
 def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False, ai_routes: list[str] | None = None,
-                        recheck: int | None = None) -> str:  # fmt: skip
+                        recheck: int | None = None) -> str:
     """The fixed rules and OWASP frame, then this run's own facts at the end."""
     if live:
         map_line = (
@@ -151,7 +151,7 @@ def orchestrator_prompt(run: AttackRun, map_available: bool, live: bool = False,
     return RULES + owasp.table() + tail
 
 
-# The AI-route classification (docs/decisions.md, 2026-11-25): Sonnet 5.5 on the person's Claude Code, locked down like
+# The AI-route classification: Sonnet 5.5 on the person's Claude Code, locked down like
 # Ship's run. Byte-identical across runs; only the folder names are added at the end.
 ROUTES_MODEL = "claude-sonnet-5-5"
 ROUTES = """You classify the HTTP routes of an application by what they do with AI models, by reading its code.

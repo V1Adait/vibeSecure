@@ -1,5 +1,5 @@
 """A live red team session: the person's Claude Code (Opus 4.6) kept open as the orchestrator, so the operator can set the
-run up and steer it from the app's chat (decided 2026-11-16, option A).
+run up and steer it from the app's chat.
 
 The session is started with `--input-format stream-json`: every line written to its stdin is one more operator turn, and
 closing stdin ends it (checked on 2.1.325). The operator's messages are trusted (they are the person at the window); what
@@ -204,7 +204,7 @@ class Sessions:
     def start(
         self, cache_dir: Path | None, *, target_url: object, mode: object, request: object, workdir: Path, map_dir: Path | None,
         exe: str | None = None, args: list[str] | None = None, scan_dir: Path | None = None, routes_kw: dict[str, Any] | None = None,
-    ) -> LiveSession:  # fmt: skip
+    ) -> LiveSession:
         """Create the run and open its orchestrator with the operator's first message. `exe` and `args` are for tests."""
         if not isinstance(target_url, str) or not URL_RE.match(target_url.strip()):
             raise LiveError("the target must be an http(s) URL of the app you are running")
@@ -222,7 +222,7 @@ class Sessions:
         host = re.sub(r"[^A-Za-z0-9._-]+", "_", url.split("://", 1)[1]) or "target"
         out_dir = (attacks_dir(cache_dir) / f"{host}-{datetime.now():%Y%m%d-%H%M%S-%f}").resolve()
         ledger = Ledger.create(out_dir, target_url=url, scope=AttackScope.REPO, mode=AttackMode(mode))
-        # what code this run tests (decided 2026-11-20); hashed beside the session so a large repo never delays its start
+        # what code this run tests; hashed beside the session so a large repo never delays its start
         threading.Thread(target=snapshot.record, args=(out_dir, workdir.resolve()), daemon=True).start()
         from vibesecure.attack import routes
 
@@ -234,13 +234,13 @@ class Sessions:
         from vibesecure.attack import stages
 
         stages.record(out_dir, scan_dir or map_dir, map_dir, ai_routes,
-                      routes.why_none(scan_dir or map_dir) if ai_routes is None else None, to_recheck)  # fmt: skip
+                      routes.why_none(scan_dir or map_dir) if ai_routes is None else None, to_recheck)
         mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(
             [path, *(args if args is not None else orchestrator_args(mcp_path, agents_path, live=True))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=out_dir, env=env, encoding="utf-8", errors="replace",
-        )  # fmt: skip
+        )
         session = LiveSession(out_dir, proc)
         session.reader.start()
         session.timer.start()

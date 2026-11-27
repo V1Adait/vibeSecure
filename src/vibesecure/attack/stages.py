@@ -1,4 +1,4 @@
-"""What a red team run had to work with (docs/decisions.md, 2026-11-26): each input stage, and whether it had input, so an
+"""What a red team run had to work with: each input stage, and whether it had input, so an
 empty result never looks clean. Recorded by code at the start of a run (`stages.json` in the run's folder); whether the
 target answered is read from the run's own steps, never from an extra request."""
 
@@ -19,7 +19,7 @@ def _stage(name: str, state: str, detail: str) -> dict[str, str]:
 
 
 def record(attack_dir: Path, scan_dir: Path | None, map_dir: Path | None, ai_routes: list[str] | None, routes_why: str | None,
-           recheck: int | None) -> list[dict[str, str]]:  # fmt: skip
+           recheck: int | None) -> list[dict[str, str]]:
     """Write the run's input stages. `routes_why` says why there is no classification, when there is none."""
     stages = []
     if map_dir is not None and (map_dir / "graph.json").is_file():
@@ -34,7 +34,7 @@ def record(attack_dir: Path, scan_dir: Path | None, map_dir: Path | None, ai_rou
         stages.append(_stage("ai_routes", HAD, f"{_n(len(ai_routes), 'AI route')} from the code"))
     if recheck is None:
         stages.append(_stage("recheck", UNAVAILABLE if scan_dir is None else NONE,
-                             "no scanned project was chosen" if scan_dir is None else "the review has no finding with an attack hypothesis"))  # fmt: skip
+                             "no scanned project was chosen" if scan_dir is None else "the review has no finding with an attack hypothesis"))
     elif recheck == 0:
         stages.append(_stage("recheck", NONE, "no finding's file changed since the scan, so nothing to recheck"))
     else:

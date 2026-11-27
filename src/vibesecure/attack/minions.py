@@ -3,7 +3,7 @@
 The orchestrator (Opus 4.6) plans and delegates; it does not probe the app itself more than it must. Three minions do
 narrow work so the orchestrator's context stays small: a prober on Sonnet 4.6 for probes that need reasoning, a fast
 prober on Haiku 5.5 for cheap, bulk, mechanical probes, and a checker on Sonnet 4.6 that the orchestrator calls once near
-the end to catch a category marked covered with no real evidence behind it (decided 2026-11-17, after promptfoo's and
+the end to catch a category marked covered with no real evidence behind it (promptfoo's and
 deepteam's cheap judge models both scored fabricated or empty replies as real findings in a side-by-side run; the
 checker is our equivalent of the L2 refuter, but for the red team's own self-report). All three act only through our
 gated MCP tools (they have no shell or network of their own) and all treat everything the app returns as untrusted
@@ -20,7 +20,7 @@ MCP_TOOLS = [f"mcp__{SERVER}__{t}" for t in (
     "run_script", "http_request", "record_outcome", "set_coverage", "get_map", "get_routes", "get_findings", "get_memory",
     "mcp_list_tools", "flag_mcp_tool",
     "browser_goto", "browser_fill", "browser_click", "browser_snapshot",
-)]  # fmt: skip
+)]
 # the orchestrator also records the scope the operator agreed; the minions never change it
 ORCHESTRATOR_TOOLS = [*MCP_TOOLS, f"mcp__{SERVER}__get_coverage", f"mcp__{SERVER}__set_scope"]
 # the checker only ever reads; it cannot run an action or change a verdict itself

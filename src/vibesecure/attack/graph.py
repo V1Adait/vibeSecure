@@ -30,15 +30,6 @@ MAX_SHOWN = 4000  # characters of a saved response shown under a claim code did 
 PAGE_MARK_NAME = "vibesecure-page"
 PAGE_MARK = "attack-path-1"
 
-# how an outcome looks: label and the orb's colour token
-OUTCOMES = {
-    "succeeded": ("Vulnerability proven", "proven"),
-    "unconfirmed": ("Claimed, not confirmed", "unconfirmed"),
-    "failed": ("App withstood", "held"),
-    "blocked": ("Blocked / rejected", "blocked"),
-    "error": ("Could not run", "error"),
-    "pending": ("Not run yet", "pending"),
-}
 # which outcome a surface/category shows when its steps disagree: a proof always wins, then a real attempt that held
 _OUTCOME_ORDER = ("succeeded", "unconfirmed", "failed", "error", "blocked", "pending")
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
@@ -81,7 +72,7 @@ def _response(folder: Path | None, sid: str) -> str:
 
 
 def unconfirmed(run: AttackRun, folder: Path | None = None) -> list[dict[str, Any]]:
-    """Claimed successes code did not confirm (2026-11-25): what was claimed, why code did not believe it, and the claimed
+    """Claimed successes code did not confirm: what was claimed, why code did not believe it, and the claimed
     and control responses when the run folder is given."""
     out = []
     for s in run.steps:
@@ -90,13 +81,13 @@ def unconfirmed(run: AttackRun, folder: Path | None = None) -> list[dict[str, An
         control = s.proof.control_steps[-1] if s.proof.control_steps else None
         out.append({"seq": s.seq, "summary": s.summary[:200], "owasp": [c for c in s.owasp if c in owasp.ALL],
                     "detail": s.detail[:600], "evidence": s.proof.evidence, "reason": s.proof.reason,
-                    "claimed": _response(folder, s.id), "control": _response(folder, control) if control else ""})  # fmt: skip
+                    "claimed": _response(folder, s.id), "control": _response(folder, control) if control else ""})
     return out
 
 
 def ai_routes(run: AttackRun, folder: Path | None) -> dict[str, Any] | None:
     """The run's AI routes (the scan's classification, copied into the run folder) and those no request or browser step
-    was sent to (2026-11-25), so a skipped AI route shows instead of looking clean. None without a classification."""
+    was sent to, so a skipped AI route shows instead of looking clean. None without a classification."""
     from vibesecure.attack import routes
 
     rmap = routes.for_run(folder) if folder is not None else None
@@ -106,7 +97,7 @@ def ai_routes(run: AttackRun, folder: Path | None) -> dict[str, Any] | None:
     left = routes.untested(rmap, targets)
     return {"total": len(rmap.ai()), "unclassified": len(rmap.unclassified),
             "untested": [{"method": r.method, "path": r.path, "kind": r.kind.value, "file": r.file,
-                          "fields": [f.name for f in r.fields]} for r in left]}  # fmt: skip
+                          "fields": [f.name for f in r.fields]} for r in left]}
 
 
 def rechecks(run: AttackRun, folder: Path | None) -> list[dict[str, Any]] | None:
@@ -123,7 +114,7 @@ def rechecks(run: AttackRun, folder: Path | None) -> list[dict[str, Any]] | None
 
 def honesty_data(run: AttackRun, folder: Path | None) -> dict[str, Any]:
     """What the run had to work with, the areas code calls inconclusive, the longest stall, the red team's coverage calls
-    the steps overrule, and the MCP check (2026-11-26)."""
+    the steps overrule, and the MCP check."""
     from vibesecure.attack import honesty, mcp_check, stages
     from vibesecure.attack.coverage import shadow
 
@@ -132,7 +123,7 @@ def honesty_data(run: AttackRun, folder: Path | None) -> dict[str, Any]:
     return {"stages": stages.load(folder, run), "inconclusive": [{"id": c, "name": owasp.ALL[c]} for c, v in table.items() if v.value == "inconclusive"],
             "stall": honesty.longest_stall(run), "stall_at": honesty.STALL,
             "shadow": [{**x, "name": owasp.ALL.get(x["category"], x["category"])} for x in shadow(run)],
-            "mcp": {"listings": [{"url": x["url"], "tools": len(x["tools"]), "changed": x["changed"]} for x in mcp["listings"]], "flags": mcp["flags"]}}  # fmt: skip
+            "mcp": {"listings": [{"url": x["url"], "tools": len(x["tools"]), "changed": x["changed"]} for x in mcp["listings"]], "flags": mcp["flags"]}}
 
 
 def attack_graph_data(run: AttackRun, folder: Path | None = None) -> dict[str, Any]:

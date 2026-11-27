@@ -1,4 +1,4 @@
-"""The AI-route classification (docs/decisions.md, 2026-11-25): what each route the scan found does with AI models.
+"""The AI-route classification: what each route the scan found does with AI models.
 
 On demand: the first phase that needs it (the red team today) calls `ensure`, which reuses the saved classification while
 the code is unchanged (cache/snapshot.py) and otherwise runs the person's Claude Code on Sonnet 5.5, locked down like
@@ -70,7 +70,7 @@ def _named(out_dir: Path) -> dict[tuple[str, str], dict[str, str]]:
 def context(out_dir: Path, routes: list[dict[str, Any]]) -> dict[str, Any]:
     named = _named(out_dir)
     return {"routes": [{"method": str(r.get("method") or "ANY").upper(), "path": str(r["path"]), "file": str(r.get("file") or ""),
-                        **named.get((str(r.get("method") or "ANY").upper(), str(r["path"])), {})} for r in routes]}  # fmt: skip
+                        **named.get((str(r.get("method") or "ANY").upper(), str(r["path"])), {})} for r in routes]}
 
 
 def load(out_dir: Path) -> RouteMap | None:
@@ -86,9 +86,7 @@ def current(out_dir: Path) -> RouteMap | None:
     return saved if saved is not None and snapshot.status(snapshot.load(out_dir / FOLDER))["current"] else None
 
 
-# --- the agent's answer, checked by code ----------------------------------------------------------------------------
-
-
+# The agent's answer, checked by code
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -161,7 +159,7 @@ def check(answers: dict[str, Any], routes: list[dict[str, Any]], repo: QuoteRepo
                 continue
             fields.append(RouteField(name=name, quotes=[RouteQuote(file=q.file, quote=q.quote) for q in fq]))
         kept[key] = RouteClass(method=key[0], path=key[1], file=listed[key], kind=kind, streams=a.streams and kind is not RouteKind.NOT_AI,
-                               fields=fields, quotes=quotes, reason=a.reason.strip()[:300])  # fmt: skip
+                               fields=fields, quotes=quotes, reason=a.reason.strip()[:300])
     missing = [f"{m} {p}" for (m, p) in listed if (m, p) not in kept]
     return RouteMap(routes=list(kept.values()), unclassified=missing, dropped=dropped)
 
@@ -177,11 +175,11 @@ def _answers(folder: Path, reply: str) -> dict[str, Any]:
 def agent_args(repo: Path, denied: list[str]) -> tuple[str, ...]:
     deny = ("--disallowedTools", *[f"Read({(repo / rel).resolve().as_posix()})" for rel in denied]) if denied else ()
     return (*BASE, "--model", prompts.ROUTES_MODEL, "--tools", "Read,Grep,Glob,Write,Edit",
-            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))  # fmt: skip
+            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))
 
 
 def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str | None = None,
-           args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> RouteMap | None:  # fmt: skip
+           args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> RouteMap | None:
     """The scan's AI-route classification: the saved one while the code is unchanged, else a new run. None when this is
     not a finished scan, it has no routes, or Claude Code is not available. `exe`, `args`, `use_agent` are for tests."""
     out_dir = out_dir.resolve()
@@ -202,7 +200,7 @@ def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str 
     usage = Usage()
     outcome: dict[str, Any] = {}
     for event in agent_runner.run("claude-code", prompts.routes_task(str(repo), str(folder.resolve())), folder, timeout=HANG_LIMIT,
-                                  exe=exe, args=args or agent_args(repo, denied), usage=True):  # fmt: skip
+                                  exe=exe, args=args or agent_args(repo, denied), usage=True):
         if "usage" in event:
             usage.add("routes", event["usage"])
         elif "final" in event or "error" in event:
@@ -214,14 +212,13 @@ def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str 
     result = found.model_copy(update={"agent": "error: " + str(outcome.get("error"))[:300] if "error" in outcome else "done",
                                       "cost_usd": cost if isinstance(cost, (int, float)) else None,
                                       "unclassified": [*found.unclassified, *over],
-                                      "dropped": [*found.dropped, *([{"part": f"{len(over)} route(s)", "reason": f"more than {MAX_ROUTES} routes: not sent to the classification"}] if over else [])]})  # fmt: skip
+                                      "dropped": [*found.dropped, *([{"part": f"{len(over)} route(s)", "reason": f"more than {MAX_ROUTES} routes: not sent to the classification"}] if over else [])]})
     (folder / RESULT).write_text(result.model_dump_json(indent=1), encoding="utf-8")
     say(f"  routes: {len(result.ai())} AI route(s), {len(result.routes) - len(result.ai())} not AI, {len(result.unclassified)} not classified")
     return result
 
 
-# --- matching a step to a route ------------------------------------------------------------------------------------
-
+# Matching a step to a route
 _PARAM = re.compile(r"^(?:\[.+\]|:.+|\{.+\}|<.+>|\*.*)$")  # [id], :id, {id}, <id>, *
 
 
@@ -240,8 +237,7 @@ def untested(rmap: RouteMap, targets: list[str]) -> list[RouteClass]:
     return [r for r in rmap.ai() if not any(pattern(r.path).match(p) for p in paths)]
 
 
-# --- a red team run -------------------------------------------------------------------------------------------------
-
+# A red team run
 ATTACK_FILE = "routes.json"  # the classification copied into a red team run's folder, so the run and its Results keep it
 
 
@@ -251,7 +247,7 @@ def line(r: RouteClass) -> str:
 
 
 def for_attack(scan_dir: Path | None, attack_dir: Path, say: Callable[[str], None] = lambda s: None,
-               **kw: Any) -> list[str] | None:  # fmt: skip
+               **kw: Any) -> list[str] | None:
     """Run or reuse the scan's classification for a red team run: copy it into the run's folder and return its AI routes
     as lines for the orchestrator's task. None when there is none (no scan, no routes, no Claude Code)."""
     if scan_dir is None:
