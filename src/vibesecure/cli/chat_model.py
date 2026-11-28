@@ -13,7 +13,7 @@ from typing import Any
 from vibesecure.cli import chat_context
 
 MAX_OUTPUT_TOKENS = 1_200
-# The model's context window in tokens: a fixed setting (decided 2026-10-30; my default, not read from the model),
+# The model's context window in tokens: a fixed setting,
 # changed with VIBESECURE_CHAT_CONTEXT_TOKENS.
 DEFAULT_WINDOW_TOKENS = 64_000
 THRESHOLD = 0.70  # summarise, and trim, so that a prompt stays under this share of the window

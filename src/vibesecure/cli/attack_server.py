@@ -30,15 +30,14 @@ INSTRUCTIONS = (
 )
 
 # The map (l1/fpscan, graph.json): its parts by kind, its HTTP routes and its flows. Tests, scripts and the "misc" bucket
-# say nothing about where the app can be attacked, so they are left out (fixed 2026-11-25: this read the old engine's node
-# types, which today's map does not have, so the tool returned nothing).
+# say nothing about where the app can be attacked, so they are left out.
 MAP_SKIP_KINDS = {"test", "script", "misc"}
 MAP_CAP = 120  # parts, and routes, each
 FLOW_CAP = 20
 
 
 def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, browser: BrowserDriver | None = None,
-                 workdir: Path | None = None) -> MCPServer:  # fmt: skip
+                 workdir: Path | None = None) -> MCPServer:
     server = MCPServer("vibesecure-attack", instructions=INSTRUCTIONS)
 
     @server.tool()
@@ -49,7 +48,7 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
 
     @server.tool()
     def http_request(method: str, url: str, headers: dict[str, str] | None = None, body: str | None = None,
-                     summary: str = "", owasp_ids: list[str] | None = None, finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+                     summary: str = "", owasp_ids: list[str] | None = None, finding: str | None = None) -> dict[str, Any]:
         """Send one HTTP request to the target, but only after the operator approves it. Returns the status, response
         headers and a trimmed body. Tag it with the OWASP category id(s) it exercises (owasp_ids), and with `finding` when
         it rechecks one of the scan's findings (an id from get_findings)."""
@@ -57,7 +56,7 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
 
     @server.tool()
     def record_outcome(step_id: str, succeeded: bool, detail: str, evidence: str = "",
-                       control: dict[str, Any] | list[dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+                       control: dict[str, Any] | list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Your verdict on a request or browser step you ran. succeeded=false: the app held. succeeded=true: you showed a
         real vulnerability, and code checks it before it counts. Give `evidence`, an exact text of at least 8 characters
         from that step's response that shows it (another user's data, your payload back unescaped, a command's output, a
@@ -103,7 +102,7 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
 
         @server.tool()
         def browser_fill(selector: str, value: str, summary: str = "", owasp_ids: list[str] | None = None,
-                         finding: str | None = None) -> dict[str, Any]:  # fmt: skip
+                         finding: str | None = None) -> dict[str, Any]:
             """Type a value into a form field (CSS selector) in the browser, gated. Use for login forms and for XSS payloads
             that land in an input."""
             return browser.fill(selector, value, summary=summary, owasp=owasp_ids, finding=finding)
@@ -215,15 +214,15 @@ def _read_map(map_dir: Path | None) -> dict[str, Any] | None:
             continue
         parts.append({"id": str(n.get("id") or "")[:120], "kind": str(n.get("kind") or ""), "name": str(n.get("label") or "")[:160],
                       "summary": str(n.get("summary") or "")[:240], "packages": [str(x)[:80] for x in (n.get("packages") or [])][:10],
-                      "hosts": [str(x)[:120] for x in (n.get("hosts") or [])][:10]})  # fmt: skip
+                      "hosts": [str(x)[:120] for x in (n.get("hosts") or [])][:10]})
     routes = []
     for r in data.get("routes") or []:
         if isinstance(r, dict) and r.get("p"):
             routes.append({"method": str(r.get("m") or ""), "path": str(r["p"])[:200], "file": str(r.get("f") or "")[:200],
-                           "name": str(r.get("name") or "")[:160], "description": str(r.get("d") or "")[:240]})  # fmt: skip
+                           "name": str(r.get("name") or "")[:160], "description": str(r.get("d") or "")[:240]})
     flows = [{"title": str(f.get("title") or "")[:160],
               "steps": [str(st.get("note") or "")[:200] for st in (f.get("steps") or []) if isinstance(st, dict)][:12]}
-             for f in data.get("flows") or [] if isinstance(f, dict)][:FLOW_CAP]  # fmt: skip
+             for f in data.get("flows") or [] if isinstance(f, dict)][:FLOW_CAP]
     if not parts and not routes:
         return None
     cut = len(parts) > MAP_CAP or len(routes) > MAP_CAP

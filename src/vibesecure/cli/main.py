@@ -62,10 +62,10 @@ def exit_code(l0_complete: bool, l0_findings: int) -> int:
 
 
 def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetcher = download, rules_dir: Path | None = None, draw_map: bool = True,
-         review: bool = True) -> int:  # fmt: skip
+         review: bool = True) -> int:
     """The code scanners and then the security review (cli/review_runner.py), beside the map (cli/map_runner.py), both run by
     the user's own Claude Code. Without Claude Code, or with `draw_map` off, the map's first task is left for the user's
-    agent (`vibesecure map step`); there is no code-only map (plan step 9, 2026-11-14). The review needs the scanners'
+    agent (`vibesecure map step`); there is no code-only map. The review needs the scanners'
     results (their leads, and the files that hold a secret, which no agent may read), so it starts when they finish."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -110,7 +110,7 @@ def scan(target: Path, out_dir: Path, cache_dir: Path | None = None, fetch: Fetc
 
 
 def _finish(target: Path, out_dir: Path, cache_dir: Path, result: L0Result, l0_seconds: float, reviewed: dict[str, Any] | None,
-            drawn: dict[str, Any] | None) -> int:  # fmt: skip
+            drawn: dict[str, Any] | None) -> int:
     hidden = [*result.scoped_findings]
     print_summary(result)
     verdict = combined_verdict(result, hidden=hidden, review=reviewed)
@@ -147,7 +147,7 @@ def rerun_review(out_dir: Path) -> int:
     try:
         target = Path(str(json.loads((out_dir / REPORT_FILE).read_text(encoding="utf-8"))["target"]))
         saved = json.loads((out_dir / "l0.json").read_text(encoding="utf-8"))
-        # a scan from before 2026-11-14 also saved the dependency tree, which nothing reads any more
+        # older scans also saved the dependency tree, which nothing reads any more
         result = L0Result.model_validate({k: v for k, v in saved.items() if k in L0Result.model_fields})
         stats = json.loads((out_dir / "run-stats.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, KeyError) as exc:
@@ -249,8 +249,7 @@ def posture_dispatch(args: argparse.Namespace) -> int:
 
 
 def review(args: argparse.Namespace) -> int:
-    """`review run`: the security review of a finished scan. (Questions people ask in the app are answered by Claude Code
-    started by the app; the `review chat` route for another agent was removed, 2026-11-26.)"""
+    """`review run`: the security review of a finished scan."""
     return rerun_review(args.out)
 
 
@@ -318,7 +317,7 @@ def attack_run_cmd(args: argparse.Namespace) -> int:
     ledger = Ledger.create(
         out_dir, target_url=url, scope=AttackScope(args.scope), mode=AttackMode(args.mode),
         focus=args.focus if args.scope in ("feature", "endpoint") else None,
-    )  # fmt: skip
+    )
     aim = f"{args.scope} {args.focus}" if args.focus else "the whole app"
     print(f"Red team run {ledger.run.id} against {url} ({aim}), {args.mode} mode. Ledger: {ledger.path}\n", flush=True)
     return run_attack(out_dir, args.app_dir, map_dir=args.map)

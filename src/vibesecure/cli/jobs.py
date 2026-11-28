@@ -82,7 +82,7 @@ class Job:
 
     def state(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "label": self.label, "scan": self.scan, "started": self.started,
-                "status": self.status(), "code": self.code, "command": "vibesecure " + " ".join(self.argv), "lines": list(self.lines)}  # fmt: skip
+                "status": self.status(), "code": self.code, "command": "vibesecure " + " ".join(self.argv), "lines": list(self.lines)}
 
 
 class Jobs:
@@ -113,7 +113,7 @@ class Jobs:
             proc = subprocess.Popen(
                 [*self.cmd, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                 encoding="utf-8", errors="replace", **_group(),
-            )  # fmt: skip
+            )
             job = Job(kind, label, argv, scan, proc)
             self._jobs.insert(0, job)
             del self._jobs[50:]

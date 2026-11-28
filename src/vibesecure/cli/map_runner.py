@@ -1,5 +1,5 @@
 """Draw the map with one command: vibesecure starts the person's own Claude Code for each task of `vibesecure map` and
-loops `map step` until the page is written (decided 2026-11-14, option A).
+loops `map step` until the page is written.
 
 Each task is one headless `claude -p` run:
 - in the scan folder, which holds the task files and where the answers go. Read, Grep and Glob anywhere it can see; Write
@@ -34,7 +34,7 @@ ARGS = (
     "-p", "--output-format", "stream-json", "--verbose",
     "--tools", "Read,Grep,Glob,Write,Edit", "--allowedTools", "Read,Grep,Glob,Write(./**),Edit(./**)", "--permission-mode", "dontAsk",
     "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
-)  # fmt: skip
+)
 
 
 def args_for(kind: str, repo: str) -> tuple[str, ...]:
@@ -51,7 +51,7 @@ def _one(kind: str, prompt: str, out: Path, repo: str, exe: str | None, args: tu
 
 
 def draw(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True), exe: str | None = None,
-         args: tuple[str, ...] | None = None) -> dict[str, Any]:  # fmt: skip
+         args: tuple[str, ...] | None = None) -> dict[str, Any]:
     """Run the map's tasks until `map step` says done (or stopped). The scan folder must hold a started map
     (`vibesecure scan` or `map start`). Returns the last `map step` result. `exe` and `args` replace the program, for tests only."""
     from vibesecure.l1.fpscan.pipeline import step

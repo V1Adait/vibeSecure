@@ -5,13 +5,12 @@ opens, then kept in a cookie), and refuses a request whose Host header is not th
 site cannot reach it through DNS tricks). It serves a fixed list of files from the scan folders recorded in `runs.json`;
 the browser names a run by its id and a file by a fixed key, never by a path. What it changes (memory,
 conversations, red team approvals) goes by a stricter route than reading: the cookie only, JSON only, this
-page's own origin. It starts a live red team session (attack/live.py, decided 2026-11-16) and, by the same strict route, a scan or an
-Evaluate job (cli/jobs.py: our own CLI as a child process, 2026-11-17); both live in this process and stop when it closes.
+page's own origin. It starts a live red team session (attack/live.py) and, by the same strict route, a scan or an
+Evaluate job (cli/jobs.py: our own CLI as a child process); both live in this process and stop when it closes.
 No logic lives here: it hands out what the scan already wrote, and the engine's modules do the rest.
 """
 
 import json
-import os
 import secrets
 import sys
 import threading
@@ -255,7 +254,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.NOT_FOUND, {"error": "that run has no AI-BOM"})
                 return
             self._send(HTTPStatus.OK, path.read_bytes(), "application/vnd.cyclonedx+json",
-                       {**cookie, "Content-Disposition": f'attachment; filename="aibom-{parts[4]}.cdx.json"'})  # fmt: skip
+                       {**cookie, "Content-Disposition": f'attachment; filename="aibom-{parts[4]}.cdx.json"'})
             return
         if len(parts) == 6 and parts[3] == "runs" and parts[5].removesuffix(".md") in export.DOCS and parts[5].endswith(".md"):
             # a Markdown document built now by code from the saved run; the run id comes from the list only
@@ -266,7 +265,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             doc = parts[5].removesuffix(".md")
             self._send(HTTPStatus.OK, export.markdown(shown, doc).encode("utf-8"), "text/markdown; charset=utf-8",
-                       {**cookie, "Content-Disposition": f'attachment; filename="{doc}-{parts[4]}.md"'})  # fmt: skip
+                       {**cookie, "Content-Disposition": f'attachment; filename="{doc}-{parts[4]}.md"'})
             return
         out = self._run_dir(parts[2]) if len(parts) == 5 and parts[3] == "runs" else None
         shown = posture.view(out, parts[4]) if out is not None and parts[4] in posture.runs(out) else None
@@ -408,8 +407,7 @@ class _Handler(BaseHTTPRequestHandler):
             if len(parts) == 6 and parts[5] == "cancel":
                 self._json(HTTPStatus.OK, chats.cancel(out_dir, parts[4], self.server.cache_dir))
             elif len(parts) == 4:
-                # every question is answered by Claude Code started here (the user, 2026-11-26: "we will always only be
-                # using claude code nothing else"); there is no setting and no other route from the app
+                # every question is answered by Claude Code started here; there is no other route from the app
                 route = "launch"
                 if not agent_runner.available("claude-code"):
                     self._json(HTTPStatus.CONFLICT, {"error": "no_agent"})
@@ -478,7 +476,7 @@ class _Handler(BaseHTTPRequestHandler):
                 session = self.server.live.start(
                     self.server.cache_dir, target_url=body.get("url"), mode=body.get("mode", "manual"), request=body.get("text"),
                     workdir=workdir, map_dir=map_dir, scan_dir=scan_dir,
-                )  # fmt: skip
+                )
                 self._json(HTTPStatus.OK, {"id": Ledger.load(session.out_dir).run.id})
                 return
             open_session = self.server.live.get(parts[2])

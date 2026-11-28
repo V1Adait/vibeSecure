@@ -1,6 +1,6 @@
 """Long-term memory: short notes about the person and their projects, shared by every conversation, kept in `chat.db`.
 
-Nothing becomes a note unless the person approved it (decided 2026-10-30). A model or the coding agent may only *propose*;
+Nothing becomes a note unless the person approved it. A model or the coding agent may only *propose*;
 a proposal waits, shown as plain text with where it came from, until the person approves, edits or rejects it. Proposals
 are made from the person's own message only, never from scan data or earlier answers, because those can carry planted text.
 Approved notes are sent to a model fenced as data, and are capped in number and length.

@@ -1016,8 +1016,7 @@
     return row;
   }
 
-  // ---- memory: the notes every conversation shares. Chat is always answered by Claude Code started here (the user,
-  // 2026-11-26), so there is nothing else to set: this page replaced Settings ----
+  // ---- memory: the notes every conversation shares ----
   function memoryPage() {
     var page = el('div', 'page');
     var mem = el('div'); page.appendChild(mem); memorySection(mem);
@@ -1606,7 +1605,7 @@
     return 'Took ' + r.seconds + ' s' + cost + (r.agent && r.agent !== 'done' ? '. Your Claude Code: ' + r.agent : '');
   }
 
-  // ---- Improve: Posture (the controls scorecard behind Ship's verdict, decided 2026-11-25). Code decides each of the 40
+  // ---- Improve: Posture (the controls scorecard behind Ship's verdict). Code decides each of the 40
   // controls' state from the phases' saved results; the roadmap is code's tiers, ordered within each by the person's
   // Claude Code and checked by code. A run is shown as it was saved; the freshness card says if the code changed since.
   var GROUP = { access: 'Access and identity', secrets: 'Secrets', transport: 'Transport and production config', injection: 'Injection and output',
@@ -2372,7 +2371,7 @@
     if (onEval) {
       if (r.id === 'job') jobView(r.sub);
       else if (r.id && r.sub) evalSaved(r.id, r.sub);
-      else if (r.id && r.id !== 'example') evalCases(r.id);  // the example run was removed (2026-11-26): its old link opens home
+      else if (r.id && r.id !== 'example') evalCases(r.id);  // the removed example run's old link opens home
       else evaluateHome();
       return;
     }

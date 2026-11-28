@@ -1,4 +1,4 @@
-"""The security review, run by the person's own Claude Code (decided 2026-11-14; plan in docs/decisions.md).
+"""The security review, run by the person's own Claude Code.
 
 1. Code prepares the lead's starting files (l2/prepare.py): the index of files, the scanners' leads, and the files that
    hold a secret, which no agent may read.
@@ -42,7 +42,7 @@ REFUTER_HANG_LIMIT = SITE_HANG_LIMIT = 1800.0
 PARALLEL_REFUTERS = PARALLEL_SITES = 4
 SITES_FILE = "sites.json"
 BASE = ("-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", "--setting-sources", "",
-        "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence")  # fmt: skip
+        "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence")
 
 
 def _deny(repo: Path, denied: list[str]) -> list[str]:
@@ -54,7 +54,7 @@ def lead_args(repo: Path, denied: list[str]) -> tuple[str, ...]:
     allowed = f"Agent({prompts.REVIEWER}),Agent({prompts.COLLECTOR}),Read,Grep,Glob,WebFetch,WebSearch,Edit(./**)"
     deny = ("--disallowedTools", *_deny(repo, denied)) if denied else ()
     return (*BASE, "--model", prompts.LEAD_MODEL, "--tools", tools, "--allowedTools", allowed, *deny,
-            "--agents", json.dumps(prompts.agents()), "--add-dir", str(repo))  # fmt: skip
+            "--agents", json.dumps(prompts.agents()), "--add-dir", str(repo))
 
 
 def refuter_args(repo: Path, denied: list[str], model: str = prompts.REFUTER_MODEL) -> tuple[str, ...]:
@@ -172,7 +172,7 @@ def site_list(repo: Path, folder: Path, cache_dir: Path, code: verify.Repo) -> t
 
 
 def review_sites(sites: list[dict[str, Any]], repo: Path, folder: Path, code: verify.Repo, usage: Usage, run_args: tuple[str, ...],
-                 exe: str | None) -> tuple[list[Finding], list[dict[str, str]], dict[str, Any], list[dict[str, Any]]]:  # fmt: skip
+                 exe: str | None) -> tuple[list[Finding], list[dict[str, str]], dict[str, Any], list[dict[str, Any]]]:
     """Every site gets a verdict from a site reviewer, or is reported as not reviewed after one more try.
     Returns (findings, rejected answers, verdicts by site id, checked extra sinks)."""
     verdicts: dict[str, dict[str, str]] = {}
@@ -243,7 +243,7 @@ def site_summary(sites: list[dict[str, Any]], verdicts: dict[str, Any], note: st
 def review(out_dir: Path, repo: Path, project_findings: list[Finding], all_findings: list[Finding],
            say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True),
            exe: str | None = None, lead: tuple[str, ...] | None = None, refuter: tuple[str, ...] | None = None,
-           cache_dir: Path | None = None, sites: list[dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+           cache_dir: Path | None = None, sites: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Run the review and write review/result.json. Returns it. `exe`, `lead`, `refuter` and `sites` replace the program,
     its arguments and the site list, for tests only."""
     started = time.monotonic()
@@ -275,7 +275,7 @@ def review(out_dir: Path, repo: Path, project_findings: list[Finding], all_findi
     summary = site_summary(sites, verdicts, note)
     (folder / "site-verdicts.json").write_text(json.dumps(verdicts, indent=1), encoding="utf-8")
     say(f"  review: {len(checked)} finding(s) passed the code check ({len(rejected)} thrown away); "
-        f"{summary['total'] - len(summary['not_reviewed'])} of {summary['total']} sites have a verdict; refuting...")  # fmt: skip
+        f"{summary['total'] - len(summary['not_reviewed'])} of {summary['total']} sites have a verdict; refuting...")
 
     def one(batch: list[tuple[str, Finding]]) -> list[tuple[Finding, bool]]:
         text = prompts.REFUTER + "".join(refute.claim_text(code, ref, f) for ref, f in batch) + f"\nThe repository folder: {repo}\n"
@@ -298,7 +298,7 @@ def review(out_dir: Path, repo: Path, project_findings: list[Finding], all_findi
         "rejected": rejected, "coverage": cov, "coverage_downgraded": downgraded, "sites": summary, "extra_sinks": extra,
         "secret_files_blocked": len(denied),
         "usage": usage.report(), "seconds": round(time.monotonic() - started, 1),
-    }  # fmt: skip
+    }
     (folder / RESULT_FILE).write_text(json.dumps(result, indent=1), encoding="utf-8")
     say(f"  review: {len(kept)} finding(s) stand, {len(dismissed)} refuted, {len(downgraded)} coverage claim(s) downgraded")
     return result
@@ -338,7 +338,7 @@ def coverage(folder: Path, kept: list[Finding], sites: dict[str, Any] | None = N
 
 
 def check_coverage(cov: dict[str, Any], folder: Path, repo: Path, usage: Usage, exe: str | None,
-                   refuter: tuple[str, ...] | None, denied: list[str]) -> tuple[dict[str, Any], list[str]]:  # fmt: skip
+                   refuter: tuple[str, ...] | None, denied: list[str]) -> tuple[dict[str, Any], list[str]]:
     """For every category the lead's own word is the only thing backing (`unconfirmed`), ask a separate read-only run
     (the coverage checker, same model and tools as the refuter) whether the note is specific to this app or could have
     been written without looking. A "thin" verdict downgrades that category to not_reviewed — it is not a finding, so
@@ -360,7 +360,3 @@ def check_coverage(cov: dict[str, Any], folder: Path, repo: Path, usage: Usage, 
             cats[cid] = {**cats[cid], "status": "not_reviewed", "note": f"checker: thin — {reason}" if reason else "checker: thin"}
             downgraded.append(cid)
     return cov, downgraded
-
-
-def findings_of(result: dict[str, Any]) -> list[Finding]:
-    return [Finding.model_validate(f) for f in result.get("findings") or []]

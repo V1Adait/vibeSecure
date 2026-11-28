@@ -41,7 +41,7 @@ def overview(out_dir: Path) -> dict[str, Any]:
     return {
         "status": verdict.get("status"), "counts": verdict.get("counts"), "did_not_run": verdict.get("did_not_run"),
         "headline": _cut(narration.get("headline")), "groups": groups,
-    }  # fmt: skip
+    }
 
 
 def findings(out_dir: Path, severity: str | None = None, query: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
@@ -53,7 +53,7 @@ def findings(out_dir: Path, severity: str | None = None, query: str | None = Non
         f for f in rows
         if (not severity or f.get("severity") == severity)
         and (not q or q in f"{f.get('title')} {'' if f.get('source_tool') == 'gitleaks' else f.get('message')} {(f.get('evidence') or {}).get('file')}".lower())
-    ]  # fmt: skip
+    ]
     rows.sort(key=lambda f: order.index(f["severity"]) if f.get("severity") in order else len(order))
     out = []
     for f in rows[: max(1, min(limit, MAX_FINDINGS))]:
@@ -62,7 +62,7 @@ def findings(out_dir: Path, severity: str | None = None, query: str | None = Non
             "id": f.get("id"), "check": f.get("check_id"), "severity": f.get("severity"), "title": _cut(f.get("title")),
             # a secret scanner's message can quote the secret: its text is never passed on, only where it is
             "message": "" if f.get("source_tool") == "gitleaks" else _cut(f.get("message")), "file": _cut(ev.get("file")), "line": ev.get("start_line"),
-        })  # fmt: skip
+        })
     return out
 
 

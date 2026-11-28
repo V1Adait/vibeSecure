@@ -1,6 +1,6 @@
 """What a run looked at: one hash over the repository's files, a hash per file, and the git commit when there is one.
 
-Decided 2026-11-20 (the user: "B but with git diff too"). Every Scan, Red team, Evaluate and Ship run saves a snapshot;
+Every Scan, Red team, Evaluate and Ship run saves a snapshot;
 a run is out of date as soon as any file's hash differs from the repository now, and Ship then counts it as "not
 checked". The hashes decide; git only explains, by showing what changed since the recorded commit.
 
@@ -74,10 +74,10 @@ def git_read(repo: Path, *args: str, binary: bool = False) -> bytes | None:
     config: no pager, no fsmonitor, no hooks, no external diff or textconv, and no index lock taken."""
     env = {**os.environ, "GIT_PAGER": "cat", "PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
     safe = ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "-c", "core.pager=cat",
-            "-c", "diff.external=", "-c", "core.untrackedCache=false"]  # fmt: skip
+            "-c", "diff.external=", "-c", "core.untrackedCache=false"]
     try:
         done = subprocess.run(["git", "--no-pager", *safe, "-C", str(repo), *args], capture_output=True, env=env,
-                              timeout=GIT_TIMEOUT, check=False, stdin=subprocess.DEVNULL)  # fmt: skip
+                              timeout=GIT_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -139,12 +139,12 @@ def status(snap: Snapshot | None) -> dict[str, object]:
     repo = Path(snap.root)
     if not repo.is_dir():
         return {"current": False, "reason": f"the project folder is gone: {snap.root}", "commit": snap.commit,
-                "changes": Changes().model_dump()}  # fmt: skip
+                "changes": Changes().model_dump()}
     now = _hashes(repo)
     if _tree_hash(now) == snap.tree:
         return {"current": True, "commit": snap.commit, "changes": Changes().model_dump()}
     return {"current": False, "reason": "files changed since this run", "commit": snap.commit,
-            "changes": changes(snap, now).model_dump()}  # fmt: skip
+            "changes": changes(snap, now).model_dump()}
 
 
 def _text(data: bytes) -> list[str] | None:

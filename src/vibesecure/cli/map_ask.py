@@ -30,7 +30,7 @@ from typing import Any
 
 from vibesecure.cli import agent_runner
 
-ASK_MODEL = "claude-sonnet-5-5"  # Sonnet 5.5, a light model for short questions (the user, 2026-11-14: "a sonnet or haiku", not a heavy agent)
+ASK_MODEL = "claude-sonnet-5-5"  # Sonnet 5.5, a light model for short questions
 ASK_DIR = "ask"
 MAP_FILE = "map.md"
 MAX_QUESTION = 4000
@@ -42,7 +42,7 @@ ARGS = (
     "-p", "--output-format", "stream-json", "--verbose",
     "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--permission-mode", "dontAsk",
     "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", ASK_MODEL,
-)  # fmt: skip
+)
 
 
 def ask_token(server_token: str, rid: str) -> str:
@@ -193,7 +193,7 @@ def parse_answer(text: str) -> dict[str, Any]:
         if isinstance(v, dict) and isinstance(v.get("answer"), str):
             pairs = lambda key: [{"id": str(x.get("id")), "note": str(x.get("note") or "")} for x in (v.get(key) or []) if isinstance(x, dict) and x.get("id")]  # noqa: E731
             return {"title": str(v.get("title") or "Answer")[:80], "answer": v["answer"], "items": pairs("items")[:18], "steps": pairs("steps")[:18],
-                    "followups": [str(f)[:200] for f in (v.get("followups") or []) if isinstance(f, str)][:3]}  # fmt: skip
+                    "followups": [str(f)[:200] for f in (v.get("followups") or []) if isinstance(f, str)][:3]}
     return {"title": "Answer", "answer": text.strip() or "(no answer)", "items": [], "steps": [], "followups": []}
 
 
@@ -221,7 +221,7 @@ def clean_flow(flow: Any) -> dict[str, Any] | None:
         return None
     given = flow.get("steps")
     steps = [{"ref": s["ref"][:400], "note": str(s.get("note") or "")[:400]}
-             for s in (given if isinstance(given, list) else []) if isinstance(s, dict) and isinstance(s.get("ref"), str) and s["ref"]][:20]  # fmt: skip
+             for s in (given if isinstance(given, list) else []) if isinstance(s, dict) and isinstance(s.get("ref"), str) and s["ref"]][:20]
     if len(steps) < 2:
         return None
     return {"id": flow["id"], "title": str(flow.get("title") or "Flow")[:120], "description": str(flow.get("description") or "")[:400], "steps": steps}

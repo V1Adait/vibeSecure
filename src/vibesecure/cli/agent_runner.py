@@ -1,6 +1,6 @@
 """Run the user's own coding agent in its non-interactive mode to answer a chat question, read-only, and stream the reply.
 
-Decided 2026-10-30: an agent gets an adapter here only if it has a documented read-only mode that was checked on the
+An agent gets an adapter here only if it has a documented read-only mode that was checked on the
 person's installed version. Today that is Claude Code. The prompt goes in on standard input, never on the command line, so
 text from a scanned repository can never be read as a command (on Windows a command-line argument to a .cmd shim can be).
 The agent runs inside the scan's output folder, with the file-reading tools only and no MCP servers, and it never sees the
@@ -33,7 +33,7 @@ class ClaudeCode:
         "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--permission-mode", "dontAsk",
         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
-    )  # fmt: skip
+    )
 
     def parse(self, line: str) -> dict[str, Any] | None:
         """One line of the agent's output as {"delta": text}, {"final": text, ...}, {"error": why}, or None to skip it."""
@@ -65,7 +65,7 @@ class ClaudeCode:
                     # a subagent started in this message: its id (the parent of its own messages), type and task
                     "started": [{"id": c.get("id"), "type": (c.get("input") or {}).get("subagent_type"), "task": str((c.get("input") or {}).get("description") or "")[:120]}
                                 for c in calls if c.get("name") in ("Agent", "Task")],
-                }  # fmt: skip
+                }
             return out or None
         elif e.get("type") == "result":
             text = str(e.get("result") or "")
@@ -76,7 +76,7 @@ class ClaudeCode:
                 "final": text, "cost_usd": e.get("total_cost_usd"), "turns": e.get("num_turns"),
                 "input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
                 "cache_read_tokens": usage.get("cache_read_input_tokens"), "cache_write_tokens": usage.get("cache_creation_input_tokens"),
-            }  # fmt: skip
+            }
         return None
 
 
@@ -117,7 +117,7 @@ def run(
         proc = subprocess.Popen(
             [path, *(args if args is not None else agent.args), *(["--model", model] if model else [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             cwd=cwd, env=env, encoding="utf-8", errors="replace",
-        )  # fmt: skip
+        )
     except OSError as exc:
         yield {"error": f"could not start {agent.label}: {exc.__class__.__name__}"}
         return

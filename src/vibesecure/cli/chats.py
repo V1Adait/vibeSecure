@@ -1,7 +1,6 @@
 """Conversations with VibeSecure, and a trace of every model call made for them, in one SQLite file: `chat.db` in the cache dir.
 
-Every question is answered by Claude Code started by the app (the user, 2026-11-26: "we will always only be using
-claude code nothing else"): the app writes the question, streams the answer and stores it. SQLite in WAL mode keeps the
+Every question is answered by Claude Code started by the app: the app writes the question, streams the answer and stores it. SQLite in WAL mode keeps the
 app's threads safe. A conversation belongs to one scan folder, named by its run id (cli/runs.py).
 
 Nothing is deleted when a conversation is summarised: summaries only change what is sent to a model. Every call is
@@ -27,7 +26,7 @@ MAX_QUESTION = 4_000
 MAX_REPLY = 20_000
 MAX_CHATS = 200  # per scan
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
-ROUTES = ("launch",)  # the app starts the person's Claude Code itself; the waiting-agent route was removed (2026-11-26)
+ROUTES = ("launch",)  # the app starts the person's Claude Code itself; the waiting-agent route was removed
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (
@@ -138,7 +137,7 @@ def _check_text(text: object, limit: int) -> str:
 
 def _trace(con: sqlite3.Connection, chat_id: str, kind: str, route: str, started: str, outcome: str, message_id: int | None = None,
            model: str | None = None, prompt: str | None = None, response: str | None = None, input_tokens: int | None = None,
-           output_tokens: int | None = None, cost_usd: float | None = None, seconds: float | None = None) -> str:  # fmt: skip
+           output_tokens: int | None = None, cost_usd: float | None = None, seconds: float | None = None) -> str:
     call_id = secrets.token_hex(6)
     con.execute(
         "INSERT INTO calls (id, chat_id, message_id, kind, route, model, prompt, response, input_tokens, output_tokens, cost_usd, started, seconds, outcome)"
@@ -217,13 +216,6 @@ def latest_summary(out_dir: Path, cid: str, cache_dir: Path | None = None) -> di
         _chat(con, run_id(out_dir), cid)
         row = con.execute("SELECT text, upto_message_id FROM summaries WHERE chat_id = ? ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
         return {"text": row["text"], "upto_message_id": row["upto_message_id"]} if row else None
-
-
-def add_summary(out_dir: Path, cid: str, upto_message_id: int, text: str, call_id: str | None = None, cache_dir: Path | None = None) -> None:
-    """Keep a summary of the messages up to and including `upto_message_id`. Earlier summaries stay, as part of the record."""
-    with connection(cache_dir) as con:
-        _chat(con, run_id(out_dir), cid)
-        con.execute("INSERT INTO summaries (chat_id, upto_message_id, text, call_id, at) VALUES (?,?,?,?,?)", (cid, upto_message_id, text, call_id, _now()))
 
 
 def clear_history(cache_dir: Path | None = None) -> None:
