@@ -46,24 +46,22 @@ AGENT_ITEMS = tuple(i.id for i in CHECKLIST if How.AGENT in i.how and i.id != "I
 def agent_args(repo: Path, denied: list[str]) -> tuple[str, ...]:
     deny = ("--disallowedTools", *[f"Read({(repo / rel).resolve().as_posix()})" for rel in denied]) if denied else ()
     return (*BASE, "--model", prompts.MODEL, "--tools", "Read,Grep,Glob,Write,Edit",
-            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))  # fmt: skip
+            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))
 
 
 def context(osv_hits: list[Finding], supabase: dict[str, Any], vercel: list[str], settled: list[ItemResult]) -> dict[str, Any]:
     """What the agent is told, built by code. Advisory summaries come from a scanner: they sit in a file the prompt calls
     data, never in the prompt itself."""
     items = [{"id": i.id, "must_hold": i.title, "note": i.note, "blocks": i.severity.value,
-              **({"condition": i.block_if.value} if i.block_if else {})} for i in CHECKLIST if i.id in AGENT_ITEMS]  # fmt: skip
+              **({"condition": i.block_if.value} if i.block_if else {})} for i in CHECKLIST if i.id in AGENT_ITEMS]
     hits = [{"finding": f.id, "package": f.attrs.get("package"), "version": f.attrs.get("version"),
              "ecosystem": f.attrs.get("ecosystem"), "advisory": f.title.split(": ")[-1],
-             "severity": f.severity.value, "summary": f.message[:500]} for f in osv_hits]  # fmt: skip
+             "severity": f.severity.value, "summary": f.message[:500]} for f in osv_hits]
     done = [{"item": r.item, "state": r.state.value, "reason": r.reason} for r in settled]
     return {"items": items, "osv_hits": hits, "supabase": supabase, "vercel": vercel, "settled_by_code": done}
 
 
-# --- the agent's answer, loosely typed: code checks each part on its own, so one bad part never drops the rest ---------
-
-
+# The agent's answer, loosely typed: code checks each part on its own, so one bad part never drops the rest
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -152,7 +150,7 @@ def check(answers: dict[str, Any], repo: QuoteRepo, hit_ids: set[str]) -> Checke
         seen.add(a.item)
         state = ItemState(a.state)
         out.items.append(ItemResult(item=a.item, state=state, blocks=_blocks(a.item, state is ItemState.FAILED, a.condition),
-                                    by=How.AGENT, reason=a.reason.strip()[:500] or a.state, quotes=quotes[:10]))  # fmt: skip
+                                    by=How.AGENT, reason=a.reason.strip()[:500] or a.state, quotes=quotes[:10]))
     for raw in answers.get("dependencies") or []:
         try:
             d = _Dep.model_validate(raw)
@@ -169,7 +167,7 @@ def check(answers: dict[str, Any], repo: QuoteRepo, hit_ids: set[str]) -> Checke
             out.dropped.append({"part": f"dependency {d.finding[:12]}", "reason": why})
             continue
         out.dependencies.append(DependencyVerdict(finding=d.finding, verdict=HitVerdict(d.verdict),
-                                                  reason=d.reason.strip()[:500] or d.verdict, quotes=quotes[:10]))  # fmt: skip
+                                                  reason=d.reason.strip()[:500] or d.verdict, quotes=quotes[:10]))
     for raw in (answers.get("concerns") or [])[: MAX_CONCERNS * 2]:
         try:
             c = _Concern.model_validate(raw)
@@ -187,7 +185,7 @@ def check(answers: dict[str, Any], repo: QuoteRepo, hit_ids: set[str]) -> Checke
             continue
         cid = hashlib.sha256(json.dumps([c.title.strip(), [(q.file, q.quote) for q in quotes]]).encode()).hexdigest()[:12]
         out.concerns.append(AgentConcern(id=cid, title=c.title.strip()[:200], explanation=c.explanation.strip()[:1000] or c.title.strip(),
-                                         quotes=quotes[:10], blocking=c.blocking))  # fmt: skip
+                                         quotes=quotes[:10], blocking=c.blocking))
     text = answers.get("explanation")
     out.explanation = text.strip()[:MAX_EXPLANATION] if isinstance(text, str) else ""
     return out
@@ -203,7 +201,7 @@ def _answers(folder: Path, reply: str) -> dict[str, Any]:
 
 def run(folder: Path, repo: Path, denied: list[str], redacted: Path | None, ctx: dict[str, Any],
         say: Callable[[str], None] = lambda s: None, exe: str | None = None,
-        args: tuple[str, ...] | None = None) -> tuple[Checked, dict[str, Any], dict[str, Any]]:  # fmt: skip
+        args: tuple[str, ...] | None = None) -> tuple[Checked, dict[str, Any], dict[str, Any]]:
     """Write the context, run the agent in `folder`, check its answers. Returns (checked, outcome, usage). `exe` and
     `args` replace the program, for tests only."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -214,7 +212,7 @@ def run(folder: Path, repo: Path, denied: list[str], redacted: Path | None, ctx:
     outcome: dict[str, Any] = {}
     task = prompts.ship_task(str(repo), str(folder.resolve()))
     for event in agent_runner.run("claude-code", task, folder, timeout=HANG_LIMIT, exe=exe,
-                                  args=args or agent_args(repo, denied), usage=True):  # fmt: skip
+                                  args=args or agent_args(repo, denied), usage=True):
         if "usage" in event:
             usage.add("ship", event["usage"])
         elif "final" in event or "error" in event:
@@ -226,7 +224,7 @@ def run(folder: Path, repo: Path, denied: list[str], redacted: Path | None, ctx:
 
 
 def run_posture(folder: Path, repo: Path, denied: list[str], ctx: dict[str, Any], say: Callable[[str], None] = lambda s: None,
-                exe: str | None = None, args: tuple[str, ...] | None = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:  # fmt: skip
+                exe: str | None = None, args: tuple[str, ...] | None = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Posture's one agent run, locked down like Ship's: write the context, run the agent in `folder`, return its raw
     answers for code to check (roadmap.check), the outcome and the usage. `exe` and `args` are for tests only."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -237,7 +235,7 @@ def run_posture(folder: Path, repo: Path, denied: list[str], ctx: dict[str, Any]
     outcome: dict[str, Any] = {}
     task = prompts.posture_task(str(repo), str(folder.resolve()))
     for event in agent_runner.run("claude-code", task, folder, timeout=HANG_LIMIT, exe=exe,
-                                  args=args or agent_args(repo, denied), usage=True):  # fmt: skip
+                                  args=args or agent_args(repo, denied), usage=True):
         if "usage" in event:
             usage.add("posture", event["usage"])
         elif "final" in event or "error" in event:

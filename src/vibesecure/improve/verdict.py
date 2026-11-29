@@ -1,10 +1,10 @@
 """Ship's verdict rule (step 6): code's floor, the agent's checked blockers on top, the person's dismissals and rotation
-marks (docs/decisions.md, 2026-11-20).
+marks.
 
 - **No-go (the rule, cannot be dismissed):** an open critical or high Scan finding, anything the red team proved, or a
   failed checklist item that blocks.
 - **Not ready to call:** otherwise, if a phase has not run or ran on older code, or a blocking item this run could have
-  checked was left not checked (option B: an item whose every method needs a deployed URL or Supabase key that was not
+  checked was left not checked (an item whose every method needs a deployed URL or Supabase key that was not
   given is excused, and the verdict is then "repository only").
 - **No-go (agent):** otherwise, if a blocking agent concern stands (not dismissed by the person).
 - **Go:** otherwise. Medium findings and Evaluate failures are warnings and never change it.
@@ -52,7 +52,7 @@ def needs_input(item: str, url_given: bool, supabase_given: bool) -> bool:
 
 
 def decide(items: list[ItemResult], concerns: list[AgentConcern], phases: list[PhaseStatus], url_given: bool,
-           supabase_given: bool) -> ShipVerdict:  # fmt: skip
+           supabase_given: bool) -> ShipVerdict:
     rule = [f"{r.item}: {r.reason}" for r in items if r.state is ItemState.FAILED and r.blocks]
     for p in phases:
         if p.state is PhaseState.CURRENT:
@@ -82,12 +82,10 @@ def decide(items: list[ItemResult], concerns: list[AgentConcern], phases: list[P
     else:
         verdict = Verdict.GO
     return ShipVerdict(verdict=verdict, repository_only=not url_given, rule_blockers=rule, agent_blockers=standing,
-                       not_checked=[*not_ready, *excused], warnings=warnings, phases=phases)  # fmt: skip
+                       not_checked=[*not_ready, *excused], warnings=warnings, phases=phases)
 
 
-# --- the other phases --------------------------------------------------------------------------------------------
-
-
+# The other phases
 def _state(folder: Path) -> PhaseState:
     return PhaseState.CURRENT if snapshot.status(snapshot.load(folder))["current"] else PhaseState.OUT_OF_DATE
 
@@ -157,9 +155,7 @@ def evaluate_phase(out_dir: Path) -> PhaseStatus:
     return PhaseStatus(phase="evaluate", state=_state(latest), run=latest.name, warnings=warnings)
 
 
-# --- the person's writes: dismissing an agent blocker, marking a key rotated ------------------------------------------
-
-
+# The person's writes: dismissing an agent blocker, marking a key rotated
 def _read(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

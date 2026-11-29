@@ -1,4 +1,4 @@
-"""Posture's roadmap (docs/decisions.md, 2026-11-25): code puts every unprotected or unknown control in a fixed tier, the
+"""Posture's roadmap: code puts every unprotected or unknown control in a fixed tier, the
 person's Claude Code (Sonnet 5.5) orders the steps within each tier and may merge steps one change closes, and code checks
 that answer. An invalid answer falls back to code's order, so a roadmap always exists.
 
@@ -100,7 +100,7 @@ def _step(results: list[ControlResult], card: Scorecard, note: str | None = None
     tier = tier_of(results[0])
     assert tier is not None
     return RoadmapStep(controls=[r.control for r in results], tier=tier, note=note, quotes=quotes or [],
-                       settle_by=settle_by(results[0], card) if tier == 3 else [], fix_prompt=fix_prompt(results))  # fmt: skip
+                       settle_by=settle_by(results[0], card) if tier == 3 else [], fix_prompt=fix_prompt(results))
 
 
 def by_code(card: Scorecard, dropped: list[dict[str, str]] | None = None) -> Roadmap:
@@ -113,13 +113,11 @@ def context(card: Scorecard) -> list[dict[str, Any]]:
     for r in code_order(card):
         out.append({"control": r.control, "title": BY_CONTROL[r.control].title, "tier": tier_of(r),
                     "evidence": [{"source": e.source.value, "effect": e.effect.value, "text": e.text[:500],
-                                  "file": e.file, "quotes": [q.model_dump() for q in e.quotes[:3]]} for e in r.evidence]})  # fmt: skip
+                                  "file": e.file, "quotes": [q.model_dump() for q in e.quotes[:3]]} for e in r.evidence]})
     return out
 
 
-# --- the agent's answer -------------------------------------------------------------------------------------------
-
-
+# The agent's answer
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

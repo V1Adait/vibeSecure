@@ -52,11 +52,11 @@ class Repo:
 
 
 def _result(item: str, state: ItemState, reason: str, quotes: list[Quote] | None = None,
-            observations: list[str] | None = None) -> ItemResult:  # fmt: skip
+            observations: list[str] | None = None) -> ItemResult:
     blocks = state is ItemState.FAILED and BY_ID[item].severity is Severity.BLOCKS
     by = None if state is ItemState.NOT_CHECKED else How.CODE
     return ItemResult(item=item, state=state, blocks=blocks, by=by, reason=reason, quotes=(quotes or [])[:MAX_QUOTES],
-                      observations=observations or [])  # fmt: skip
+                      observations=observations or [])
 
 
 def _line(text: str, pos: int) -> str:
@@ -65,8 +65,7 @@ def _line(text: str, pos: int) -> str:
     return text[start : end if end >= 0 else len(text)].strip()[:200]
 
 
-# --- env variable names -------------------------------------------------------------------------------------------
-
+# Env variable names
 # Variables these frameworks put into the browser bundle.
 PUBLIC_PREFIX = r"(?:NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|NUXT_PUBLIC_|GATSBY_|VUE_APP_|PUBLIC_)"
 _SECRETISH = re.compile(r"SECRET|PRIVATE|PASSWORD|PASSWD|SERVICE_ROLE|TOKEN|(?:^|_)KEY$|API_?KEY|ACCESS_KEY")
@@ -124,7 +123,7 @@ _BUNDLE_DIRS = {"dist", "build", ".next", "out", "public", "static", ".output", 
 def w2(repo: Repo, findings: list[Finding], gitleaks_ran: bool) -> ItemResult:
     names, _ = _client_secret_names(repo)
     bundled = [f for f in findings if f.source_tool == "gitleaks" and not f.attrs.get("in_history")
-               and {p.casefold() for p in PurePosixPath(f.evidence.file).parts[:-1]} & _BUNDLE_DIRS]  # fmt: skip
+               and {p.casefold() for p in PurePosixPath(f.evidence.file).parts[:-1]} & _BUNDLE_DIRS]
     quotes = [*names, *[Quote(file=f.evidence.file, quote=f.title) for f in bundled]]
     if quotes:
         why = []
@@ -152,8 +151,7 @@ def a1(repo: Repo) -> ItemResult:
     return _result("A1", ItemState.PASSED, "no model API key is exposed to the browser and no SDK is allowed in the browser")
 
 
-# --- W3: .env kept out of the image and the deploy ---------------------------------------------------------------
-
+# W3: .env kept out of the image and the deploy
 _DOCKER_COPY_ENV = re.compile(r"(?im)^\s*(?:COPY|ADD)\s+(?:--\S+\s+)*\S*\.env\S*\s")
 _DOCKER_COPY_ALL = re.compile(r"(?im)^\s*(?:COPY|ADD)\s+(?:--\S+\s+)*\.\s")
 _DOCKERIGNORE_ENV = {".env", ".env*", "*.env", "**/.env", "**/.env*", ".env.*", "**/*.env"}
@@ -197,8 +195,7 @@ def w3(repo: Repo) -> ItemResult:
     return _result("W3", ItemState.PASSED, ".env files stay out of git and out of the image")
 
 
-# --- I2: lockfiles ------------------------------------------------------------------------------------------------
-
+# I2: lockfiles
 LOCKS: dict[str, tuple[str, ...]] = {
     "package.json": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock", "npm-shrinkwrap.json"),
     "pyproject.toml": ("uv.lock", "poetry.lock", "pdm.lock", "pixi.lock", "Pipfile.lock"),
@@ -262,8 +259,7 @@ def i2(repo: Repo) -> ItemResult:
     return _result("I2", ItemState.PASSED, f"{'the manifest is' if seen == 1 else f'all {seen} manifests are'} locked")
 
 
-# --- the code side of W5, W6, W7 ---------------------------------------------------------------------------------
-
+# The code side of W5, W6, W7
 _HEADERS = {
     "Content-Security-Policy": re.compile(r"Content-Security-Policy|contentSecurityPolicy|\bhelmet\s*\("),
     "frame-ancestors or X-Frame-Options": re.compile(r"frame-ancestors|X-Frame-Options|frameguard|\bhelmet\s*\("),
@@ -330,11 +326,10 @@ def w7_code(repo: Repo) -> ItemResult:
     if good:
         return _result("W7", ItemState.PASSED, "session cookies are set with their flags", good)
     return ItemResult(item="W7", state=ItemState.NOT_CHECKED,
-                      reason="the code sets no cookie flags explicitly; give the deployed URL to check what is sent")  # fmt: skip
+                      reason="the code sets no cookie flags explicitly; give the deployed URL to check what is sent")
 
 
-# --- I7: keys in git history -------------------------------------------------------------------------------------
-
+# I7: keys in git history
 # Where each provider's keys are rotated, by Gitleaks rule id. Only well-known pages; anything else gets the general line.
 ROTATE: dict[str, str] = {
     "openai-api-key": "https://platform.openai.com/api-keys",
@@ -371,8 +366,7 @@ def i7(findings: list[Finding], gitleaks_ran: bool, marks: list[RotationMark]) -
     return _result("I7", ItemState.PASSED, f"every key found in git history ({len(keys)}) is marked rotated")
 
 
-# --- what the agent reads for W13 and W14 -------------------------------------------------------------------------
-
+# What the agent reads for W13 and W14
 _NAME = r"(?:\"?([A-Za-z_][A-Za-z0-9_]*)\"?\.)?\"?([A-Za-z_][A-Za-z0-9_]*)\"?"  # [schema.]table, optionally quoted
 _CREATE = re.compile(r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?" + _NAME)
 _RLS_ON = re.compile(r"(?i)\balter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?" + _NAME + r"\s+enable\s+row\s+level\s+security")
@@ -385,7 +379,7 @@ def _public(m: re.Match[str]) -> str | None:
 
 def supabase_files(repo: Repo) -> list[str]:
     return [f for f in repo.own() if (f.startswith("supabase/") or "/supabase/" in f)
-            and (f.endswith(".sql") or PurePosixPath(f).name == "config.toml")]  # fmt: skip
+            and (f.endswith(".sql") or PurePosixPath(f).name == "config.toml")]
 
 
 def supabase_tables(repo: Repo) -> list[dict[str, object]]:

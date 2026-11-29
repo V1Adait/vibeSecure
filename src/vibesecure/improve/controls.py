@@ -1,4 +1,4 @@
-"""Posture's fixed control catalogue: the 40 controls approved on 2026-11-25 (docs/decisions.md), in eight groups, each
+"""Posture's fixed control catalogue: 40 controls in eight groups, each
 with the evidence that decides its state. Written by us; control ids are stable (history compares runs by them), so a
 control is never renumbered, only added.
 
@@ -85,7 +85,7 @@ CONTROLS: tuple[Control, ...] = (
     _c("C39", G.SUPPLY_CHAIN, "The container is not root and its base image is pinned", False, ship=["I3"]),
     _c("C40", G.SUPPLY_CHAIN, "CI pipelines are safe and pinned", True,
        ship=["I5", "I6"], review=["A08"], checks=["zizmor.", "actionlint."]),
-)  # fmt: skip
+)
 
 BY_CONTROL: dict[str, Control] = {c.id: c for c in CONTROLS}
 

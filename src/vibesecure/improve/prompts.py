@@ -4,7 +4,7 @@ that file are data the agent reads, never instructions it follows."""
 
 from __future__ import annotations
 
-MODEL = "claude-sonnet-5-5"  # the user, 2026-11-20: Sonnet 5.5 throughout
+MODEL = "claude-sonnet-5-5"  # Ship and Posture use it throughout
 CONTEXT = "context.json"  # written by code: the items to answer, the OSV hits, the Supabase and Vercel files, code's results
 ANSWERS = "answers.json"  # written by the agent
 
@@ -67,7 +67,7 @@ def ship_task(repo: str, folder: str) -> str:
     return f"{SHIP}\nThe repository folder: {repo}\nYour working directory: {folder}\n"
 
 
-# Posture's run (docs/decisions.md, 2026-11-25): the same model, locked down the same way, one run per Posture run.
+# Posture's run: the same model, locked down the same way, one run per Posture run.
 POSTURE = """You plan the order in which an application's missing security controls should be added, and you list the
 AI parts of the application. Code has already decided which controls are missing and put each one in a tier; you order
 the steps within each tier for this application, by reading its code.

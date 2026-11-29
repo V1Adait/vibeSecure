@@ -1,4 +1,4 @@
-"""Posture's incident runbook (docs/decisions.md, 2026-11-25): which keys to rotate and how to switch each AI feature off.
+"""Posture's incident runbook: which keys to rotate and how to switch each AI feature off.
 
 Code writes what it can find: the keys Gitleaks found (Ship's saved list, with the provider's rotation page), the
 secret-looking env variable names the code reads or the env files declare (names only, never a value), and Ship's A11
@@ -65,7 +65,7 @@ def gitleaks_keys(findings: list[Finding]) -> list[RunbookKey]:
     for f in findings:
         rule = f.check_id.removeprefix("gitleaks.")
         out.append(RunbookKey(name=f"{rule} ({f.id[:12]})", source="gitleaks", file=f.evidence.file,
-                              in_history=bool(f.attrs.get("in_history")), rotate_at=cc.ROTATE.get(rule)))  # fmt: skip
+                              in_history=bool(f.attrs.get("in_history")), rotate_at=cc.ROTATE.get(rule)))
     return out
 
 
@@ -76,7 +76,7 @@ def from_code(repo: cc.Repo, leaks: list[Finding], ship_items: dict[str, dict[st
     if a11 and a11.get("state") == "passed":
         quotes = [Quote.model_validate(q) for q in a11.get("quotes") or []]
         switches.append(RunbookSwitch(feature="every AI feature", how=str(a11.get("reason") or "Ship found a kill switch"),
-                                      exists=True, by="code", quotes=quotes))  # fmt: skip
+                                      exists=True, by="code", quotes=quotes))
     return Runbook(keys=[*gitleaks_keys(leaks), *env_keys(repo)], switches=switches, kill_switch=kill)
 
 
@@ -99,14 +99,12 @@ def leaks_from_ship(ship_folder: Path | None) -> list[Finding]:
 
 def context(book: Runbook, bom: AIBOM) -> dict[str, Any]:
     features = [{"kind": c.kind.value, "name": c.name} for c in bom.components
-                if c.kind in (AIKind.MODEL, AIKind.TOOL, AIKind.AGENT, AIKind.MCP_SERVER)]  # fmt: skip
+                if c.kind in (AIKind.MODEL, AIKind.TOOL, AIKind.AGENT, AIKind.MCP_SERVER)]
     return {"keys": [k.name for k in book.keys if k.source == "env"], "ai_features": features[:60],
-            "kill_switch_by_ship": book.kill_switch}  # fmt: skip
+            "kill_switch_by_ship": book.kill_switch}
 
 
-# --- the agent's additions ------------------------------------------------------------------------------------------
-
-
+# The agent's additions
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

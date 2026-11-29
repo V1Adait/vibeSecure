@@ -1,4 +1,4 @@
-"""Ship's infrastructure items (decided 2026-11-20, option B): I1 from OSV-Scanner alone, refuted or confirmed hit by
+"""Ship's infrastructure items: I1 from OSV-Scanner alone, refuted or confirmed hit by
 hit by the agent; I3, I5 and I6 by our own code from the Dockerfiles and the GitHub workflow files. No Trivy, zizmor or
 actionlint. Workflow files are read as text (no YAML loader is approved), nothing in them is run.
 """
@@ -17,8 +17,7 @@ from vibesecure.schema.finding import Finding, Severity
 from vibesecure.schema.ship import DependencyVerdict, How, HitVerdict, ItemResult, ItemState, Quote
 from vibesecure.improve.words import count
 
-# --- I1: vulnerable production dependencies ----------------------------------------------------------------------
-
+# I1: vulnerable production dependencies
 # Lockfile groups that only development uses. A package in no group, or in any other group, counts as production.
 DEV_GROUPS = frozenset({"dev", "development", "test", "tests", "lint", "docs", "typing"})
 OSV = "osv-scanner"
@@ -92,7 +91,7 @@ def i1(ran: bool, hits: list[Finding], verdicts: Collection[DependencyVerdict] =
         return ItemResult(item="I1", state=ItemState.NOT_CHECKED, reason="OSV-Scanner did not run")
     if not hits:
         return ItemResult(item="I1", state=ItemState.PASSED, by=How.SCANNER,
-                          reason="no critical or high advisory in a production dependency")  # fmt: skip
+                          reason="no critical or high advisory in a production dependency")
     by_id = {v.finding: v for v in verdicts}
     confirmed = [f for f in hits if (v := by_id.get(f.id)) and v.verdict is HitVerdict.CONFIRMED]
     refuted = [f for f in hits if (v := by_id.get(f.id)) and v.verdict is HitVerdict.REFUTED]
@@ -102,17 +101,16 @@ def i1(ran: bool, hits: list[Finding], verdicts: Collection[DependencyVerdict] =
     quotes = [q for f in confirmed for q in by_id[f.id].quotes]
     if confirmed:
         return ItemResult(item="I1", state=ItemState.FAILED, blocks=True, by=How.AGENT, quotes=quotes[:10],
-                          reason=f"{count(len(confirmed), 'vulnerable package')} the app uses", observations=obs)  # fmt: skip
+                          reason=f"{count(len(confirmed), 'vulnerable package')} the app uses", observations=obs)
     if open_:
         return ItemResult(item="I1", state=ItemState.FAILED, blocks=False, by=How.SCANNER, observations=obs,
-                          reason=f"{len(open_)} advisory(ies) the agent could neither confirm nor refute")  # fmt: skip
+                          reason=f"{len(open_)} advisory(ies) the agent could neither confirm nor refute")
     return ItemResult(item="I1", state=ItemState.PASSED, by=How.AGENT, quotes=[q for f in refuted for q in by_id[f.id].quotes][:10],
                       reason=f"every advisory ({len(refuted)}) was refuted: the app does not use the affected code",
-                      observations=obs)  # fmt: skip
+                      observations=obs)
 
 
-# --- I3: the container -------------------------------------------------------------------------------------------
-
+# I3: the container
 _FROM = re.compile(r"(?im)^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?")
 _USER = re.compile(r"(?im)^\s*USER\s+(\S+)")
 
@@ -145,9 +143,7 @@ def i3(repo: Repo) -> ItemResult:
     return _result("I3", ItemState.PASSED, "every image runs as a non-root user from a pinned base image")
 
 
-# --- I5, I6: GitHub Actions ----------------------------------------------------------------------------------------
-
-
+# I5, I6: GitHub Actions
 def workflows(repo: Repo) -> list[str]:
     return [f for f in repo.files if f.startswith(".github/workflows/") and PurePosixPath(f).suffix in (".yml", ".yaml")]
 

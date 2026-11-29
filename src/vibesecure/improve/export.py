@@ -1,4 +1,4 @@
-"""Posture's Markdown downloads (docs/decisions.md, 2026-11-25): the scorecard with its roadmap, the incident runbook and
+"""Posture's Markdown downloads: the scorecard with its roadmap, the incident runbook and
 the threat model, built by code from a saved run (posture.view), never by an agent. The AI-BOM's download is its
 CycloneDX file (aibom.py).
 
@@ -19,7 +19,7 @@ _STATE = {"protected": "Protected", "unprotected": "Unprotected", "not_applicabl
 _MARK = {"protected": "✓", "unprotected": "✕", "not_applicable": "–", "unknown": "?"}
 _GROUP = {Group.ACCESS: "Access and identity", Group.SECRETS: "Secrets", Group.TRANSPORT: "Transport and production config",
           Group.INJECTION: "Injection and output", Group.AI: "AI inputs and limits", Group.AGENCY: "Agency",
-          Group.RELIABILITY: "Reliability", Group.SUPPLY_CHAIN: "Supply chain and pipeline"}  # fmt: skip
+          Group.RELIABILITY: "Reliability", Group.SUPPLY_CHAIN: "Supply chain and pipeline"}
 _TIER = {1: "Missing, blocks a release", 2: "Missing, warns", 3: "Not known yet"}
 _SOURCE = {"ship": "Ship", "review": "Security review", "scan": "Scan", "red_team": "Red team", "evaluate": "Evaluate"}
 
@@ -44,7 +44,7 @@ def _quotes(quotes: list[dict[str, Any]], indent: str = "") -> list[str]:
 
 def _head(run: dict[str, Any], title: str) -> list[str]:
     return [f"# {title}: {_one(run.get('project'), 200)}", "",
-            f"VibeSecure Posture run {run.get('id')}." + ("" if run.get("current") else " The code has changed since this run."), ""]  # fmt: skip
+            f"VibeSecure Posture run {run.get('id')}." + ("" if run.get("current") else " The code has changed since this run."), ""]
 
 
 def scorecard(run: dict[str, Any]) -> str:
@@ -53,7 +53,7 @@ def scorecard(run: dict[str, Any]) -> str:
     lines = _head(run, "Security posture")
     pct = "–" if s["percent"] is None else f"{s['percent']}%"
     lines += [f"**Score: {pct}** ({s['protected']} protected, {s['unprotected']} unprotected, {s['unknown']} unknown, "
-              f"{s['not_applicable']} not applicable). Protected controls out of all that apply; unknown counts against it.", ""]  # fmt: skip
+              f"{s['not_applicable']} not applicable). Protected controls out of all that apply; unknown counts against it.", ""]
     if run.get("previous_score") is not None and s["percent"] is not None:
         d = s["percent"] - run["previous_score"]
         lines += [f"Since the last run: {f'{d:+d} points' if d else 'no change'}.", ""]
@@ -90,7 +90,7 @@ def scorecard(run: dict[str, Any]) -> str:
             lines.append(f"- {_MARK[c['state']]} **{ctrl.id}** {_one(ctrl.title)}: {_STATE[c['state']]}")
             for e in c.get("evidence") or []:
                 lines.append(f"  - {_SOURCE.get(e['source'], e['source'])} ({e['effect'].replace('_', ' ')}): {_one(e['text'])}"
-                             + (f" (`{_one(e['file'], 300)}`)" if e.get("file") else ""))  # fmt: skip
+                             + (f" (`{_one(e['file'], 300)}`)" if e.get("file") else ""))
         lines.append("")
     lines += ["## Where the evidence came from", ""]
     lines += [f"- {_SOURCE.get(x['source'], x['source'])}: {x['state'].replace('_', ' ')}" for x in card["sources"]]
@@ -114,10 +114,10 @@ def runbook(run: dict[str, Any]) -> str:
         if k["source"] == "gitleaks":
             where = "committed, still in git history" if k.get("in_history") else "committed, in the code now"
             lines.append(f"- **{_one(k['name'], 200)}** ({where}) in `{_one(k.get('file'), 300)}`"
-                         + (f". Rotate it at {k['rotate_at']}" if k.get("rotate_at") else ". Rotate it at the provider that issued it"))  # fmt: skip
+                         + (f". Rotate it at {k['rotate_at']}" if k.get("rotate_at") else ". Rotate it at the provider that issued it"))
         else:
             lines.append(f"- **{_one(k['name'], 200)}**" + (f" ({_one(k['service'], 100)})" if k.get("service") else "")
-                         + (f", declared or first read in `{_one(k.get('file'), 300)}`" if k.get("file") else ""))  # fmt: skip
+                         + (f", declared or first read in `{_one(k.get('file'), 300)}`" if k.get("file") else ""))
             lines += _quotes(k.get("used_in") or [], "  ")
     if not book.get("keys"):
         lines.append("No committed key and no secret-looking env variable was found.")
@@ -143,7 +143,7 @@ def threat_model(run: dict[str, Any]) -> str:
     lines += ["", "## Entry points", ""]
     lines += [f"- `{_one(e['method'], 20)} {_one(e['path'], 300)}` in `{_one(e['file'], 300)}:{e['line']}`"
               + (f" ({_one(e['kind'], 20).replace('_', ' ')}" + (f"; reaches a prompt: {_one(', '.join(e.get('fields') or []), 200)}" if e.get("fields") else "") + ")" if e.get("kind") else "")
-              for e in tm.get("entry_points") or []]  # fmt: skip
+              for e in tm.get("entry_points") or []]
     if not tm.get("entry_points"):
         lines.append("The scan found no route.")
     ran = tm.get("review_ran")

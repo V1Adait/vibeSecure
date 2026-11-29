@@ -1,4 +1,4 @@
-"""One Posture run: `vibesecure posture <scan out>` (docs/decisions.md, 2026-11-25).
+"""One Posture run: `vibesecure posture <scan out>`.
 
 Posture starts only when Ship has run on the current code; every other phase is optional, and the controls it would have
 settled stay unknown. Code builds the scorecard from the saved results of the other phases (scorecard.py); the person's
@@ -51,7 +51,7 @@ def _new_folder(out_dir: Path) -> Path:
 
 
 def ready(card: Scorecard) -> str | None:
-    """Why Posture cannot start, or None. It needs a Ship run on the current code (2026-11-25, option B)."""
+    """Why Posture cannot start, or None. It needs a Ship run on the current code."""
     state = next((s.state for s in card.sources if s.source is Source.SHIP), PhaseState.NOT_RUN)
     if state is PhaseState.NOT_RUN:
         return "Ship has not run on this scan: run Ship first (vibesecure ship <scan out>)"
@@ -69,7 +69,7 @@ def runs(out_dir: Path) -> list[str]:
 
 def run(out_dir: Path, cache_dir: Path | None = None,
         say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True), exe: str | None = None,
-        agent_args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> dict[str, Any]:  # fmt: skip
+        agent_args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> dict[str, Any]:
     """Build the scorecard of a finished scan, order its roadmap, and save both. Raises PostureError when Ship has not
     run on the current code. `exe`, `agent_args` and `use_agent` are for tests."""
     started = time.monotonic()
@@ -101,7 +101,7 @@ def run(out_dir: Path, cache_dir: Path | None = None,
     except (OSError, ValueError):
         report = None
     tm: ThreatModel = threat_model.from_code(out_dir, inventory if isinstance(inventory, dict) else {}, report if isinstance(report, dict) else None)
-    # the scan's AI-route classification (2026-11-25): run on demand in a real run; tests with a stand-in only read one
+    # the scan's AI-route classification: run on demand in a real run; tests with a stand-in only read one
     from vibesecure.attack import routes as ai_routes
 
     tm = threat_model.with_routes(tm, ai_routes.ensure(out_dir, say=say) if use_agent is None and exe is None else ai_routes.current(out_dir))
@@ -123,12 +123,12 @@ def run(out_dir: Path, cache_dir: Path | None = None,
               "scorecard": card.model_dump(mode="json"), "roadmap": plan.model_dump(mode="json"),
               "aibom": bom.model_dump(mode="json"), "runbook": book.model_dump(mode="json"),
               "threat_model": tm.model_dump(mode="json"), "agent": agent_status, "model": agent.prompts.MODEL, "usage": usage,
-              "seconds": round(time.monotonic() - started, 1)}  # fmt: skip
+              "seconds": round(time.monotonic() - started, 1)}
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     (folder / CYCLONEDX).write_text(json.dumps(aibom.cyclonedx(bom, repo.name), indent=1), encoding="utf-8")
     s = card.score
     say(f"  posture: {s.percent}%: {s.protected} protected, {s.unprotected} unprotected, {s.unknown} unknown, "
-        f"{s.not_applicable} not applicable")  # fmt: skip
+        f"{s.not_applicable} not applicable")
     shown = view(out_dir, folder.name)
     assert shown is not None
     return shown
@@ -177,7 +177,7 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
         except (OSError, ValueError, KeyError):
             before = None
     controls = [{**r.model_dump(mode="json"), "title": BY_CONTROL[r.control].title, "group": BY_CONTROL[r.control].group.value,
-                 "blocks": BY_CONTROL[r.control].blocks} for r in card.controls if r.control in BY_CONTROL]  # fmt: skip
+                 "blocks": BY_CONTROL[r.control].blocks} for r in card.controls if r.control in BY_CONTROL]
     snap = snapshot.load(folder)
     try:
         plan = Roadmap.model_validate(res.get("roadmap") or {"steps": [], "ordered_by": "code"})
@@ -201,7 +201,7 @@ def view(out_dir: Path, run_id: str) -> dict[str, Any] | None:
             "runbook": book.model_dump(mode="json"), "threat_model": tm.model_dump(mode="json"), "has_cyclonedx": (folder / CYCLONEDX).is_file(),
             "previous_score": before.score.percent if before else None, "since": history.compare(card, before),
             "scores": scores(out_dir, run_id),
-            "current": bool(snapshot.status(snap)["current"]) if snap else False}  # fmt: skip
+            "current": bool(snapshot.status(snap)["current"]) if snap else False}
 
 
 def scores(out_dir: Path, up_to: str) -> list[dict[str, Any]]:

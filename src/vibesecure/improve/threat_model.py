@@ -1,4 +1,4 @@
-"""Posture's threat model (docs/decisions.md, 2026-11-25): trust boundaries, untrusted inputs and sinks.
+"""Posture's threat model: trust boundaries, untrusted inputs and sinks.
 
 Code writes what the other phases already established: the routes the map scan found (entry points), the sites of
 dangerous operations the review's inventory listed (`review/sites.json`, by class), and each review finding's checked path
@@ -65,14 +65,14 @@ def flows(findings: list[Finding]) -> list[Flow]:
             if isinstance(p, dict) and p.get("file"):
                 line = p.get("line")
                 steps.append(FlowStep(file=str(p["file"]), line=line if isinstance(line, int) and line > 0 else 1,
-                                      quote=str(p.get("quote") or ""), note=str(p.get("note") or "")))  # fmt: skip
+                                      quote=str(p.get("quote") or ""), note=str(p.get("note") or "")))
         owasp = [str(i) for i in f.attrs.get("owasp") or []]  # type: ignore[union-attr]
         out.append(Flow(finding=f.id, title=f.title, severity=f.severity.value, owasp=owasp, steps=steps))
     return out
 
 
 def with_routes(tm: ThreatModel, rmap: RouteMap | None) -> ThreatModel:
-    """The AI-route classification on top (2026-11-25): each entry point's kind and injection fields, and each ingestion
+    """The AI-route classification on top: each entry point's kind and injection fields, and each ingestion
     route as an untrusted input that reaches a prompt later, quoting the code the classification checked."""
     if rmap is None:
         return tm
@@ -88,7 +88,7 @@ def with_routes(tm: ThreatModel, rmap: RouteMap | None) -> ThreatModel:
             if quotes:
                 fields = ", ".join(f.name for f in r.fields)
                 stored.append(UntrustedInput(name=f"content stored by {r.method} {r.path}" + (f" ({fields})" if fields else ""),
-                                             reaches="a model's prompt later, when the stored content is read back", quotes=quotes, by="code"))  # fmt: skip
+                                             reaches="a model's prompt later, when the stored content is read back", quotes=quotes, by="code"))
     return tm.model_copy(update={"entry_points": entries, "inputs": [*stored, *tm.inputs]})
 
 
@@ -102,17 +102,15 @@ def from_code(out_dir: Path, scan: dict[str, Any], report: dict[str, Any] | None
     ran = ((report or {}).get("review") or {}).get("status") == "done"
     listed = sinks(out_dir) if ran else []
     return ThreatModel(entry_points=entry_points(scan), sinks=listed, flows=flows(found) if ran else [], review_ran=ran,
-                       sink_classes={c: CLASSES[c][0] for c in sorted({s.cls for s in listed}) if c in CLASSES})  # fmt: skip
+                       sink_classes={c: CLASSES[c][0] for c in sorted({s.cls for s in listed}) if c in CLASSES})
 
 
 def context(tm: ThreatModel) -> dict[str, Any]:
     return {"entry_points": [f"{e.method} {e.path} ({e.file})" for e in tm.entry_points[:100]],
-            "sinks": [f"{s.cls}: {s.file}:{s.line}" for s in tm.sinks[:100]]}  # fmt: skip
+            "sinks": [f"{s.cls}: {s.file}:{s.line}" for s in tm.sinks[:100]]}
 
 
-# --- the agent's additions ------------------------------------------------------------------------------------------
-
-
+# The agent's additions
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

@@ -1,4 +1,4 @@
-"""Posture's AI-BOM (docs/decisions.md, 2026-11-25): the AI parts of the app, as a CycloneDX file.
+"""Posture's AI-BOM: the AI parts of the app, as a CycloneDX file.
 
 Code writes what it can find by shape, never from a list of known SDKs (CLAUDE.md: no predefined list gates detection):
 - **models**: a model id given to a `model` setting (`model: "x"`, `model="x"`, `model: openai("x")`, `model_name`,
@@ -111,12 +111,10 @@ def from_code(root: Path, scan: dict[str, Any]) -> AIBOM:
 
 def context(bom: AIBOM) -> dict[str, Any]:
     return {"found_by_code": [{"kind": c.kind.value, "name": c.name, "provider": c.provider, "files": c.files[:10]} for c in bom.components],
-            "libraries": bom.libraries[:400]}  # fmt: skip
+            "libraries": bom.libraries[:400]}
 
 
-# --- the agent's additions ------------------------------------------------------------------------------------------
-
-
+# The agent's additions
 class _Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -171,14 +169,13 @@ def check(raw: Any, bom: AIBOM, repo: QuoteRepo) -> AIBOM:
             continue
         added += 1
         comps[key] = AIComponent(kind=kind, name=name, by="agent", provider=(a.provider or "").strip()[:100] or None,
-                                 version=(a.version or "").strip()[:60] or None, purpose=a.purpose.strip()[:300], used_in=quotes)  # fmt: skip
+                                 version=(a.version or "").strip()[:60] or None, purpose=a.purpose.strip()[:300], used_in=quotes)
     order = list(AIKind)
     out = sorted(comps.values(), key=lambda c: (order.index(c.kind), c.name.casefold()))
     return AIBOM(components=out, libraries=bom.libraries, dropped=[*bom.dropped, *dropped])
 
 
-# --- CycloneDX ------------------------------------------------------------------------------------------------------
-
+# CycloneDX
 _TYPE = {AIKind.MODEL: "machine-learning-model", AIKind.LIBRARY: "library", AIKind.TOOL: "application", AIKind.AGENT: "application"}
 
 
@@ -208,4 +205,4 @@ def cyclonedx(bom: AIBOM, project: str, when: datetime | None = None) -> dict[st
     return {"bomFormat": "CycloneDX", "specVersion": "1.6", "serialNumber": f"urn:uuid:{uuid.uuid4()}", "version": 1,
             "metadata": {"timestamp": stamp, "tools": {"components": [{"type": "application", "name": "vibesecure", "version": tool_version()}]},
                          "component": {"type": "application", "bom-ref": "app", "name": project}},
-            "components": components, "services": services}  # fmt: skip
+            "components": components, "services": services}

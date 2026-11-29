@@ -1,4 +1,4 @@
-"""Ship's read-only probe of the deployed URL (docs/decisions.md and the network policy, 2026-11-20).
+"""Ship's read-only probe of the deployed URL.
 
 Only the origin the person gave is asked, plus `http://` on the same host for W4's redirect check. Every request is a
 plain GET or HEAD with no payload and no body; redirects are recorded, never followed; at most a few kilobytes of any
@@ -100,7 +100,7 @@ def _w4(origin: str, home: Response, get: Fetch) -> ItemResult:
             # This machine could not build the chain to a root it trusts. That says as much about this machine (a root
             # the OS has not installed yet, a proxy) as about the site, so it is never a blocker on its own.
             return _result("W4", ItemState.NOT_CHECKED,
-                           "this machine could not verify the site's certificate chain; open the site in a browser to check", [home.error])  # fmt: skip
+                           "this machine could not verify the site's certificate chain; open the site in a browser to check", [home.error])
         if home.error and ("SSL" in home.error or "Certificate" in home.error):
             return _result("W4", ItemState.FAILED, "the HTTPS certificate was refused", [home.error])
         return _result("W4", ItemState.NOT_CHECKED, "the site did not answer", [home.error] if home.error else [])
@@ -294,4 +294,4 @@ def probe(url: str, get: Fetch = fetch) -> list[ItemResult]:
     return [
         _w4(origin, home, get), _w5(origin, home), _w6(origin, get), _w7(origin, [home]), _w8(origin, get),
         _w9(origin, home, get), _w10(origin, get),
-    ]  # fmt: skip
+    ]

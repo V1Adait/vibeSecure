@@ -1,6 +1,4 @@
-"""Ship's fixed readiness checklist (docs/decisions.md, 2026-11-20: draft 1 approved as is, then the kill switch, secret
-rotation, and Supabase and Vercel config added; I4 dropped and
-I3, I5, I6 checked by code instead of scanners). Written from scratch; no rules copied from licensed rule sets.
+"""Ship's fixed readiness checklist. Written from scratch; no rules copied from licensed rule sets.
 
 Sections follow public standards: OWASP ASVS and the web Top 10 for web and production config, the OWASP LLM and Agentic
 Top 10 for AI controls, our own scanners for infrastructure. The `owasp` ids are the review's (l2/owasp.py). Item ids are
@@ -91,7 +89,7 @@ CHECKLIST: tuple[ChecklistItem, ...] = (
     ),
     _item("I2", "Every package manager has a lockfile", [C], WARNS, ["A03"]),
     _item("I3", "The container does not run as root and its base image is pinned", [C], WARNS, ["A02"]),
-    # I4 (IaC misconfiguration) was dropped on 2026-11-20; its id is not reused.
+    # I4 (IaC misconfiguration) was dropped; its id is not reused.
     _item("I5", "GitHub Actions are free of script injection and `pull_request_target` misuse", [C], BLOCKS, ["A03"]),
     _item("I6", "GitHub Actions are pinned to a commit and given least token permissions", [C], WARNS, ["A03"]),
     _item(

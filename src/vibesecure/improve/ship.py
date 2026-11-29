@@ -92,7 +92,7 @@ def _new_folder(out_dir: Path) -> Path:
 def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, supabase_key: str | None = None,
         say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True), cache_dir: Path | None = None,
         fetch: Fetcher = download, exe: str | None = None, agent_args: tuple[str, ...] | None = None,
-        get: probe.Fetch = probe.fetch, use_agent: bool | None = None) -> dict[str, Any]:  # fmt: skip
+        get: probe.Fetch = probe.fetch, use_agent: bool | None = None) -> dict[str, Any]:
     """Run Ship on a finished scan and save it. `fetch`, `exe`, `agent_args`, `get` and `use_agent` are for tests."""
     started = time.monotonic()
     out_dir = out_dir.resolve()
@@ -118,7 +118,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
     (folder / KEYS).write_text(json.dumps([f.model_dump(mode="json") for f in keys]), encoding="utf-8")
     for r in (code_checks.w2(code, findings, gitleaks_ran), code_checks.a1(code), code_checks.w3(code), code_checks.i2(code),
               code_checks.i7(keys, gitleaks_ran, marks), code_checks.w5_code(code), code_checks.w6_code(code),
-              code_checks.w7_code(code), infra.i3(code), infra.i5(code), infra.i6(code)):  # fmt: skip
+              code_checks.w7_code(code), infra.i3(code), infra.i5(code), infra.i6(code)):
         add(r)
 
     say("  ship: OSV-Scanner for known-vulnerable dependencies...")
@@ -147,7 +147,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
         ctx = agent.context(hits, {"files": code_checks.supabase_files(code), "tables": tables}, code_checks.vercel_files(code), settled)
         redacted = out_dir / "review" / REDACTED
         checked, outcome, usage = agent.run(folder / "agent", repo, denied, redacted if redacted.is_dir() else None, ctx,
-                                            say=say, exe=exe, args=agent_args)  # fmt: skip
+                                            say=say, exe=exe, args=agent_args)
         for r in checked.items:
             add(r)
         verdicts, concerns, explanation, dropped = checked.dependencies, checked.concerns, checked.explanation, checked.dropped
@@ -155,7 +155,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
         doubted = infra.refutations_code_can_doubt(hits, verdicts, code)
         verdicts = [v for v in verdicts if v not in doubted]
         dropped += [{"part": f"dependency {v.finding[:12]}",
-                     "reason": "refutation not believed: the package's name appears in the application's own shipped code"} for v in doubted]  # fmt: skip
+                     "reason": "refutation not believed: the package's name appears in the application's own shipped code"} for v in doubted]
     add(infra.i1(osv_ran, hits, verdicts))
 
     items = [combine(i.id, found[i.id]) for i in CHECKLIST]
@@ -167,7 +167,7 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
         "explanation": explanation, "dropped": dropped, "agent": agent_status, "model": agent.prompts.MODEL,
         "osv_hits": [{"finding": f.id, "name": f.title, "severity": f.severity.value} for f in hits],
         "osv_ran": osv_ran, "usage": usage, "seconds": round(time.monotonic() - started, 1),
-    }  # fmt: skip
+    }
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     shown = view(out_dir, folder.name, cache_dir)
     assert shown is not None
@@ -176,13 +176,11 @@ def run(out_dir: Path, url: str | None = None, supabase_url: str | None = None, 
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     v = shown["verdict"]
     say(f"  ship: {v['verdict'].replace('_', '-')}{' (repository only)' if v['repository_only'] else ''}: "
-        f"{count(len(v['rule_blockers']), 'blocker')}, {len(v['agent_blockers'])} from the agent, {len(v['not_checked'])} not checked")  # fmt: skip
+        f"{count(len(v['rule_blockers']), 'blocker')}, {len(v['agent_blockers'])} from the agent, {len(v['not_checked'])} not checked")
     return shown
 
 
-# --- reading a run, with the verdict built fresh -----------------------------------------------------------------
-
-
+# Reading a run, with the verdict built fresh
 def _attack_folders(cache_dir: Path | None) -> list[Path]:
     base = attacks_dir(cache_dir)
     return [d for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
@@ -215,17 +213,17 @@ def view(out_dir: Path, run_id: str, cache_dir: Path | None = None) -> dict[str,
     repo = Path(snap.root) if snap else None
     phases = [rule.scan_phase(out_dir), rule.red_team_phase(repo, _attack_folders(cache_dir)) if repo else None, rule.evaluate_phase(out_dir)]
     decided: ShipVerdict = rule.decide(items, concerns, [p for p in phases if p is not None], url_given=bool(res.get("url")),
-                                       supabase_given=bool(res.get("supabase")))  # fmt: skip
+                                       supabase_given=bool(res.get("supabase")))
     marks = {m.fingerprint for m in rule.rotation_marks(out_dir)}
     history = [{"finding": f.id, "rule": f.check_id.removeprefix("gitleaks."), "file": f.evidence.file,
                 "commit": str(f.attrs.get("commit") or "")[:12], "rotated": f.id in marks,
                 "rotate_at": code_checks.ROTATE.get(f.check_id.removeprefix("gitleaks."))}
-               for f in keys if f.attrs.get("in_history")]  # fmt: skip
+               for f in keys if f.attrs.get("in_history")]
     titles = {i.id: i.title for i in CHECKLIST}
     return {**res, "items": [{**r.model_dump(mode="json"), "title": titles[r.item], "section": BY_ID[r.item].section.value,
                               "severity": BY_ID[r.item].severity.value} for r in items],
             "concerns": [c.model_dump(mode="json") for c in concerns], "keys": history,
-            "verdict": decided.model_dump(mode="json"), "current": snapshot.status(snap)["current"] if snap else False}  # fmt: skip
+            "verdict": decided.model_dump(mode="json"), "current": snapshot.status(snap)["current"] if snap else False}
 
 
 def supabase_key_from_env() -> str | None:
@@ -246,7 +244,7 @@ def overview(cache_dir: Path | None) -> list[dict[str, Any]]:
             except (OSError, ValueError):
                 continue
             listed.append({"id": rid, "verdict": res.get("verdict_then"), "repository_only": res.get("repository_only"),
-                           "url": res.get("url")})  # fmt: skip
+                           "url": res.get("url")})
         out.append({"scan": r["id"], "project": r.get("repo"), "runs": listed})
     return out
 

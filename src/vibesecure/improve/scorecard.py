@@ -1,4 +1,4 @@
-"""Posture's scorecard (docs/decisions.md, 2026-11-25): each control's state from the evidence the other phases left, by
+"""Posture's scorecard: each control's state from the evidence the other phases left, by
 code only, and the score.
 
 - **Unprotected** when any evidence is against it: a failed Ship item, a review or scan finding that belongs to it, a red
@@ -56,9 +56,7 @@ class Inputs:
     evaluate: dict[str, Any] | None = None  # the latest run's totals: cases, pass, fail, error, unsure
 
 
-# --- one control ---------------------------------------------------------------------------------------------------
-
-
+# One control
 def _cwes(f: Finding) -> set[str]:
     return {c.strip().upper() for c in f.cwe}
 
@@ -83,14 +81,14 @@ def _ship(c: Control, inp: Inputs) -> list[EvidenceItem]:
             continue
         quotes = [Quote.model_validate(q) for q in r.get("quotes") or []]
         out.append(EvidenceItem(source=Source.SHIP, ref=item, effect=effect[r["state"]],
-                                text=f"{item} {r.get('title') or ''}: {r.get('reason') or r['state']}".strip(), quotes=quotes))  # fmt: skip
+                                text=f"{item} {r.get('title') or ''}: {r.get('reason') or r['state']}".strip(), quotes=quotes))
     if _MALICIOUS in c.links.checks and inp.ship_osv is not None:
         bad = [h for h in inp.ship_osv if ": MAL-" in str(h.get("name"))]  # OSV's malicious-package advisories
         out += [EvidenceItem(source=Source.SHIP, ref=str(h.get("finding")), effect=Effect.AGAINST,
-                             text=f"a known malicious package: {h.get('name')}") for h in bad]  # fmt: skip
+                             text=f"a known malicious package: {h.get('name')}") for h in bad]
         if not bad:
             out.append(EvidenceItem(source=Source.SHIP, ref="I1", effect=Effect.FOR,
-                                    text="OSV-Scanner found no known malicious package in the dependencies"))  # fmt: skip
+                                    text="OSV-Scanner found no known malicious package in the dependencies"))
     return out
 
 
@@ -102,10 +100,10 @@ def _review(c: Control, inp: Inputs) -> list[EvidenceItem]:
     if c.links.promise:
         mine += [f for f in inp.review_findings if f.attrs.get("promise") and f not in mine]
     out += [EvidenceItem(source=Source.REVIEW, ref=f.id, effect=Effect.AGAINST, text=f.title, quotes=_finding_quote(f),
-                         file=f.evidence.file) for f in mine]  # fmt: skip
+                         file=f.evidence.file) for f in mine]
     if c.links.promise and not mine:
         out.append(EvidenceItem(source=Source.REVIEW, ref="promises", effect=Effect.FOR,
-                                text="the review found no rule the project states that its code fails to enforce"))  # fmt: skip
+                                text="the review found no rule the project states that its code fails to enforce"))
     for cid in c.links.review:
         cat = inp.review_categories.get(cid) or {}
         status, note = cat.get("status"), str(cat.get("note") or "")
@@ -113,10 +111,10 @@ def _review(c: Control, inp: Inputs) -> list[EvidenceItem]:
         # "found" by another control's finding: the reviewer still looked at this category, so it counts for this one
         if status == "checked" or (status == "found" and not mine and c.links.cwe):
             out.append(EvidenceItem(source=Source.REVIEW, ref=cid, effect=Effect.FOR,
-                                    text=f"the review checked {name}" + (f": {note}" if note else "")))  # fmt: skip
+                                    text=f"the review checked {name}" + (f": {note}" if note else "")))
         elif status == "not_applicable":
             out.append(EvidenceItem(source=Source.REVIEW, ref=cid, effect=Effect.NOT_APPLICABLE,
-                                    text=f"the review found nothing {name} is about" + (f": {note}" if note else "")))  # fmt: skip
+                                    text=f"the review found nothing {name} is about" + (f": {note}" if note else "")))
     return out
 
 
@@ -124,9 +122,9 @@ def _scan(c: Control, inp: Inputs) -> list[EvidenceItem]:
     if not inp.scan_ran or not (c.links.cwe or c.links.checks):
         return []
     hits = [f for f in inp.scan_findings if f.severity is not Severity.INFO
-            and (_cwes(f) & set(c.links.cwe) or any(f.check_id.startswith(p) for p in c.links.checks))]  # fmt: skip
+            and (_cwes(f) & set(c.links.cwe) or any(f.check_id.startswith(p) for p in c.links.checks))]
     return [EvidenceItem(source=Source.SCAN, ref=f.id, effect=Effect.AGAINST, text=f"{f.severity.value}: {f.title}",
-                         file=f.evidence.file) for f in hits]  # fmt: skip
+                         file=f.evidence.file) for f in hits]
 
 
 def _red_team(c: Control, inp: Inputs) -> list[EvidenceItem]:
@@ -141,7 +139,7 @@ def _red_team(c: Control, inp: Inputs) -> list[EvidenceItem]:
             out.append(EvidenceItem(source=Source.RED_TEAM, ref=cid, effect=Effect.FOR, text=f"the red team attacked {name} and it held"))
         elif cov is Coverage.NOT_APPLICABLE:
             out.append(EvidenceItem(source=Source.RED_TEAM, ref=cid, effect=Effect.NOT_APPLICABLE,
-                                    text=f"the red team found no surface for {name}"))  # fmt: skip
+                                    text=f"the red team found no surface for {name}"))
     return out
 
 
@@ -176,7 +174,7 @@ def score(results: list[ControlResult]) -> Score:
     counted = n[ControlState.PROTECTED] + n[ControlState.UNPROTECTED] + n[ControlState.UNKNOWN]
     percent = round(100 * n[ControlState.PROTECTED] / counted) if counted else None
     return Score(percent=percent, protected=n[ControlState.PROTECTED], unprotected=n[ControlState.UNPROTECTED],
-                 unknown=n[ControlState.UNKNOWN], not_applicable=n[ControlState.NOT_APPLICABLE])  # fmt: skip
+                 unknown=n[ControlState.UNKNOWN], not_applicable=n[ControlState.NOT_APPLICABLE])
 
 
 def decide(inp: Inputs) -> Scorecard:
@@ -184,9 +182,7 @@ def decide(inp: Inputs) -> Scorecard:
     return Scorecard(controls=results, score=score(results), sources=inp.sources)
 
 
-# --- reading the phases ----------------------------------------------------------------------------------------------
-
-
+# Reading the phases
 def _current(folder: Path) -> PhaseState:
     return PhaseState.CURRENT if snapshot.status(snapshot.load(folder))["current"] else PhaseState.OUT_OF_DATE
 
@@ -215,14 +211,14 @@ def gather(out_dir: Path, cache_dir: Path | None = None) -> Inputs:
         report = None
     if report is None:
         inp.sources += [SourceStatus(source=Source.SCAN, state=PhaseState.NOT_RUN),
-                        SourceStatus(source=Source.REVIEW, state=PhaseState.NOT_RUN)]  # fmt: skip
+                        SourceStatus(source=Source.REVIEW, state=PhaseState.NOT_RUN)]
     else:
         state = _current(out_dir)
         inp.sources.append(SourceStatus(source=Source.SCAN, state=state, run=out_dir.name))
         review = report.get("review") or {}
         done = review.get("status") == "done"
         inp.sources.append(SourceStatus(source=Source.REVIEW, state=state if done else PhaseState.NOT_RUN,
-                                        run=out_dir.name if done else None))  # fmt: skip
+                                        run=out_dir.name if done else None))
         if state is PhaseState.CURRENT:
             found = _findings(report.get("findings") or [])
             inp.scan_ran = True

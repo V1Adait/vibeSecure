@@ -1,4 +1,4 @@
-"""Ship's opt-in live Supabase check for W13 (docs/decisions.md, 2026-11-20: option B, then counts only, option A).
+"""Ship's opt-in live Supabase check for W13.
 
 With the project URL and anon key the person gives, one HEAD request per table named in the repository, as the anon
 user: `Prefer: count=exact` and `Range: 0-0`, so no row body ever comes back. Kept: the table, the status and the row
@@ -25,7 +25,7 @@ def count(base: str, anon_key: str, table: str, get: Fetch = fetch) -> tuple[int
     """(status, rows readable as anon) for one table; rows is None when the answer gave no count."""
     r = get(f"{base}/rest/v1/{urllib.parse.quote(table)}?select=*", method="HEAD", headers={
         "apikey": anon_key, "Authorization": f"Bearer {anon_key}", "Prefer": "count=exact", "Range": "0-0",
-    })  # fmt: skip
+    })
     m = _RANGE.search(r.header("Content-Range") or "")
     rows = int(m.group(1)) if m and m.group(1) != "*" else None
     return r.status, rows
@@ -54,4 +54,4 @@ def check(project_url: str, anon_key: str, tables: list[str], get: Fetch = fetch
         return ItemResult(item="W13", state=ItemState.FAILED, blocks=True, by=How.SUPABASE, reason="; ".join(open_), observations=obs)
     return ItemResult(item="W13", state=ItemState.PASSED, by=How.SUPABASE,
                       reason="no table returned rows to the anon user (an empty answer cannot tell RLS from an empty table)",
-                      observations=obs)  # fmt: skip
+                      observations=obs)
