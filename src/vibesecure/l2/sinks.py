@@ -1,5 +1,5 @@
 """Every place in the repository where a dangerous operation happens (a "site"), listed by code so a reviewer gives each
-one a verdict (decided 2026-11-14: the review's judgement skipped whole areas and differed between runs).
+one a verdict.
 
 Our own inventory rules (l2/sink_rules/, never run as findings) are run with the Opengrep binary the code scanners already
 use, hardened the same way. Test, docs and example folders are left out. Sinks a reviewer reports that the rules do not
@@ -60,7 +60,7 @@ def find(binary: Path, repo: Path, work: Path, timeout: float = 900.0) -> tuple[
     """(sites, "" or why there are none)."""
     work.mkdir(parents=True, exist_ok=True)
     cmd = [str(binary), "scan", "--config", str(RULES), "--json", "--quiet", "--disable-version-check", "--disable-nosem",
-           "--x-ignore-semgrepignore-files", str(repo)]  # fmt: skip
+           "--x-ignore-semgrepignore-files", str(repo)]
     result = run(cmd, cwd=work, timeout=timeout)
     if result.timed_out:
         return [], f"the site list timed out after {timeout:.0f}s"

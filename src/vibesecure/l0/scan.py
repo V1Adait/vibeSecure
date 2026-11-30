@@ -33,9 +33,8 @@ from vibesecure.schema.evidence import Frozen
 from vibesecure.schema.finding import Finding
 
 TOOLS = ("opengrep", "bandit", "gitleaks", "osv-scanner", "trivy", "zizmor", "actionlint")
-# Grype was dropped on 2026-11-14 (off by default since 2026-11-10: its findings repeated OSV-Scanner's).
 _ORDER = TOOLS  # report order
-# What a scan runs and shows (the user, 2026-11-15): our own Opengrep rule pack is reported; Gitleaks runs only so that no agent
+# What a scan runs and shows: our own Opengrep rule pack is reported; Gitleaks runs only so that no agent
 # reads a file that holds a secret, and its findings are never reported. The rest stay available (TOOLS) but do not run.
 SCAN_TOOLS = ("opengrep", "gitleaks")
 NOT_REPORTED = frozenset({"gitleaks"})
@@ -82,7 +81,7 @@ class L0Result(Frozen):
 
 
 def default_rules_dir() -> Path:
-    # Our Opengrep rule pack ships inside the package (decided 2026-10-28), so `uvx` installs have it.
+    # Our Opengrep rule pack ships inside the package, so `uvx` installs have it.
     return Path(__file__).resolve().parent.parent / "rules"
 
 

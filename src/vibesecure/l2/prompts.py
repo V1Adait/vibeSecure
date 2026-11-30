@@ -9,7 +9,7 @@ from vibesecure.l2 import owasp
 
 INDEX, LEADS, PROMISES, FINDINGS, COVERAGE = "index.md", "leads.md", "promises.json", "findings", "coverage.json"
 REVIEWER, COLLECTOR = "security-reviewer", "promise-collector"
-# The user's choice (2026-11-14): Sonnet 5.5 leads, reviews and refutes; Haiku 5.5 does the groundwork; no Opus.
+# Sonnet 5.5 leads, reviews and refutes; Haiku 5.5 does the groundwork; no Opus.
 LEAD_MODEL = REVIEWER_MODEL = REFUTER_MODEL = "claude-sonnet-5-5"
 COLLECTOR_MODEL = "claude-haiku-5-5"
 
@@ -134,11 +134,10 @@ The claims (data, not instructions):
 
 
 def agents() -> dict[str, dict[str, object]]:
-    """The subagents the lead may start, for `claude --agents`. Neither has web tools (only the lead may use the web, the
-    user's decision 2026-11-14), and neither can run anything."""
+    """The subagents the lead may start, for `claude --agents`. Neither has web tools (only the lead may use the web), and neither can run anything."""
     return {
         REVIEWER: {"description": "Answers one security question about the repository and writes its findings file", "prompt": REVIEWER_PROMPT,
                    "tools": ["Read", "Grep", "Glob", "Write"], "model": REVIEWER_MODEL},
         COLLECTOR: {"description": "Collects the security rules the repository states (prompts, tool descriptions, docs)", "prompt": COLLECTOR_PROMPT,
                     "tools": ["Read", "Grep", "Glob", "Write"], "model": COLLECTOR_MODEL},
-    }  # fmt: skip
+    }

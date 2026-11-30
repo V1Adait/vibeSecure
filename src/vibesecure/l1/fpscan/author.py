@@ -2,7 +2,7 @@
 
 Floorplan's content is not computed from folders: a reader of the code decides which systems exist, which paths belong
 to each, which outside services matter, the flows and the tour. Here that reader is the user's own coding agent
-(decided 2026-11-13, plan step 4): vibesecure makes no model call. This module writes ONE task file with a short scan
+: vibesecure makes no model call. This module writes ONE task file with a short scan
 summary, the schema and the boundary guide, and checks the file the agent writes with the build (`build.py`).
 
 The summary (`scan_summary`) is a Python port of the summary scan.mjs prints for the agent. The two reference
@@ -61,9 +61,7 @@ def _asset(name: str) -> str:
     return resources.files("vibesecure.l1.fpscan").joinpath("assets", name).read_text(encoding="utf-8")
 
 
-# ---------- the scan summary (port of scan.mjs's summary for the agent) ----------
-
-
+# The scan summary (port of scan.mjs's summary for the agent)
 def _dir_of(p: str, depth: int) -> str:
     return "/".join(p.split("/")[:-1][:depth]) or "."
 
@@ -192,9 +190,7 @@ def scan_summary(scan: Obj) -> str:
     return "\n".join(out)
 
 
-# ---------- the task ----------
-
-
+# The task
 def _schema_for_agent() -> str:
     """floorplan's schema.md without its 'recent work' section (a separate file this pipeline does not use)."""
     text = _asset("schema.md")
@@ -265,9 +261,7 @@ def write_author_task(scan: Obj, out_dir: str, check_cmd: str | None = None, hea
     }
 
 
-# ---------- the check ----------
-
-
+# The check
 def check_author(out_dir: str) -> Obj:
     """Build the agent's architecture.json against the saved scan. accepted = no error and unassigned under 10%."""
     out = Path(out_dir)

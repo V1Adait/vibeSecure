@@ -166,7 +166,7 @@ def to_finding(repo: Repo, a: Answer) -> tuple[Finding | None, str]:
         node_ids=[anchor], fix_type=FixType(fix_type), needs_verification=a.needs_verification, category="security", cwe=cwe,
         attrs={"owasp": ids, "quote": a.quote.strip()[:MAX_QUOTE], "attack": a.attack.strip()[:800], "fix": a.fix.strip()[:800],
                "path": path, "path_dropped": len(a.path[:12]) - len(path), "promise": promise},
-    )  # fmt: skip
+    )
     return finding, ""
 
 
@@ -199,7 +199,7 @@ def merge(findings: list[Finding]) -> list[Finding]:
     kept: list[Finding] = []
     for f in sorted(findings, key=lambda f: (-SEVERITY_RANK[f.severity], f.evidence.file, f.evidence.start_line)):
         same = next((k for k in kept if k.id == f.id or (k.check_id == f.check_id and k.evidence.file == f.evidence.file
-                     and k.evidence.start_line <= f.evidence.end_line and f.evidence.start_line <= k.evidence.end_line)), None)  # fmt: skip
+                     and k.evidence.start_line <= f.evidence.end_line and f.evidence.start_line <= k.evidence.end_line)), None)
         if same is None:
             kept.append(f)
             continue

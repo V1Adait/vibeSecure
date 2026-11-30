@@ -1,4 +1,4 @@
-"""Every checked finding goes to a refuter that tries to prove it wrong (the user's rule, 2026-11-14).
+"""Every checked finding goes to a refuter that tries to prove it wrong.
 
 Code builds each refuter's input: the claim and the cited lines with a little around them, so the refuter starts small
 and reads more only when it must. A "refuted" verdict counts only with a quote of the code that refutes it, found in the
@@ -6,7 +6,7 @@ repository by code; without one the finding is kept, marked unsure. Dismissed fi
 reason, so the refuter can be checked too.
 
 A finding that is true but noise (no realistic attacker or harm, or a repeat of what a scanner reports by itself) is
-dismissed too, with the refuter's reason (the user chose this, 2026-11-14). Not a critical or high one: calling those
+dismissed too, with the refuter's reason. Not a critical or high one: calling those
 noise keeps them, marked unsure, because missing a real one costs more than showing one too many.
 """
 
@@ -44,7 +44,7 @@ def claim_text(repo: Repo, ref: str, f: Finding) -> str:
     owasp = ", ".join(str(x) for x in f.attrs.get("owasp") or [])  # type: ignore[union-attr]
     return (f"<claim id=\"{ref}\">\nTitle: {f.title}\nSeverity: {f.severity.value}\nCategories: {owasp} {' '.join(f.cwe)}\n"
             f"At: {f.evidence.file}:{f.evidence.start_line}-{f.evidence.end_line}\nWhy: {f.message}\nAttack: {f.attrs.get('attack') or ''}\n"
-            f"Code:\n" + "\n".join(code) + "\n</claim>\n")  # fmt: skip
+            f"Code:\n" + "\n".join(code) + "\n</claim>\n")
 
 
 def batches(findings: list[Finding]) -> list[list[tuple[str, Finding]]]:

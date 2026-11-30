@@ -80,7 +80,7 @@ def scan_repo(root: str, max_file_kb: int = 2048, include_worktrees: bool = Fals
     root = os.path.abspath(root)
     max_bytes = max_file_kb * 1024
 
-    # ---------- 1. discover repos and files ----------
+    # 1. discover repos and files
     found = discover(root, include_worktrees=include_worktrees)
     repos: list[Obj] = []
     file_list: list[Obj] = []  # {path, repo}
@@ -132,7 +132,7 @@ def scan_repo(root: str, max_file_kb: int = 2048, include_worktrees: bool = Fals
     if not file_list:
         problems.append({"code": "no_files", "message": f"No files found under {to_posix(root)}, so the map would be empty. Check the path."})
 
-    # ---------- 2. classify, read, extract ----------
+    # 2. classify, read, extract
     files: list[Obj] = []
     for entry in file_list:
         p, repo = entry["path"], entry["repo"]
@@ -176,7 +176,7 @@ def scan_repo(root: str, max_file_kb: int = 2048, include_worktrees: bool = Fals
             f["loc"] = _count_lines(abs_path)
         files.append(f)
 
-    # ---------- 3. resolve imports ----------
+    # 3. resolve imports
     read_json = JsonLoose()
     resolve = create_resolver(root, files, read_json)
     edges: list[Obj] = []
@@ -241,12 +241,12 @@ def scan_repo(root: str, max_file_kb: int = 2048, include_worktrees: bool = Fals
             for local in via:
                 f["calls"] = [*(f.get("calls") or []), *callable_calls_via(src, local)]
 
-    # ---------- 4. routes and HTTP calls ----------
+    # 4. routes and HTTP calls
     routes = resolve_routes(files)
     http = match_calls(files, routes)
     hosts = [{"from": f["path"], "host": h["host"], "line": h["line"]} for f in files for h in f.get("hosts") or []]
 
-    # ---------- 5. the scan ----------
+    # 5. the scan
     # config files too big to be real ones (a tsconfig.json padded to megabytes) are noted, not read
     skipped = list(found["skipped"])
     for c in read_json.skipped:

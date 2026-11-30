@@ -126,7 +126,7 @@ def run_osv_scanner(
         "--format", "json", "--output-file", str(report),
         "--config", str(config),
         "-r", str(target),
-    ]  # fmt: skip
+    ]
     result = run(cmd, cwd=work_dir, timeout=timeout)
     warnings = [NETWORK_WARNING]
     if (target / "osv-scanner.toml").exists():
@@ -136,7 +136,7 @@ def run_osv_scanner(
             tool=TOOL, version=version, status=ToolStatus.TIMED_OUT,
             detail=f"no result after {timeout:.0f}s", duration_s=result.duration_s,
             warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     scanned = [
         rel_path(m.group(1), str(target))
         for m in _SCANNED_LINE.finditer(result.stdout + "\n" + result.stderr)
@@ -146,22 +146,22 @@ def run_osv_scanner(
             tool=TOOL, version=version, status=ToolStatus.NOTHING_TO_SCAN,
             detail="no package manifests or lockfiles found", duration_s=result.duration_s,
             warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     if result.returncode not in _EXIT_OK or not report.exists():
         tail = (result.stderr or result.stdout).strip()[-400:]
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED,
             detail=f"exit {result.returncode}: {tail}", duration_s=result.duration_s,
             warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     try:
         parsed = parse_osv(json.loads(report.read_text(encoding="utf-8")), str(target))
     except (json.JSONDecodeError, ToolOutputError) as exc:
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED, detail=str(exc),
             duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     return ToolRun(
         tool=TOOL, version=version, status=ToolStatus.OK, duration_s=result.duration_s,
         scanned_files=sorted(set(scanned) | set(parsed.manifests)), warnings=warnings,
-    ), parsed.findings  # fmt: skip
+    ), parsed.findings

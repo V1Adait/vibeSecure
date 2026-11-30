@@ -48,13 +48,13 @@ def _result(f: Finding) -> Result:
     props: dict[str, object] = {
         "layer": f.layer.value, "confidence": f.confidence, "fixType": f.fix_type.value, "needsVerification": f.needs_verification,
         "sourceTool": f.source_tool, "security-severity": SECURITY_SEVERITY[f.severity], "severity": f.severity.value,
-    }  # fmt: skip
+    }
     if f.cwe:
         props["cwe"] = f.cwe
     return Result(
         rule_id=f.check_id, level=LEVELS[f.severity], message=Message(text=f.message or f.title), locations=[location],
         partial_fingerprints={FINGERPRINT_KEY: f.id}, properties=props,
-    )  # fmt: skip
+    )
 
 
 def build_sarif(l0: L0Result, reviewed: Sequence[Finding] = ()) -> Sarif:

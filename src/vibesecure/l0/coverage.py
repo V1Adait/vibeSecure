@@ -24,14 +24,14 @@ _LANGUAGES = {
     ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".rb": "ruby", ".php": "php",
     ".rs": "rust", ".swift": "swift", ".scala": "scala", ".sh": "shell", ".bash": "shell",
     ".lua": "lua", ".dart": "dart", ".ex": "elixir", ".exs": "elixir", ".r": "r",
-}  # fmt: skip
+}
 
 _MANIFEST_NAMES = {
     "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json",
     "pipfile.lock", "poetry.lock", "uv.lock", "pdm.lock", "pyproject.toml", "go.mod", "go.sum",
     "cargo.lock", "cargo.toml", "gemfile.lock", "composer.lock", "pom.xml", "gradle.lockfile",
     "packages.lock.json", "pubspec.lock", "mix.lock", "bun.lock",
-}  # fmt: skip
+}
 
 
 # Third-party, generated and tool-cache directories. Their files are listed as "vendored", not as
@@ -42,12 +42,12 @@ VENDORED_DIRS = {
     "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", ".nox",
     "dist", "build", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".gradle",
     "target", "bin", "obj", "coverage", ".terraform",
-}  # fmt: skip
+}
 
 _IAC_SUFFIXES = {".tf", ".tfvars", ".bicep", ".hcl"}
 _IAC_NAMES = {
     "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml", "chart.yaml",
-}  # fmt: skip
+}
 
 
 # Manifests that carry no pinned versions on their own: the lockfile beside them is what gets read.

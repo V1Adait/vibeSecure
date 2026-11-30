@@ -71,7 +71,7 @@ def parse_trivy(raw: dict[str, Any], root: str) -> Parsed:
                         evidence=Evidence(
                             file=file, start_line=start, end_line=end, span=span,
                             extraction_method="trivy:misconfig",
-                        ),  # fmt: skip
+                        ),
                         node_ids=[
                             f"{file}::{resource}",
                             f"check:{check}",
@@ -114,7 +114,7 @@ def run_trivy(
         "--timeout", f"{int(timeout)}s",
         "--quiet",
         str(target),
-    ]  # fmt: skip
+    ]
     result = run(cmd, cwd=work_dir, timeout=timeout + 30)
     warnings = [NETWORK_WARNING]
     if (target / ".trivyignore").exists():
@@ -123,21 +123,21 @@ def run_trivy(
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.TIMED_OUT,
             detail=f"no result after {timeout:.0f}s", duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     if result.returncode != 0 or not report.exists():
         tail = (result.stderr or result.stdout).strip()[-400:]
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED,
             detail=f"exit {result.returncode}: {tail}", duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     try:
         parsed = parse_trivy(json.loads(report.read_text(encoding="utf-8")), str(target))
     except (json.JSONDecodeError, ToolOutputError) as exc:
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED, detail=str(exc),
             duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     return ToolRun(
         tool=TOOL, version=version, status=ToolStatus.OK, duration_s=result.duration_s,
         scanned_files=parsed.scanned_files, warnings=warnings,
-    ), parsed.findings  # fmt: skip
+    ), parsed.findings

@@ -104,7 +104,7 @@ def _scan(
         "--gitleaks-ignore-path", str(ignore_dir),
         "--ignore-gitleaks-allow",
         "--report-format", "json", "--report-path", str(report),
-    ]  # fmt: skip
+    ]
     if mode == "git":
         # No textconv or external diff drivers: those run commands named in the repo's own config.
         cmd.append(f"--log-opts=--max-count={commit_cap} --no-textconv --no-ext-diff")
@@ -158,8 +158,8 @@ def run_gitleaks(
         return ToolRun(
             tool=TOOL, version=version, status=status, detail="; ".join(failures),
             duration_s=duration, warnings=warnings, truncated=truncated,
-        ), findings  # fmt: skip
+        ), findings
     return ToolRun(
         tool=TOOL, version=version, status=ToolStatus.OK, duration_s=duration,
         warnings=warnings, truncated=truncated,
-    ), findings  # fmt: skip
+    ), findings

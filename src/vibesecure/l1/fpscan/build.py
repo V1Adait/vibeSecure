@@ -120,7 +120,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
     if not isinstance(arch, dict):
         return {"graph": None, "errors": ["architecture.json must be an object"], "warnings": [], "report": "✗ architecture.json must be an object"}
 
-    # ---------- validate shape ----------
+    # Validate shape
     project = arch.get("project")
     if not isinstance(project, dict) or not _is_str(project.get("name")):
         err("project.name is required")
@@ -188,13 +188,13 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
     for node_id in ids:
         depth(node_id)
 
-    # ---------- files ----------
+    # Files
     files_all = scan["files"]
     file_by_path = {f["path"]: f for f in files_all}
     included = [f for f in files_all if f["category"] in include and not any(g.test(f["path"]) for g in ignore_globs)]
     included_set = {f["path"] for f in included}
 
-    # ---------- assign files to nodes ----------
+    # Assign files to nodes
     # A node's `exclude` also applies to its descendants, so "web excludes tests" holds all the way down.
     def inherited_excludes(n: Obj | None, seen: set[str] | None = None) -> list[str]:
         seen = set() if seen is None else seen
@@ -247,7 +247,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
     if ambiguous:
         warn(f'{ambiguous} file(s) matched two sibling nodes equally; the first declared won. Make globs more specific or add an exclude. e.g. {"; ".join(ambiguous_ex)}')
 
-    # ---------- endpoints ----------
+    # Endpoints
     def resolve_endpoint(ref: Any, where: str) -> str | None:
         if not _is_str(ref):
             err(f"{where} must be a node id or file path")
@@ -263,7 +263,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
         err(f'{where} "{ref}" is neither a node id nor a scanned file{_did_you_mean(ref, ids)}')
         return None
 
-    # ---------- links ----------
+    # Links
     links: dict[str, Obj] = {}
 
     def add_link(a: str | None, b: str | None, k: str, w: int | None = None, names: list[str] | None = None, label: str | None = None,
@@ -291,7 +291,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
             if len(calls) < 80:
                 calls.append([route, call_line or 0])
 
-    # ---------- routes ----------
+    # Routes
     routes_in = [r for r in scan["routes"] if r["file"] in included_set]
     route_idx = {f'{r["file"]}|{r["method"]}|{r["path"]}': i for i, r in enumerate(routes_in)}
 
@@ -340,7 +340,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
         if a and b and e.get("kind") in EDGE_KINDS:
             add_link(a, b, e["kind"], label=e.get("label"), desc=e.get("description"), w=1)
 
-    # ---------- flows + annotations ----------
+    # Flows + annotations
     out_flows: list[Obj] = []
     for i, fl in enumerate(flows):
         where = f"flows[{i}]"
@@ -479,7 +479,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
         if ep not in included_set:
             warn(f'project.entrypoints "{ep}" is not an included file')
 
-    # ---------- names + descriptions (descriptions/*.json) ----------
+    # Names + descriptions (descriptions/*.json)
     file_desc: dict[str, Obj] = {}
     route_desc: dict[str, Obj] = {}
     route_keys = {route_key(r) for r in routes_in}
@@ -522,7 +522,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
     if stale_routes:
         warn(f"{stale_routes} described route(s) no longer match a route in the scan; remove or re-key them.")
 
-    # ---------- stats ----------
+    # Stats
     unassigned = [f for f in included if owner[f["path"]] == "unassigned"]
     stats: dict[str, Obj] = {id_: {"files": 0, "loc": 0, "langs": {}, "repos": {}} for id_ in [*ids, "unassigned"]}
     for f in included:
@@ -542,7 +542,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
         s = stats[id_]
         return {"files": s["files"], "loc": s["loc"], "langs": s["langs"], "repos": list(s["repos"])}
 
-    # ---------- report ----------
+    # Report
     pct = (len(unassigned) / len(included)) * 100 if included else 0
     report: list[str] = []
     if errors:
@@ -584,7 +584,7 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
     if errors:
         return result
 
-    # ---------- the graph ----------
+    # The graph
     graph_nodes = [
         {"id": n["id"], "parent": n.get("parent") or None, "label": n["label"], "kind": n["kind"], "summary": n.get("summary") or "", "details": n.get("details") or "",
          "tags": n.get("tags") or [], "paths": n.get("paths") or [], "packages": n.get("packages") or [], "hosts": n.get("hosts") or [], "stats": stats_out(n["id"])}
@@ -654,14 +654,3 @@ def build_graph(scan: Obj, arch: Any, out_dir: str | None = None, agent: str = "
         graph["recent"] = out_recent
     result["graph"] = graph
     return result
-
-
-def build_files(scan_file: str, arch_file: str, out_dir: str | None = None, agent: str = "claude") -> Obj:
-    """Like build_graph, reading the scan and the architecture from files. A broken architecture file is an error, not a crash."""
-    scan = _read_json(scan_file)
-    try:
-        arch = _read_json(arch_file)
-    except ValueError as e:
-        msg = f"architecture.json is not valid JSON: {e}"
-        return {"graph": None, "errors": [msg], "warnings": [], "report": f"✗ {msg}"}
-    return build_graph(scan, arch, out_dir, agent)

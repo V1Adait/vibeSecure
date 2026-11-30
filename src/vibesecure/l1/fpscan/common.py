@@ -47,8 +47,7 @@ def rel(frm: str, to: str) -> str:
     return to_posix(os.path.relpath(to, frm)) or "."
 
 
-# ---------- file classification ----------
-
+# File classification
 LANG_BY_EXT = {
     ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
@@ -119,9 +118,7 @@ def classify(rel_path: str, nbytes: int) -> tuple[str, str | None]:
     return "other", None
 
 
-# ---------- git ----------
-
-
+# Git
 def git_run(cwd: str, args: list[str]) -> tuple[str | None, str | None]:
     """(output, None) or (None, a plain reason it failed). Never takes optional locks, and never runs a
     filesystem-monitor hook from the scanned repo's own config (core.fsmonitor), so the repo is only read."""
@@ -191,16 +188,12 @@ def _worktree_main(directory: str) -> str | None:
     return os.path.abspath(gitdir[:idx])
 
 
-# ---------- map folders (ours or an old one are output, not code) ----------
-
-
+# Map folders (ours or an old one are output, not code)
 def is_map_dir(d: str) -> bool:
     return any(os.path.exists(os.path.join(d, f)) for f in ("architecture.json", "plan.json", "graph.json", ".cache"))
 
 
-# ---------- discovery ----------
-
-
+# Discovery
 def discover(root: str, include_worktrees: bool = False, max_loose_files: int = 5000) -> dict[str, Any]:
     """Walk the codebase root and find every git repo in it. Repos are not descended into (git covers them).
     Loose files outside any repo are collected too. Linked worktrees of a repo that is itself in the codebase
@@ -257,9 +250,7 @@ def discover(root: str, include_worktrees: bool = False, max_loose_files: int = 
     return {"repos": kept, "loose": loose, "skipped": skipped}
 
 
-# ---------- loose JSON ----------
-
-
+# Loose JSON
 def strip_json_comments(text: str) -> str:
     """JSON with comments and trailing commas (tsconfig.json, jsconfig.json...) as plain JSON text, in one pass:
     strings are kept as they are, comments and the commas before a closing } or ] are dropped. An unclosed
@@ -337,9 +328,7 @@ class JsonLoose:
             return None
 
 
-# ---------- scanning helpers ----------
-
-
+# Scanning helpers
 def forward_index_of(s: str, ch: str) -> Callable[[int], int]:
     """s.find(ch, start) for searches that start further along the text each time, as a scan from top to
     bottom does: an answer still ahead of the next start is the answer again, so all the searches together
@@ -431,8 +420,7 @@ def fmt_num(n: int) -> str:
     return str(n)
 
 
-# ---------- globs ----------
-
+# Globs
 _GLOB_CHARS = re.compile(r"[*?{\[]")
 _NEXT_SEG = re.compile(r"^\[\[?(\.\.\.)?[A-Za-z_$][\w$-]*\]\]?\Z", re.A)
 

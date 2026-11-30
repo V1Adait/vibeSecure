@@ -22,7 +22,7 @@ from typing import Any
 HTML_FILE = "graph.html"
 ASSETS = ("assets", "floorplan")
 # stamped in the first bytes of every page we write, so the app can tell a page of this kind from an older engine's.
-# floorplan-2: drawn from the agent-written map (plan step 9); floorplan-1 pages came from the old code-only map.
+# floorplan-2: drawn from the agent-written map; floorplan-1 pages came from the old code-only map.
 PAGE_MARK_NAME = "vibesecure-page"
 PAGE_MARK = "floorplan-2"
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
@@ -34,7 +34,7 @@ FONTS = (
     ("Inter", "inter", "latin", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
     ("JetBrains Mono", "jetbrains-mono", "latin-ext", "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"),
     ("JetBrains Mono", "jetbrains-mono", "latin", "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"),
-)  # fmt: skip
+)
 
 
 def _file(*parts: str) -> Any:
@@ -82,7 +82,7 @@ CIRCLES: tuple[tuple[str, str], ...] = (
       if (Math.abs(dy) >= r || Math.abs(pt.x - cx) < r * 0.6) return pt; const dx = Math.sqrt(r * r - dy * dy); return { x: pt.x < cx ? cx - dx : cx + dx, y: pt.y }; };
     s.startPoint = onCircle(s.startPoint, e.a); s.endPoint = onCircle(s.endPoint, e.b);
     const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];"""),
-)  # fmt: skip
+)
 CIRCLE_CSS = """
 /* a part is a circle (the content layer: a plain, solid surface, no glass) and its name sits under it at a readable size */
 .card:not(.connector) { height: auto; aspect-ratio: 1 / 1; overflow: visible; border-radius: 50%; padding: 10%; align-items: center; justify-content: center; text-align: center; gap: 6px; }
@@ -229,7 +229,7 @@ def page_from_graph(graph: dict[str, Any], name: str) -> str:
     ]
     for slot, value in steps:
         page = page.replace(slot, value)
-    page = page.replace("let mem = 'auto';", "let mem = 'light';")  # light by default (the user, 2026-11-14: "keep it light not dark"); dark stays fully styled
+    page = page.replace("let mem = 'auto';", "let mem = 'light';")  # light by default; dark stays fully styled
     page = page.replace('alt="Floorplan" title="Floorplan"', f'alt="{escape(name)}" title="{escape(name)}"')
     for old, new in CIRCLES:
         if old not in page:

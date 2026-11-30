@@ -105,7 +105,7 @@ def run_zizmor(
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.NOTHING_TO_SCAN,
             detail="no GitHub Actions workflows or actions found",
-        ), []  # fmt: skip
+        ), []
     work_dir.mkdir(parents=True, exist_ok=True)
     warnings = [
         f"repo contains {n}: ignored"
@@ -119,13 +119,13 @@ def run_zizmor(
         "--format", "json", "--no-exit-codes", "--no-progress", "--color", "never",
         "--cache-dir", str(work_dir / "zizmor-cache"),
         str(target),
-    ]  # fmt: skip
+    ]
     result = run(cmd, cwd=work_dir, timeout=timeout)
     if result.timed_out:
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.TIMED_OUT,
             detail=f"no result after {timeout:.0f}s", duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     try:
         if result.returncode != 0:
             raise ToolOutputError(_ANSI.sub("", result.stderr).strip()[-400:])
@@ -134,8 +134,8 @@ def run_zizmor(
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED,
             detail=f"exit {result.returncode}: {exc}", duration_s=result.duration_s, warnings=warnings,
-        ), []  # fmt: skip
+        ), []
     return ToolRun(
         tool=TOOL, version=version, status=ToolStatus.OK, duration_s=result.duration_s,
         scanned_files=parsed.scanned_files, warnings=warnings,
-    ), parsed.findings  # fmt: skip
+    ), parsed.findings

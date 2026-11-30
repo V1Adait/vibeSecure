@@ -153,13 +153,13 @@ def run_opengrep(
         "--x-ignore-semgrepignore-files",
         "--taint-intrafile",
         str(target),
-    ]  # fmt: skip
+    ]
     result = run(cmd, cwd=work_dir, timeout=timeout)
     if result.timed_out:
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.TIMED_OUT,
             detail=f"no result after {timeout:.0f}s", duration_s=result.duration_s,
-        ), []  # fmt: skip
+        ), []
     try:
         raw = json.loads(result.stdout)
         parsed = parse_opengrep(raw, str(target))
@@ -168,8 +168,8 @@ def run_opengrep(
         return ToolRun(
             tool=TOOL, version=version, status=ToolStatus.FAILED,
             detail=f"exit {result.returncode}: {exc}; {tail}", duration_s=result.duration_s,
-        ), []  # fmt: skip
+        ), []
     return ToolRun(
         tool=TOOL, version=version, status=ToolStatus.OK, duration_s=result.duration_s,
         scanned_files=parsed.scanned_files, warnings=parsed.warnings,
-    ), parsed.findings  # fmt: skip
+    ), parsed.findings

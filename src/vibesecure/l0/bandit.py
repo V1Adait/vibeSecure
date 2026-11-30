@@ -31,7 +31,7 @@ from vibesecure.schema.finding import Finding, FixType, Severity
 TOOL = "bandit"
 # B101 (assert_used) flags every `assert`, nearly all of them in tests: a code-quality note, not a
 # security finding, and on a real repo it buries the rest. B311 (the `random` module) fires on every
-# use of random numbers, almost none of them security tokens (decided 2026-10-28, D16).
+# use of random numbers, almost none of them security tokens.
 SKIPPED_CHECKS = ("B101", "B311")
 # Bandit's own default excludes, plus third-party and generated directories (reported as vendored).
 EXCLUDES = (".svn", "CVS", ".bzr", ".hg", ".git", ".tox", ".eggs", "*.egg", *sorted(VENDORED_DIRS))
@@ -124,7 +124,7 @@ def parse_bandit(raw: dict[str, Any], root: Path) -> Parsed:
                 node_ids=[f"{file}::{symbol}", f"#{seen[key]}"], fix_type=FixType.GUIDANCE,
                 category=_CATEGORY.get(cwe_id) if isinstance(cwe_id, int) else None,
                 cwe=[f"CWE-{cwe_id}"] if cwe_id else [], attrs={"bandit_confidence": str(r["issue_confidence"]).lower()},
-            ))  # fmt: skip
+            ))
     except (KeyError, TypeError, ValueError) as exc:
         raise ToolOutputError(f"unexpected bandit output: {exc!r}") from exc
     return Parsed(findings, scanned, warnings)
@@ -143,7 +143,7 @@ def run_bandit(version_: str, target: Path, python_files: list[str], work_dir: P
         "--ignore-nosec",  # a hostile repo must not suppress findings with `# nosec`
         "-x", ",".join(f"*/{d}/*" if "*" not in d else d for d in EXCLUDES),
         "-f", "json", "-o", str(out), "-q",
-    ]  # fmt: skip
+    ]
     result = run(cmd, cwd=work_dir, timeout=timeout)
     if result.timed_out:
         return ToolRun(tool=TOOL, version=version_, status=ToolStatus.TIMED_OUT, detail=f"no result after {timeout:.0f}s", duration_s=result.duration_s), []
@@ -153,4 +153,4 @@ def run_bandit(version_: str, target: Path, python_files: list[str], work_dir: P
         tail = (result.stderr or result.stdout).strip()[-400:]
         return ToolRun(tool=TOOL, version=version_, status=ToolStatus.FAILED, detail=f"exit {result.returncode}: {exc}; {tail}", duration_s=result.duration_s), []
     return ToolRun(tool=TOOL, version=version_, status=ToolStatus.OK, duration_s=result.duration_s, scanned_files=parsed.scanned_files,
-                   warnings=parsed.warnings), parsed.findings  # fmt: skip
+                   warnings=parsed.warnings), parsed.findings

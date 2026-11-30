@@ -79,7 +79,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
     def dirs_with(name: str) -> list[str]:
         return [dirname(f["path"]) for f in files if basename(f["path"]) == name]
 
-    # ---- JS: tsconfig/jsconfig paths + workspace packages ----
+    # JS: tsconfig/jsconfig paths + workspace packages
     tsconfig_cache: dict[str, Obj | None] = {}
 
     def load_tsconfig(file: str) -> Obj | None:
@@ -199,7 +199,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
             return {"external": pkg_name, "eco": "npm"}
         return {"unresolved": True}
 
-    # ---- Python ----
+    # Python
     py_roots_cache: dict[str, list[str]] = {}
 
     def py_roots_for(frm: str, repo_path: str | None) -> list[str]:
@@ -270,7 +270,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
             return {"builtin": True}
         return {"external": top, "eco": "pypi"}
 
-    # ---- Go ----
+    # Go
     go_mods: list[Obj] = []
     for d in dirs_with("go.mod"):
         try:
@@ -299,7 +299,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
             return {"builtin": True}
         return {"external": "/".join(spec.split("/")[:3]), "eco": "go"}
 
-    # ---- Rust ----
+    # Rust
     crate_roots = sorted(("src" if d == "." else f"{d}/src" for d in dirs_with("Cargo.toml")), key=lambda r: -len(r))
 
     def resolve_rust(frm: str, imp: Obj) -> Obj:
@@ -327,7 +327,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
             return {"builtin": True}
         return {"external": segs[0], "eco": "cargo"}
 
-    # ---- JVM ----
+    # JVM
     jvm_index: dict[str, str] = {}
     for f in files:
         if f.get("pkg"):
@@ -345,7 +345,7 @@ def create_resolver(root: str, files: list[Obj], read_json: Callable[[str], Any]
                 return {"file": jvm_index[".".join(parts[:k])]}
         return {"external": ".".join(parts[: min(3, len(parts) - 1)]), "eco": "maven"}
 
-    # ---- generic relative (C, Ruby, PHP, CSS) ----
+    # Generic relative (C, Ruby, PHP, CSS)
     by_basename: dict[str, str | None] = {}
     for f in files:
         b = basename(f["path"])

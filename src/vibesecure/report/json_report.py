@@ -54,7 +54,7 @@ def build_report(target: Path, verdict: ScanVerdict, l0: L0Result, hidden: list[
             "files_not_analysed": len(l0.coverage.gap_files),
         },
         "outputs": {"map": MAP_GRAPH_FILE, "graph_page": HTML_FILE, "sarif": SARIF_FILE, "run_stats": STATS_FILE},
-    }  # fmt: skip
+    }
 
 
 def build_run_stats(l0: L0Result, l0_seconds: float = 0.0, review: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -83,7 +83,7 @@ def write_page(out_dir: Path, name: str) -> Path | None:
 
 
 def write_outputs(out_dir: Path, target: Path, verdict: ScanVerdict, l0: L0Result, l0_seconds: float = 0.0, hidden: list[Finding] | None = None,
-                  review: dict[str, Any] | None = None) -> list[Path]:  # fmt: skip
+                  review: dict[str, Any] | None = None) -> list[Path]:
     report, sarif, stats = out_dir / REPORT_FILE, out_dir / SARIF_FILE, out_dir / STATS_FILE
     (out_dir / L0_FILE).write_text(l0.model_dump_json(), encoding="utf-8")
     write_json(report, build_report(target, verdict, l0, hidden, review))

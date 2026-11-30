@@ -20,7 +20,7 @@ Ported to Python from floorplan (https://github.com/haydenschmitty/floorplan), s
     DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
     OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-What it does (plan step 5): from the built graph it writes one worksheet per module part (a digest of each file: its
+What it does: from the built graph it writes one worksheet per module part (a digest of each file: its
 docstring, what it defines, what it uses and what uses it, and each route) and a skeleton `descriptions/<key>.json`
 to fill in. Floorplan hands each worksheet to its own subagent. Here the worksheets are packed into a few batch files
 (about 15,000 tokens each, `BATCH_CHARS`) so each minion pays its fixed start-up cost once for many worksheets, and the
@@ -226,8 +226,7 @@ def build_worksheets(graph: Obj, out_dir: str, max_files: int = MAX_FILES, inclu
     return index
 
 
-# ---------- batch tasks for the agent ----------
-
+# Batch tasks for the agent
 TASK_HEAD = """# Task: name and describe files and routes
 
 You are a subagent of a vibesecure scan. You are given the path of this one task file. Do what it says, then reply with only the word: done.
@@ -290,8 +289,7 @@ def _keys(skeleton_path: str) -> Obj:
     return {"files": list(d.get("files") or {}), "routes": list(d.get("routes") or {})}
 
 
-# ---------- the check ----------
-
+# The check
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 

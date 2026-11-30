@@ -22,7 +22,7 @@ _PASS_THROUGH = (
     "PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
     "LOCALAPPDATA", "APPDATA", "XDG_CACHE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY",
     "HTTP_PROXY", "NO_PROXY",
-)  # fmt: skip
+)
 
 
 # Scanners shell out to `git` (Opengrep to list tracked files, Gitleaks to walk history). A hostile
