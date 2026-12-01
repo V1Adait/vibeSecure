@@ -1,10 +1,3 @@
-"""actionlint runner and output parser (GitHub Actions workflow correctness, plus untrusted-input
-checks in inline scripts).
-
-shellcheck and pyflakes integration is switched off: actionlint would otherwise run whatever
-binaries of those names are on PATH, and results would differ between machines.
-"""
-
 import json
 import os
 from collections import defaultdict

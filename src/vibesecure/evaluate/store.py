@@ -1,6 +1,3 @@
-"""What the app shows of Evaluate: each scan's test cases, endpoints and runs, read from `<scan folder>/evaluate/`.
-Read-only, except `confirm`, which only the person triggers (from the app's page or the CLI)."""
-
 from __future__ import annotations
 
 import json

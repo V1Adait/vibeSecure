@@ -1,15 +1,3 @@
-"""Posture's AI-BOM: the AI parts of the app, as a CycloneDX file.
-
-Code writes what it can find by shape, never from a list of known SDKs (CLAUDE.md: no predefined list gates detection):
-- **models**: a model id given to a `model` setting (`model: "x"`, `model="x"`, `model: openai("x")`, `model_name`,
-  `modelId`, `deployment_name`), with the wrapper's name as the provider when there is one;
-- **MCP servers**: the `mcpServers` (or `servers`, in a file named for MCP) of any JSON config, and `mcp_servers` in TOML,
-  with the command or URL and whether it names a fixed version; env values are never read;
-- **libraries**: every package the app imports (the map scan's inventory), listed for the person, not judged.
-The person's Claude Code then adds what code cannot tell (which libraries are AI SDKs, tools, agents, vector stores,
-providers, and where each model is used), each with quotes code finds; it cannot remove or change code's entries.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,5 +1,3 @@
-"""The attack-path page is self-contained, embeds the ledger safely, and reflects outcomes and coverage."""
-
 from __future__ import annotations
 
 from pathlib import Path

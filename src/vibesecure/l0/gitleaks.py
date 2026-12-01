@@ -1,8 +1,3 @@
-"""Gitleaks runner and output parser (secrets in the working tree and in git history).
-
-Secrets are never stored: Gitleaks runs with --redact, so its own report holds no secret value.
-"""
-
 import json
 import re
 from collections import defaultdict

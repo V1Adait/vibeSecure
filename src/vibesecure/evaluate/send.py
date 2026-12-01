@@ -1,11 +1,3 @@
-"""Send one test case to the running app over HTTP and record what came back.
-
-Every request goes to the target URL the person gave, through the feature's endpoint, and only once the person has
-confirmed that endpoint. A redirect to any other host is refused. Cookies are kept across the turns of one case (so an
-app that keeps the conversation in its session works) and never across cases. The app's answers and tool calls are its
-own output: they are recorded as data and scored later, never acted on. Stdlib only (urllib, http.cookiejar, json).
-"""
-
 from __future__ import annotations
 
 import http.client

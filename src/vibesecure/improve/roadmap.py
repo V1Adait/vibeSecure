@@ -1,11 +1,3 @@
-"""Posture's roadmap: code puts every unprotected or unknown control in a fixed tier, the
-person's Claude Code (Sonnet 5.5) orders the steps within each tier and may merge steps one change closes, and code checks
-that answer. An invalid answer falls back to code's order, so a roadmap always exists.
-
-Tiers: 1) unprotected and Ship blocks on it, 2) unprotected and Ship warns, 3) unknown, with what would settle it.
-Code's order within a tier: the most evidence against first, then the catalogue's order.
-"""
-
 from __future__ import annotations
 
 import re

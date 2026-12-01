@@ -1,12 +1,3 @@
-"""One Posture run: `vibesecure posture <scan out>`.
-
-Posture starts only when Ship has run on the current code; every other phase is optional, and the controls it would have
-settled stay unknown. Code builds the scorecard from the saved results of the other phases (scorecard.py); the person's
-Claude Code (Sonnet 5.5, locked down like Ship's run) orders the roadmap within code's tiers and code checks it
-(roadmap.py). Both are saved, with a snapshot of the code, under `<scan out>/posture/runs/<id>/`. A saved run is shown as it was; the snapshot says
-whether the code has changed since. Nothing in the repository is run.
-"""
-
 from __future__ import annotations
 
 import json

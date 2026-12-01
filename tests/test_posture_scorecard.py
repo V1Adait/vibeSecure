@@ -1,6 +1,3 @@
-"""Posture's control catalogue and scorecard (docs/decisions.md, 2026-11-25): each control's state from the phases'
-evidence by code only, and the score. Offline: stand-in inputs, then one real scan and Ship run with a stand-in agent."""
-
 from __future__ import annotations
 
 import sys

@@ -1,15 +1,3 @@
-"""The Attack (red team) records.
-
-Attack tests the person's *running* app, not the scan's findings. A run has a target URL, a scope (one feature, one
-endpoint, or the whole app) and a mode (auto or manual). It is a list of steps: each step is one thing the red team tried
-against the app. A step that touches the person's machine or data (running a script, sending a request) is gated: in
-`manual` mode the person approves it before it runs; in `auto` mode it runs and is logged. Every step records its outcome,
-so the attack-path graph can show what failed and what succeeded.
-
-These records are the ledger on disk (`attack/ledger.py`). The orchestrator never holds them in its context; code reads and
-writes them. Nothing here runs a command or a browser; that is the runner (built later).
-"""
-
 from __future__ import annotations
 
 import hashlib

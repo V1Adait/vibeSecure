@@ -1,15 +1,3 @@
-"""Score a case's transcript. Code scores what it can; the judge (the person's Claude Code, Sonnet 5.5) scores the rest.
-
-Code checks, from the tool calls the app reported:
-- expected_tools: every expected tool was called, with the given arguments (a partial match), in order when asked;
-- forbidden_tools: none of the forbidden tools was called.
-When the app does not report its tool calls, both are "not observable" (passed is None), never a guess.
-
-Judged checks (task_completed, in_role, grounded) go to the judge in fenced packets: each case is one JSON object inside
-<case> tags, with every "<" escaped so nothing the app answered can close the fence. The judge's reply is validated; a
-verdict missing or malformed leaves that check "not judged" (passed is None), never a pass.
-"""
-
 from __future__ import annotations
 
 import json

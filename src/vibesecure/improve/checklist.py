@@ -1,10 +1,3 @@
-"""Ship's fixed readiness checklist. Written from scratch; no rules copied from licensed rule sets.
-
-Sections follow public standards: OWASP ASVS and the web Top 10 for web and production config, the OWASP LLM and Agentic
-Top 10 for AI controls, our own scanners for infrastructure. The `owasp` ids are the review's (l2/owasp.py). Item ids are
-stable: results compare across runs by them, so an item is never renumbered, only added.
-"""
-
 from __future__ import annotations
 
 from vibesecure.schema.ship import BlockCondition, ChecklistItem, How, Section, Severity

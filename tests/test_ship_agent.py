@@ -1,7 +1,3 @@
-"""Ship's agent run (step 5), with a recorded stand-in for Claude Code: every answer counts only when code finds its
-quotes; made-up quotes, quotes from a secret file, a confirmation that quotes only a lockfile, and an injection string in
-the repository are all tested."""
-
 from __future__ import annotations
 
 import json

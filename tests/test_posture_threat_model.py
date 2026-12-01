@@ -1,6 +1,3 @@
-"""Posture's threat model: routes, the review's sinks and checked paths by code, and the agent's boundaries and inputs
-kept only with quotes code finds."""
-
 from __future__ import annotations
 
 import json

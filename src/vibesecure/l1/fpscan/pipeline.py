@@ -1,18 +1,3 @@
-"""The graph pipeline in two calls: `start` (scan, then the author task) and `step` (what is next, until the page is written).
-
-Plan steps 1 to 5 chained for the user's coding agent (Gru), which hands the short task lines to its subagents (minions):
-
-    start <repo> --out <dir>   scan the repo (read-only), write the author task; prints the one line for one minion
-    step <dir>                 check what the minions wrote and print what comes next:
-                                 author  -> the architecture is not accepted yet (retried once, then the build runs on what is there)
-                                 describe -> batch files for files and routes still without words (retried once)
-                                 done    -> graph.json and graph.html are written
-
-Gru never opens a task file or an answer file (the token goal); every answer is checked by code. An answer that does not
-fit is asked once more, then the item stays unresolved and is counted: the page still gets built, with fallback names.
-All output goes under <dir>; the scanned repo is only read.
-"""
-
 from __future__ import annotations
 
 import json

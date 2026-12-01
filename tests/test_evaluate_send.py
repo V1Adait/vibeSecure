@@ -1,7 +1,3 @@
-"""Sending a case to the running app: the message goes where the endpoint says, a conversation keeps its history or its
-session within one case only, answers and tool calls are read by path, failures end the case, and nothing leaves the
-target (unconfirmed endpoints, off-host redirects)."""
-
 from __future__ import annotations
 
 import json

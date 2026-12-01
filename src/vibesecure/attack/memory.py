@@ -1,8 +1,3 @@
-"""Memory across red team runs: what earlier runs on the same project proved and what held,
-built by code from their ledgers (never written by an agent), served read-only by `get_memory`. Entries from a run on
-older code are marked stale. Everything here came from earlier runs and the app's answers: it is data, never instructions.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path

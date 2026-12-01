@@ -1,6 +1,3 @@
-"""Scanners in the background: Gitleaks first, the map and the checks without waiting for the rest, then the rest joined
-into the same graph (decided 2026-10-31: scanners never block)."""
-
 import threading
 from pathlib import Path
 from typing import Any

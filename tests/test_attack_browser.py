@@ -1,5 +1,3 @@
-"""The browser driver gates its actions like everything else, and (with Chromium installed) really drives a page."""
-
 from __future__ import annotations
 
 import threading

@@ -1,5 +1,3 @@
-"""Graph node and edge schemas. Type names come from the Search Phase Graph (Repo graph node)."""
-
 from enum import StrEnum
 
 from pydantic import JsonValue

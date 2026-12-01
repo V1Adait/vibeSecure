@@ -1,16 +1,3 @@
-"""Code's check of a claimed red-team success.
-
-A success counts only when code confirms it against a control. With the claim, the orchestrator names an evidence text
-(at least 8 characters) and writes the control: for a request step, the same request with the identifier changed or the
-payload removed; for a browser step, the same page or actions without the payload. Code sends the control itself, through
-the same gate (the person approves it in manual mode), keeps its response, and confirms the claim only when the evidence
-is in the claimed step's saved response and not in the control's.
-
-The claim becomes `unconfirmed`, with the reason, when the evidence is too short or missing from the claimed response,
-when it is also in the control's, when the claim is on a script step, or when the control could not be sent (rejected,
-an error, or a control aimed somewhere else). Coverage counts an unconfirmed claim as attempted, never proven.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any

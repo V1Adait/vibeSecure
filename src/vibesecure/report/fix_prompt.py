@@ -1,11 +1,3 @@
-"""The fix prompt: one text the person copies into their own coding agent to fix what the scan found.
-
-vibesecure never writes to the scanned repository, so fixing is done by the person's agent, under their eyes. Code
-builds the prompt from the report's findings; no model is called. The instructions are fixed wording of ours. What a
-finding says was written by a reviewer that read the repository, so it is fenced as data and the agent is told to
-confirm each issue in the code before changing anything.
-"""
-
 from __future__ import annotations
 
 import re

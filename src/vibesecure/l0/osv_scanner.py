@@ -1,10 +1,3 @@
-"""OSV-Scanner runner and output parser (vulnerable and malicious dependencies).
-
-NEVER add --call-analysis: OSV documents it as running build scripts, and the scanned repo is
-hostile. Online mode sends package names and versions to osv.dev and deps.dev; the run records
-that as a warning so the user sees it.
-"""
-
 import json
 import re
 from pathlib import Path

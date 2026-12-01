@@ -1,5 +1,3 @@
-"""Opengrep runner and output parser (SAST and intraprocedural taint, with our own rule pack)."""
-
 import json
 import re
 from collections import defaultdict

@@ -1,16 +1,3 @@
-"""graph.html: the map as one self-contained page you open in a browser.
-
-The page is floorplan's viewer (https://github.com/haydenschmitty/floorplan, MIT, Copyright (c) 2026 Hayden Smith),
-copied into report/assets/floorplan/ with its layout engine (elkjs, EPL-2.0, unmodified) and fonts (Inter and
-JetBrains Mono, OFL); licences are in THIRD_PARTY.md. It is filled with the graph.json of `vibesecure map`
-(l1/fpscan/build.py), which is in floorplan's own format.
-
-No server and no network: the viewer, the layout engine, the fonts and the data are all inside the file. The data comes
-from a repository we do not trust, so it is embedded as JSON with `<`, `>` and `&` escaped (it can never close the
-script tag), the viewer puts it on screen as text, and a Content-Security-Policy meta tag blocks every request and
-every script except the page's own.
-"""
-
 import base64
 import json
 import re

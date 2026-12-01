@@ -1,8 +1,3 @@
-"""Terminal output of a scan: the verdict. Functions return text; the CLI prints it.
-
-Plain ASCII, so it reads the same in any terminal.
-"""
-
 from vibesecure.report.verdict import ScanVerdict
 
 

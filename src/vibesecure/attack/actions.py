@@ -1,16 +1,3 @@
-"""The gated actions the red team orchestrator is given.
-
-These are the only ways the orchestrator can touch the outside world: run a shell command, or send an HTTP request to the
-target. Each one goes through the gate first (the person approves it in manual mode; it is logged in auto mode) and runs
-only if approved. Results are trimmed before they go back, so a huge response body cannot blow up the model's context or
-the token bill. The orchestrator says whether an attack worked with `record_outcome`; a claimed success counts only once
-code confirms it against a control request (attack/proof.py).
-
-Stdlib only: `subprocess` for scripts, `urllib` for requests. No new dependency, no network beyond the target the person
-gave. Starting the app is a long-running process, so a script can be run in the background; `close()` stops any still
-running when the run ends.
-"""
-
 from __future__ import annotations
 
 import subprocess

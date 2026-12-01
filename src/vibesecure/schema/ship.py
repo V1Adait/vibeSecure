@@ -1,14 +1,3 @@
-"""Ship's records: the readiness checklist, each item's result, the agent's checked concerns, and the person's marks.
-
-Ship answers "is this safe to deploy?". Its checklist is fixed and written by us; every item
-says how it is checked and whether a failure blocks the release, and ends passed, failed, not applicable or not checked.
-Code's verdict rule reads only these items and the other phases' results; the person's Claude Code may add concerns, each
-resting on quotes code checks, which the person can dismiss with a reason. Checklist results are not findings: turning a
-failed item into a finding would change the finding schema, which is a decision.
-
-Nothing here runs anything; the checklist itself is data in `vibesecure.improve.checklist`.
-"""
-
 from __future__ import annotations
 
 from enum import StrEnum

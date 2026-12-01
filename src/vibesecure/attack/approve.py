@@ -1,12 +1,3 @@
-"""Approval across processes, on disk.
-
-Our MCP server runs as a subprocess Claude Code launched, so the gate and ledger live there, but the person's yes/no comes
-from somewhere else — the app window, or a `vibesecure attack approve` command. They meet on disk: the server writes each
-pending step to the ledger (it is the only writer of the ledger), and the watcher writes a small decision file the server
-polls for. One file per step, so the two sides never fight over the same file. If no decision comes within the timeout the
-server treats it as a rejection — it never runs an action on a guess.
-"""
-
 from __future__ import annotations
 
 import json

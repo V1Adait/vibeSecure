@@ -1,5 +1,3 @@
-"""A file a package.json names under `bin` is source even though `bin/` is on the build-output list."""
-
 from pathlib import Path
 
 from vibesecure.l0.coverage import classify, list_files, package_bin_files

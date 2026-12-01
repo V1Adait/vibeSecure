@@ -1,16 +1,3 @@
-"""Generate a project's Evaluate test cases with the person's own Claude Code, then keep only what code can check.
-
-1. Code writes the routes the scan found (routes.json) into `<scan folder>/evaluate/`, the generator's working directory.
-2. One headless `claude -p` run on Sonnet 5.5, locked down like the review's lead: the repository added as a readable
-   folder (never as the project, so its CLAUDE.md, settings and hooks do not load; neither do the person's own), tools
-   Read, Grep, Glob and Edit, writes allowed only inside the working directory (`Edit(./**)`), no shell, no web, no
-   subagents, no MCP server, no slash commands, no saved session; files Gitleaks flagged are denied to it.
-3. It writes proposal.json; code checks every endpoint and case (evaluate/check.py) and writes cases.json (the kept set,
-   endpoints unconfirmed) and dropped.json (everything thrown away, with the reason).
-
-vibesecure makes no model call here: the agent is the person's, on their plan. The time limit only ends a run that hangs.
-"""
-
 from __future__ import annotations
 
 import json

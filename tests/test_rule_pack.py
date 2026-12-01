@@ -1,10 +1,3 @@
-"""Static checks on the Opengrep rule pack (no binary needed).
-
-The rules' real behaviour is tested by Opengrep itself: `opengrep test src/vibesecure/rules/<language>`
-(see docs/decisions.md). This guard makes sure no rule ships without both a case that must
-fire (`ruleid:`) and a case that must not (`ok:`).
-"""
-
 import re
 from pathlib import Path
 

@@ -1,12 +1,3 @@
-"""Run the user's own coding agent in its non-interactive mode to answer a chat question, read-only, and stream the reply.
-
-An agent gets an adapter here only if it has a documented read-only mode that was checked on the
-person's installed version. Today that is Claude Code. The prompt goes in on standard input, never on the command line, so
-text from a scanned repository can never be read as a command (on Windows a command-line argument to a .cmd shim can be).
-The agent runs inside the scan's output folder, with the file-reading tools only and no MCP servers, and it never sees the
-OpenRouter key. It is killed after a time limit.
-"""
-
 import json
 import os
 import shutil

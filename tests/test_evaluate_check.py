@@ -1,6 +1,3 @@
-"""The code check on generated endpoints and cases: kept only when the route, the tools and the quoted sources are found;
-everything dropped carries its reason; secret files can't be cited; a case's text, however hostile, is only data."""
-
 from __future__ import annotations
 
 from pathlib import Path

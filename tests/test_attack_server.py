@@ -1,5 +1,3 @@
-"""The red team MCP server exposes only the gated tools; the map projection is bounded; the prompts are principle-level."""
-
 from __future__ import annotations
 
 import asyncio

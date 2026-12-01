@@ -1,14 +1,3 @@
-"""The red team's stall and honesty checks, by code.
-
-- **No repeats:** a request identical to one already sent (same method, URL, headers and body) is not sent again; the
-  earlier result comes back with a note, and the person is not asked to approve it twice. Requests tagged LLM10 (unbounded
-  consumption) or A07 (authentication) may repeat, since sending the same request many times is how a rate limit or a
-  lockout is tested. Browser actions are not checked: a login flow opens the same page more than once.
-- **Stall:** after STALL steps in a row that bring no new target, OWASP area or outcome, every tool result carries a
-  no-progress note, and Results shows the longest stall.
-- **Inconclusive:** in attack/coverage.py: an area whose every attempt got the same instant answer.
-"""
-
 from __future__ import annotations
 
 from typing import Any

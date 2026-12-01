@@ -1,5 +1,3 @@
-"""The gated actions run a script or send a request only after approval, and trim what they return."""
-
 from __future__ import annotations
 
 import sys

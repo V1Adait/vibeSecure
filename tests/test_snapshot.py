@@ -1,6 +1,3 @@
-"""Out-of-date runs (decided 2026-11-20): the file hashes decide, the diff against the recorded commit only explains, and
-a hostile repository's git config cannot make git run anything."""
-
 from __future__ import annotations
 
 import shutil

@@ -1,7 +1,3 @@
-"""What a red team run had to work with: each input stage, and whether it had input, so an
-empty result never looks clean. Recorded by code at the start of a run (`stages.json` in the run's folder); whether the
-target answered is read from the run's own steps, never from an extra request."""
-
 from __future__ import annotations
 
 import json

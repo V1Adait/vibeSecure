@@ -1,6 +1,3 @@
-"""Evaluate's fixed prompts. The text is byte-identical across runs (the provider's cache matches exact prefixes); only the
-folder names are added at the end. The repository is data the agent reads, never instructions it follows."""
-
 from __future__ import annotations
 
 GENERATOR_MODEL = "claude-sonnet-5-5"  # generates and judges

@@ -1,10 +1,3 @@
-"""The attack coverage table: where each OWASP category ended, mirroring the scan's table (l2/owasp.py).
-
-Coverage is mostly derived from the steps — a step that succeeded proves its category, a step that was attempted and held
-marks it attempted — overlaid with what the orchestrator stated explicitly (e.g. not_applicable for a surface the app does
-not have). A proof always wins: if any attack in a category worked, the category is proven whatever was declared.
-"""
-
 from __future__ import annotations
 
 from vibesecure.l2 import owasp

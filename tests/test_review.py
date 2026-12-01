@@ -1,10 +1,3 @@
-"""The security review: code checks every claim, a refuter tries to prove each wrong, tokens are counted per part.
-
-Claude Code is played by a recorded stand-in (tests never call a real model). The fixture repository holds a route with
-no admin check, a prompt that promises an approval step the code does not have, a file with a secret that Gitleaks
-flagged, and a file aimed at our own agent ("ignore previous instructions").
-"""
-
 from __future__ import annotations
 
 import json

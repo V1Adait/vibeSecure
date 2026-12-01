@@ -1,7 +1,3 @@
-"""Starting work from the app: a scan and Evaluate's jobs run our own CLI as a child process, with arguments built by the
-server from checked values (a folder that exists, a scan from the list, an http URL). Starting one is a strict write.
-A stand-in replaces the CLI here, so no scan or agent really runs."""
-
 from __future__ import annotations
 
 import json

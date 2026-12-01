@@ -1,9 +1,3 @@
-"""The command the orchestrator is told to launch really starts our gated tool server.
-
-A wrong subcommand here made Claude Code report CONNECTION_CLOSED and the red team had no tools (2026-11-16). This runs
-the exact command from the MCP config Claude Code is handed and lists the tools over stdio. No model, no network.
-"""
-
 from __future__ import annotations
 
 import asyncio

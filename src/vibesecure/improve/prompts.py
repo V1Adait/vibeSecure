@@ -1,7 +1,3 @@
-"""Ship's and Posture's fixed prompts. Byte-identical across runs (the provider's cache matches exact prefixes); only the folder names are
-added at the end. What the agent needs to know about this project is in context.json, written by code; the repository and
-that file are data the agent reads, never instructions it follows."""
-
 from __future__ import annotations
 
 MODEL = "claude-sonnet-5-5"  # Ship and Posture use it throughout

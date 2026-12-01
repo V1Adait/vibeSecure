@@ -1,15 +1,3 @@
-"""The red team's Results page: the verdict and counts, then what makes the results less trustworthy, what was proven,
-the fixes rechecked, claims code did not confirm, AI routes not tested, the app's MCP server, coverage (a row per surface,
-a chip per OWASP area, click a chip for its steps) and, last, what the run had to work with.
-
-It uses the scan map's look (glass grouped lists on a tinted canvas, number tiles, sentence-case labels) in the Red team
-phase's red and black. Red marks only a proven vulnerability; amber only what makes a result less trustworthy.
-
-Self-contained, like the map page: the run data is embedded as escaped JSON (it can never close the script tag or be read
-as a slot), the page shows it as text, and a Content-Security-Policy blocks every network request. No code from the scanned
-app is executed; the ledger is our own records.
-"""
-
 from __future__ import annotations
 
 import json

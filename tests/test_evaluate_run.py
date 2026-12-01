@@ -1,7 +1,3 @@
-"""Scoring and running: code scores the tool checks (and says "not observable" rather than guess), the judge's verdicts are
-validated and fenced, the app's own words cannot close the fence, unconfirmed endpoints are skipped, and a run is saved
-with what changed since the previous one."""
-
 from __future__ import annotations
 
 import json

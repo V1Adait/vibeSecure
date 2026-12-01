@@ -1,15 +1,3 @@
-"""A live red team session: the person's Claude Code (Opus 4.6) kept open as the orchestrator, so the operator can set the
-run up and steer it from the app's chat.
-
-The session is started with `--input-format stream-json`: every line written to its stdin is one more operator turn, and
-closing stdin ends it (checked on 2.1.325). The operator's messages are trusted (they are the person at the window); what
-the app under test returns stays untrusted inside the orchestrator's own context, as in any run. The orchestrator gets
-the same lock-down as `attack run`: only our gated MCP tools, plus Task to delegate to the minions.
-
-The transcript is kept in `live.jsonl` in the run folder (operator, agent and activity lines), written as it happens. A
-session lives in the app's process: when the app closes, every session is stopped and its run marked "stopped".
-"""
-
 from __future__ import annotations
 
 import json

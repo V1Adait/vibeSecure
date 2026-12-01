@@ -1,11 +1,3 @@
-"""The red team prompts.
-
-Principle-level, on purpose. We give the orchestrator the rules of engagement, the OWASP frame to cover, how to judge a
-result and how to log it — not a cookbook of exploit payloads. The model brings technique; our prompt brings scope and
-discipline. The fixed text comes first and is byte-identical across runs (so the provider's cache matches it); the run's
-own facts go at the end, where they vary.
-"""
-
 from __future__ import annotations
 
 from vibesecure.l2 import owasp

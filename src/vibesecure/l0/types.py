@@ -1,5 +1,3 @@
-"""Types shared by the L0 runners, normaliser and coverage reporter."""
-
 from enum import StrEnum
 
 from vibesecure.schema.evidence import Frozen

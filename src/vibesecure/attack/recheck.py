@@ -1,20 +1,3 @@
-"""The red team's recheck of the scan's fixed findings.
-
-At the start of a red team run, code lists the scan's security-review findings that carry an attack hypothesis, and
-marks each one whose file changed since the scan (from the scan's saved file hashes, cache/snapshot.py): those are the
-ones someone tried to fix, and only those are rechecked. The list is saved in the run's folder (`recheck.json`), served
-to the orchestrator by `get_findings` (repository text, fenced there as data), and the red team tags each step it sends
-for one with its `finding` id; code refuses an id that is not on the list.
-
-Each finding's state is decided by code from its steps (control steps never count):
-- still reproduces: a step for it succeeded, which means code's control check confirmed it (attack/proof.py);
-- held: steps for it ran (failed or unconfirmed) and none succeeded;
-- not rechecked: its file changed, but no step for it ran;
-- not fixed yet: its file has not changed since the scan.
-A held recheck is never called "fixed": it shows one attack failed, not that the code is right. The scan's own report is
-never changed.
-"""
-
 from __future__ import annotations
 
 import json

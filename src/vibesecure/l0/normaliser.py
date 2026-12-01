@@ -1,13 +1,3 @@
-"""Merge all L0 findings into one deduplicated list.
-
-Two findings are the same problem when:
-  1. they share a stable id (the same tool saw it twice, e.g. Gitleaks in the tree and in history),
-  2. or they have the same non-empty category, the same file and overlapping line ranges, and
-     come from different tools (e.g. two secret detectors on one line),
-  3. or they name the same package and version and share an advisory ID or alias.
-Severity is reconciled as "highest wins", and every tool's own report stays in `sources`.
-"""
-
 from collections.abc import Iterable
 
 from pydantic import JsonValue

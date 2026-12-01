@@ -1,13 +1,3 @@
-"""The AI-route classification: what each route the scan found does with AI models.
-
-On demand: the first phase that needs it (the red team today) calls `ensure`, which reuses the saved classification while
-the code is unchanged (cache/snapshot.py) and otherwise runs the person's Claude Code on Sonnet 5.5, locked down like
-Ship's run: the repository added read-only, writes only in `<scan out>/routes/`, files Gitleaks flagged denied. Code
-keeps an answer only for a route the scan listed, with a known kind, and with every quote found in its file; a field
-counts only with a quote that names it. A route the run did not answer, or whose answer was thrown away, is listed as
-unclassified, never assumed not to be AI.
-"""
-
 from __future__ import annotations
 
 import json

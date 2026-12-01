@@ -1,15 +1,3 @@
-"""What a run looked at: one hash over the repository's files, a hash per file, and the git commit when there is one.
-
-Every Scan, Red team, Evaluate and Ship run saves a snapshot;
-a run is out of date as soon as any file's hash differs from the repository now, and Ship then counts it as "not
-checked". The hashes decide; git only explains, by showing what changed since the recorded commit.
-
-The repository is hostile, and its git config can make git run commands (core.fsmonitor, diff drivers, textconv, filters,
-a pager). So git is asked only two read-only plumbing questions that run none of those (`rev-parse`, `cat-file`), with the
-dangerous settings switched off by `-c` anyway, and the diff itself is made here with stdlib difflib from the old blob and
-the file on disk. If git is missing, fails or the folder is not a repository, only the list of changed files is shown.
-"""
-
 from __future__ import annotations
 
 import difflib

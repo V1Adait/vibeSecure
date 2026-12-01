@@ -1,9 +1,3 @@
-"""What a conversation may read from a finished scan: a fixed set of read-only lookups, never model-written SQL.
-
-Lookups are fixed functions over the scan's files, and results are capped in size. What comes back is
-repo content (finding text, file names, node names) and is untrusted: callers fence it as data before a model sees it.
-"""
-
 import json
 from pathlib import Path
 from typing import Any

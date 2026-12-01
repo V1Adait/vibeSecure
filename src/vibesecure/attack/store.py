@@ -1,7 +1,3 @@
-"""Finding and summarising red team runs on disk, for the app. Each run is a folder under the attacks directory with an
-`attack.json` ledger. No model and no network; this only reads what a run already wrote.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime

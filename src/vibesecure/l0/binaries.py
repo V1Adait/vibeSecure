@@ -1,9 +1,3 @@
-"""Download, verify and cache the pinned L0 scanner binaries.
-
-Policy (locked): pinned versions, pinned SHA-256, cached locally. A checksum mismatch is a hard
-failure, never a warning. Tests inject a fake fetcher, so they never touch the network.
-"""
-
 import hashlib
 import json
 import os

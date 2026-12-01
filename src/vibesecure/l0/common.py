@@ -1,5 +1,3 @@
-"""Helpers shared by the per-tool parsers."""
-
 from pathlib import Path
 from typing import NamedTuple
 

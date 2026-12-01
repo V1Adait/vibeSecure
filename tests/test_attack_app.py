@@ -1,5 +1,3 @@
-"""The app's red team endpoints: list runs, a run's detail with pending actions, the attack-path page, and approve/reject."""
-
 from __future__ import annotations
 
 import json

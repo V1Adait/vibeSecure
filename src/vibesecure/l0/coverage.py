@@ -1,9 +1,3 @@
-"""L0 coverage reporter: which files each tool examined, and what nobody looked at.
-
-A silent gap reads as "no findings", so every code file or dependency manifest that no relevant
-tool examined is listed with a reason.
-"""
-
 import json
 import os
 from pathlib import Path, PurePosixPath

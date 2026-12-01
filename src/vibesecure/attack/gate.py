@@ -1,15 +1,3 @@
-"""The approval gate.
-
-Every action that touches the person's machine or data — running a script, sending a request, driving the browser — goes
-through here before it runs. In `manual` mode the person sees the exact action and approves or rejects it; a rejected
-action is never run. In `auto` mode the action runs and is logged. Either way the step is on the ledger before it runs, so
-nothing happens off the record.
-
-The gate does not run anything itself; it decides whether the caller (the runner) may. It is frontend-agnostic: the
-person's yes/no arrives through an injected `approver`, so the terminal and the app window drive the same engine. Failing
-closed is the rule: in manual mode with no approver, an action is rejected, never run.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable

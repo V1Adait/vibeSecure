@@ -1,5 +1,3 @@
-"""Helpers shared by the report writers."""
-
 from importlib.metadata import PackageNotFoundError, version
 
 from vibesecure.schema.finding import SEVERITY_RANK, Finding

@@ -1,8 +1,3 @@
-"""Ship's infrastructure items: I1 from OSV-Scanner alone, refuted or confirmed hit by
-hit by the agent; I3, I5 and I6 by our own code from the Dockerfiles and the GitHub workflow files. No Trivy, zizmor or
-actionlint. Workflow files are read as text (no YAML loader is approved), nothing in them is run.
-"""
-
 from __future__ import annotations
 
 import re

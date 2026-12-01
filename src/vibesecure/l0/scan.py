@@ -1,5 +1,3 @@
-"""Run the whole L0 layer: every tool on every repo, whatever its language or framework."""
-
 import time
 from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor

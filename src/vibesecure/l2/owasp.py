@@ -1,9 +1,3 @@
-"""The OWASP categories the review covers, by id and name only (OWASP's descriptions are CC BY-SA and are not copied).
-
-Checked 2026-11-14: the Web and LLM lists on OWASP's own pages (top10.owasp.org/2025, genai.owasp.org/llm-top-10/);
-the Agentic list from several sources that agree (OWASP's PDF could not be read as text).
-"""
-
 WEB = {
     "A01": "Broken Access Control",
     "A02": "Security Misconfiguration",

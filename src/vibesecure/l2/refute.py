@@ -1,15 +1,3 @@
-"""Every checked finding goes to a refuter that tries to prove it wrong.
-
-Code builds each refuter's input: the claim and the cited lines with a little around them, so the refuter starts small
-and reads more only when it must. A "refuted" verdict counts only with a quote of the code that refutes it, found in the
-repository by code; without one the finding is kept, marked unsure. Dismissed findings are kept in the report with the
-reason, so the refuter can be checked too.
-
-A finding that is true but noise (no realistic attacker or harm, or a repeat of what a scanner reports by itself) is
-dismissed too, with the refuter's reason. Not a critical or high one: calling those
-noise keeps them, marked unsure, because missing a real one costs more than showing one too many.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,6 +1,3 @@
-"""A claimed red-team success counts only once code confirms it against a control it sends (docs/decisions.md,
-2026-11-25): the evidence text must be in the claimed response and not in the control's; otherwise it is unconfirmed."""
-
 from __future__ import annotations
 
 import threading

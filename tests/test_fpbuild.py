@@ -1,9 +1,3 @@
-"""The Python port of floorplan's build (l1/fpscan/build.py): globs, fallback names, file assignment, links, errors.
-
-The port was also compared with floorplan's own graph.json for deepteam (fed floorplan's own scan and architecture):
-every section equal (see the decision log). These tests keep the behaviours that comparison showed matter.
-"""
-
 from __future__ import annotations
 
 import json

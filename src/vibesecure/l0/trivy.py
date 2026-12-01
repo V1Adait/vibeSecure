@@ -1,9 +1,3 @@
-"""Trivy runner and output parser (Dockerfile, Terraform, Kubernetes and other IaC misconfiguration).
-
-Only the misconfiguration scanner runs: dependency CVEs come from OSV-Scanner and Grype, secrets
-from Gitleaks.
-"""
-
 import json
 from collections import defaultdict
 from pathlib import Path

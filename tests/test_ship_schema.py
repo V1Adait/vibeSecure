@@ -1,6 +1,3 @@
-"""Ship's checklist and records: the fixed items as decided on 2026-11-20, and the rules that keep a result, a concern and
-a dismissal consistent."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,5 +1,3 @@
-"""Guards against committing secrets by accident (the OpenRouter key lives in .env)."""
-
 import subprocess
 from pathlib import Path
 

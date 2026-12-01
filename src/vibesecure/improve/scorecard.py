@@ -1,17 +1,3 @@
-"""Posture's scorecard: each control's state from the evidence the other phases left, by
-code only, and the score.
-
-- **Unprotected** when any evidence is against it: a failed Ship item, a review or scan finding that belongs to it, a red
-  team proof in its category, failed Evaluate cases.
-- **Protected** otherwise, when some evidence is for it: a passed Ship item, a category the review checked, a category the
-  red team attacked without success, an Evaluate run with no failure.
-- **Not applicable** otherwise, when the evidence itself said so (Ship's or the review's or the red team's own answer).
-- **Unknown** otherwise.
-
-Only a phase that ran on the current code counts; an out-of-date one is listed in `sources` and its controls stay
-unknown. Score = protected / (protected + unprotected + unknown), not applicable left out.
-"""
-
 from __future__ import annotations
 
 import json

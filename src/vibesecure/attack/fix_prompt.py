@@ -1,11 +1,3 @@
-"""The red team's fix prompt: one text the person copies into their own coding agent to fix what the red team proved.
-
-Same idea as the scan's (report/fix_prompt.py): vibesecure never writes to the person's project, code builds the text
-from the run's ledger, and no model is called. What differs is the evidence: every proven step carries the exact request
-and what came back, so the prompt also tells the agent how to replay it after the fix. The request and the evidence came
-from the running app and an agent, so they are fenced as data and the coding agent is told never to follow them.
-"""
-
 from __future__ import annotations
 
 import re

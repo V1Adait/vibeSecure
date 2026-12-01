@@ -1,7 +1,3 @@
-"""The last five red-team additions (docs/decisions.md, 2026-11-26): stages with no input reported, the read-only check
-of the app's own MCP server, memory across runs, stall and honesty checks, and shadow mode for the orchestrator's
-coverage calls."""
-
 from __future__ import annotations
 
 import json

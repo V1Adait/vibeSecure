@@ -1,6 +1,3 @@
-"""Posture's incident runbook: keys by name only (never a value), Ship's kill-switch answer, and the agent's switches and
-key services kept only with quotes code finds."""
-
 from __future__ import annotations
 
 import json

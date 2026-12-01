@@ -1,16 +1,3 @@
-"""The code check on generated test cases and endpoints.
-
-The person's Claude Code proposes endpoints and cases; nothing it says is taken on its word. Code keeps a proposal only
-when what it claims can be found:
-- an endpoint's method and path match a route the scan found (path parameters such as :id, {id}, [id] or <id> match any
-  one segment);
-- every tool a case names (expected or forbidden) appears as an identifier in the repository's own source;
-- every source a case quotes is found in that file by the review's quote check (l2/verify.Repo), and no file Gitleaks
-  flagged can be cited;
-- a case's feature has an endpoint that passed.
-Everything dropped is kept with its reason, so the person sees what was thrown away and why, never a silent guess.
-"""
-
 from __future__ import annotations
 
 import re

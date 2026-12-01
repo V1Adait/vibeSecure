@@ -1,14 +1,3 @@
-"""Conversations with VibeSecure, and a trace of every model call made for them, in one SQLite file: `chat.db` in the cache dir.
-
-Every question is answered by Claude Code started by the app: the app writes the question, streams the answer and stores it. SQLite in WAL mode keeps the
-app's threads safe. A conversation belongs to one scan folder, named by its run id (cli/runs.py).
-
-Nothing is deleted when a conversation is summarised: summaries only change what is sent to a model. Every call is
-traced: ids, kind, route, model, the full prompt and response, tokens, cost, start time, duration and outcome.
-Stored prompts contain repo-derived text, which is why this file lives in the cache dir and `clear_history` deletes it.
-Text is stored and shown as text, never run or interpreted.
-"""
-
 import re
 import secrets
 import sqlite3

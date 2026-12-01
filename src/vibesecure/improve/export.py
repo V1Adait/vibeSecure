@@ -1,11 +1,3 @@
-"""Posture's Markdown downloads: the scorecard with its roadmap, the incident runbook and
-the threat model, built by code from a saved run (posture.view), never by an agent. The AI-BOM's download is its
-CycloneDX file (aibom.py).
-
-Text that came from the repository or an agent (quotes, notes, titles) is quoted code or plain text here: quotes go in
-fenced blocks whose fence is longer than any run of backticks inside, and one-line fields have their line breaks removed.
-"""
-
 from __future__ import annotations
 
 import re

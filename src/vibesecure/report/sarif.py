@@ -1,8 +1,3 @@
-"""SARIF 2.1.0 output, built with the sarif-pydantic models (no hand-written serialiser).
-
-One run, one rule per scanner rule, one result per finding. Deterministic for the same scan (sorted, no timestamps).
-"""
-
 from collections.abc import Sequence
 from pathlib import Path
 

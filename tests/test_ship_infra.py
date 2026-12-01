@@ -1,5 +1,3 @@
-"""Ship's infrastructure items (2026-11-20, option B): I1 from OSV hits the agent refutes or confirms, I3, I5, I6 by code."""
-
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Parsers are tested against REAL tool output recorded from actual runs (tests/data/recorded)."""
-
 import json
 from pathlib import Path
 from typing import Any

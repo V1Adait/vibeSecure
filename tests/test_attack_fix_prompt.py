@@ -1,5 +1,3 @@
-"""The red team's fix prompt: built by code from the proven steps only, evidence fenced as data, never a model call."""
-
 from __future__ import annotations
 
 from pathlib import Path

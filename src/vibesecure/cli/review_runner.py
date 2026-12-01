@@ -1,23 +1,3 @@
-"""The security review, run by the person's own Claude Code.
-
-1. Code prepares the lead's starting files (l2/prepare.py): the index of files, the scanners' leads, and the files that
-   hold a secret, which no agent may read.
-2. The lead is one headless `claude -p` run in the scan's review folder, with the repository added as a readable folder
-   (not as the project: its CLAUDE.md, settings and hooks are not loaded; neither are the person's own, `--setting-sources ""`).
-   It plans and starts its two subagents (l2/prompts.py). Only the lead has web tools. Writes are allowed only inside the
-   review folder (`Edit(./**)`, which also covers Write; checked on 2.1.323, a write to the repository and to the folder above
-   were refused). No shell, no MCP server, no slash commands, no saved session. Only our two subagent types may be started.
-   Beside it, code lists every site of a dangerous operation (l2/sinks.py) and site reviewers, separate read-only runs, give
-   each one a verdict; code checks that every site has one, asks once more for the missing ones, and reports the rest as not
-   reviewed. This gives the review its width; the lead's judgement gives it depth (chains, logic, stated rules).
-3. Code checks every answer (l2/verify.py), then refuters, each a separate read-only run, try to prove the findings wrong
-   (l2/refute.py).
-4. Tokens are counted per lead turn and per subagent from Claude Code's own usage report, so the cost of each part shows.
-
-There is no token cap or rate limit that cuts the review off (the user: the budget is met by how the review is built). The
-time limits below only end a run that hangs. vibesecure makes no model call here: the agent is the person's, on their plan.
-"""
-
 from __future__ import annotations
 
 import json

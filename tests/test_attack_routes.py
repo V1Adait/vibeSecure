@@ -1,6 +1,3 @@
-"""The AI-route classification (docs/decisions.md, 2026-11-25): run on demand and reused while the code is unchanged,
-every answer checked by code, the AI routes named in the red team's task, and Results listing AI routes never tested."""
-
 from __future__ import annotations
 
 import json

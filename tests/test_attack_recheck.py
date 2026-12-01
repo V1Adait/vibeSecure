@@ -1,7 +1,3 @@
-"""The red team's recheck of the scan's fixed findings: only review findings with an attack hypothesis whose file changed
-since the scan, steps tagged with a listed id only, each finding's state decided by code, and the scan's report never
-touched."""
-
 from __future__ import annotations
 
 import json

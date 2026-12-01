@@ -1,9 +1,3 @@
-"""The prompt for a chat question about a finished scan, answered by the user's own coding agent (agent_runner).
-
-The agent sees the question, the last few messages and a fixed set of read-only lookups from the scan (chat_context),
-fenced as data, plus the scan folder it may read. It sees no secret: gitleaks findings come without their text.
-"""
-
 import json
 import os
 import re

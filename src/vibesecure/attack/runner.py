@@ -1,9 +1,3 @@
-"""Run a red team: launch the person's Claude Code as the orchestrator, pointed at our gated MCP server, and stream what
-it does. VibeSecure makes no model call of its own; this starts the person's agent (the same pattern as the scan) and
-owns the ledger, the gate and the tools. In manual mode a watcher thread prompts the person on the terminal for each
-pending action (the app does this in its own window); in auto mode actions just run and are logged.
-"""
-
 from __future__ import annotations
 
 import sys

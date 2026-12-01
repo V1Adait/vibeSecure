@@ -1,9 +1,3 @@
-"""Trivy, zizmor and actionlint parsers, against REAL recorded output (tests/data/recorded).
-
-The recordings were made on a copy of fixtures/multilang-vulnerable in <scratch>/target2, with
-the tools run from <scratch>/work2.
-"""
-
 import json
 from pathlib import Path
 from typing import Any

@@ -1,9 +1,3 @@
-"""SQLite implementation of GraphStore (stdlib sqlite3).
-
-Each row keeps the full pydantic JSON in `data`; the other columns exist so SQL path queries can
-join and filter without parsing JSON.
-"""
-
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager

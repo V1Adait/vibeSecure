@@ -1,9 +1,3 @@
-"""zizmor runner and output parser (GitHub Actions security: template injection, dangerous
-triggers, unpinned actions, credential persistence).
-
-Runs --offline (no GitHub API calls, no token) and never with --fix: we do not write to the repo.
-"""
-
 import json
 import re
 from collections import defaultdict

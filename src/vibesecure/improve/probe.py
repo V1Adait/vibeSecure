@@ -1,15 +1,3 @@
-"""Ship's read-only probe of the deployed URL.
-
-Only the origin the person gave is asked, plus `http://` on the same host for W4's redirect check. Every request is a
-plain GET or HEAD with no payload and no body; redirects are recorded, never followed; at most a few kilobytes of any
-answer are read, and no body is kept: a result holds only status codes, header names and values that are about the
-site's configuration, cookie names with their flags (never their values), and which signature matched. What the site
-sends is data, never instructions. Stdlib only (urllib, html.parser).
-
-Items settled here: W4 HTTPS, W5 security headers, W6 CORS, W7 cookie flags, W8 exposed files and debug paths, W9 source
-maps, W10 stack traces on error pages. W5, W6 and W7 fall back to the code (step 4) when no URL is given.
-"""
-
 from __future__ import annotations
 
 import re

@@ -1,6 +1,3 @@
-"""Posture's Markdown downloads, built by code from a saved run: what each document holds, and that repository text can
-neither break out of a quote's fence nor start a new Markdown line."""
-
 from __future__ import annotations
 
 from typing import Any

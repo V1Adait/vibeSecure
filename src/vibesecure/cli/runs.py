@@ -1,10 +1,3 @@
-"""The list of finished scans (`runs.json` in the cache folder) that the local app's Reports view reads.
-
-Every scan adds one entry, wherever its `--out` folder is. An entry holds only the folder, the repo's name and the verdict's
-numbers; the files themselves stay where the scan wrote them. A folder that has been deleted is dropped when the list is read.
-Writing the list never makes a scan fail: it is a convenience, not part of the result.
-"""
-
 import hashlib
 import json
 import os

@@ -1,11 +1,3 @@
-"""What is "in scope" for a scan's headline: one definition shared by the report, the verdict, the counts and the graph.
-
-A finding about the project's documentation site, or about a package that only the project's own development tools use,
-is kept in full (report.json lists it, with its severity) but is not counted in the headline: it is shown as "N hidden:
-docs and dev". Nothing is deleted. A package counts as dev-only by the rule in l1/dependencies.py (in every lockfile, only
-dev dependencies lead to it); a documentation site is any folder named like the ones below.
-"""
-
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping

@@ -1,9 +1,3 @@
-"""Per-file content-hash cache for extraction results.
-
-Keyed by (sha256 of file bytes, extractor name, extractor version). Writes only inside the
-cache directory it is given, never inside the scanned repo.
-"""
-
 import hashlib
 import os
 import sqlite3

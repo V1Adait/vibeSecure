@@ -1,12 +1,3 @@
-"""Posture's score over time: one run against the previous one,
-by code only, from the saved runs (nothing new is stored).
-
-- **Controls**: each control whose state changed, before and after. Control ids are stable, so runs compare by them.
-- **Findings**: the scan's and the review's findings behind the evidence, compared by their stable ids (never a line
-  number): new since the previous run, and gone from it (fixed, or no longer reported).
-- **Scores**: every run's score up to this one, oldest first, for the trend.
-"""
-
 from __future__ import annotations
 
 from typing import Any

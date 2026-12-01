@@ -1,5 +1,3 @@
-"""`vibesecure map run` / the map drawn by scan: vibesecure starts the person's Claude Code per task (a recorded stand-in here)."""
-
 from __future__ import annotations
 
 import json

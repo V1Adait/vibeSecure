@@ -1,8 +1,3 @@
-"""Building the orchestrator launch: the MCP config that points Claude Code at our server, and the exact command-line
-flags the probe verified. No model is called here; this only assembles arguments. The prompt goes in on stdin (never on
-the command line), the same as the scan's agent_runner, so no repository text can ever be read as a flag.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,6 +1,3 @@
-"""Posture's roadmap (docs/decisions.md, 2026-11-25): code's tiers and fallback order, what would settle an unknown
-control, each step's fix prompt, and the code check of the agent's order, notes and merges."""
-
 from __future__ import annotations
 
 from pathlib import Path

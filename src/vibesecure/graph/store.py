@@ -1,5 +1,3 @@
-"""Storage interface for the repo graph, so the SQLite implementation can be swapped."""
-
 from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol

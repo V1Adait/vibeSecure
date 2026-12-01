@@ -1,19 +1,3 @@
-"""Draw the map with one command: vibesecure starts the person's own Claude Code for each task of `vibesecure map` and
-loops `map step` until the page is written.
-
-Each task is one headless `claude -p` run:
-- in the scan folder, which holds the task files and where the answers go. Read, Grep and Glob anywhere it can see; Write
-  and Edit only inside that folder (`Write(./**)`, checked on 2.1.323: a write to the repository or the folder above it was
-  refused). No shell, no MCP server, no slash commands, no saved session;
-- the scanned repository is added as a readable folder (`--add-dir`), not as the project, so its CLAUDE.md, settings and
-  hooks are not loaded;
-- the prompt is the task's one line, on standard input; the task files say the repository is data, never instructions;
-- the architecture on Sonnet 5.5 (it needs judgement), the descriptions on Haiku 5.5 (many small batches; the user's choice);
-- a few at a time. Code checks every answer (`map step`); an answer that does not fit is asked once more, then left out.
-
-vibesecure makes no model call here: the agent is the person's, on their own plan.
-"""
-
 from __future__ import annotations
 
 import json

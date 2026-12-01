@@ -1,10 +1,3 @@
-"""The attack ledger: the run and its steps, on disk.
-
-The orchestrator never holds the run in its context; code keeps it here so a run survives a crash and so token cost does
-not grow with the number of steps. One JSON file holds one run. Writes are atomic (write a temp file, then replace), so a
-half-written file never becomes the ledger.
-"""
-
 from __future__ import annotations
 
 import hashlib

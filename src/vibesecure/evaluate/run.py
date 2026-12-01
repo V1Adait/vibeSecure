@@ -1,15 +1,3 @@
-"""One Evaluate run: send every case whose endpoint the person confirmed to the running app, score it, save the result.
-
-1. Cases are sent one after another (an ordinary user's pace, not a load test), only through confirmed endpoints and
-   only to the target URL the person gave (evaluate/send.py). Cases of an unconfirmed endpoint are listed as skipped.
-2. Code scores the tool checks (evaluate/score.py).
-3. The judge, the person's Claude Code on Sonnet 5.5, scores the rest in small fenced batches. It runs read-only like the
-   review's refuters: Read, Grep and Glob on the repository, no writes, no web, no shell, secret files denied.
-4. The run is saved as `<scan folder>/evaluate/runs/<id>/result.json`, with what changed since the previous run.
-
-vibesecure makes no model call here: the judge is the person's agent, on their plan.
-"""
-
 from __future__ import annotations
 
 import json

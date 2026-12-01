@@ -1,12 +1,3 @@
-"""Posture's fixed control catalogue: 40 controls in eight groups, each
-with the evidence that decides its state. Written by us; control ids are stable (history compares runs by them), so a
-control is never renumbered, only added.
-
-`blocks` puts an unprotected control in the roadmap's first tier. Where a control rests on Ship items it follows them
-(blocks when any of its items blocks or blocks under a condition); where it has none, it is set here. `cwe` narrows the
-review's findings under a broad OWASP category to this control, and picks the scan's findings that belong to it.
-"""
-
 from __future__ import annotations
 
 from vibesecure.improve.checklist import BY_ID

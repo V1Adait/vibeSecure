@@ -1,5 +1,3 @@
-"""The author step (l1/fpscan/author.py): the scan summary, the one task file for the agent, and the check that accepts its answer."""
-
 from __future__ import annotations
 
 import json

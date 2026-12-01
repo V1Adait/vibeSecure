@@ -1,11 +1,3 @@
-"""Work the app starts for the person: a scan, writing Evaluate's test cases, and an Evaluate run. Each one is our own
-CLI run as a child process (`python -m vibesecure ...`), the exact command the person could type, so no logic lives
-only in the app (one engine, every front door wraps it). The app keeps the job's output while it runs and shows it.
-
-A job lives in the app's process, like a live red team session: closing the app stops it. One scan and one Evaluate
-or Ship job run at a time; they would compete for the person's Claude Code and, for Evaluate, the target app.
-"""
-
 from __future__ import annotations
 
 import hashlib

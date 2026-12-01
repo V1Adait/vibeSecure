@@ -1,17 +1,3 @@
-"""The files of a scan, written in the output directory.
-
-report.json     the verdict, every finding of the code scanners and the security review, which scanners ran, coverage,
-                and the review's coverage of the OWASP lists and the findings its refuter dismissed
-report.sarif    the same findings as SARIF 2.1.0 (sarif.py), for GitHub code scanning and other viewers
-run-stats.json  seconds per scanner and the review's tokens per part (differ between runs, so kept out of report.json)
-l0.json         the scanners' full result
-
-The map has its own files in the same folder, written by `vibesecure map` (l1/fpscan/pipeline.py) as the coding agent
-works: scan.json, architecture.json, graph.json and, when it is done, graph.html.
-
-report.json is deterministic for the same scan (sorted, no timestamps).
-"""
-
 import json
 from pathlib import Path
 from typing import Any

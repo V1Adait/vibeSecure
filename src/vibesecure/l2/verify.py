@@ -1,11 +1,3 @@
-"""Code checks every claim the review makes before anything is reported or refuted.
-
-A finding counts only when its file is inside the repository and its quote is found in that file (a file that holds a
-secret is read from its redacted copy, so a quote of the secret itself is never found) (nearest the lines it names; the lines are corrected when the agent was a few off). Each step of its path
-and its stated rule are checked the same way and dropped when not found. Anything else is thrown away with the reason,
-never guessed at. The id is stable: the check, the file and the quoted code, never a line number.
-"""
-
 from __future__ import annotations
 
 import hashlib

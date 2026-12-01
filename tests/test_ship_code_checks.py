@@ -1,6 +1,3 @@
-"""Ship's code-settled items (step 4): each has a repository that should fail it and one that should pass. Env files are
-read for names only: no value may appear in a result."""
-
 from __future__ import annotations
 
 import shutil

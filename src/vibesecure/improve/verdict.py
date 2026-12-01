@@ -1,18 +1,3 @@
-"""Ship's verdict rule (step 6): code's floor, the agent's checked blockers on top, the person's dismissals and rotation
-marks.
-
-- **No-go (the rule, cannot be dismissed):** an open critical or high Scan finding, anything the red team proved, or a
-  failed checklist item that blocks.
-- **Not ready to call:** otherwise, if a phase has not run or ran on older code, or a blocking item this run could have
-  checked was left not checked (an item whose every method needs a deployed URL or Supabase key that was not
-  given is excused, and the verdict is then "repository only").
-- **No-go (agent):** otherwise, if a blocking agent concern stands (not dismissed by the person).
-- **Go:** otherwise. Medium findings and Evaluate failures are warnings and never change it.
-
-The person's dismissals and rotation marks live in the scan folder's `ship/` (per project, so they carry over to the next
-run); writing them is a strict write from the app (cli/app_server.py), done here.
-"""
-
 from __future__ import annotations
 
 import json

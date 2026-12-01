@@ -1,9 +1,3 @@
-"""The live red team session: the orchestrator kept open so the operator can set the run up and steer it from the app.
-
-Tested against a stand-in for Claude Code that speaks its stream-json protocol (one stdin line per turn, a result line per
-answer, exit when stdin closes), so no real model is called.
-"""
-
 from __future__ import annotations
 
 import functools

@@ -1,11 +1,3 @@
-"""Every place in the repository where a dangerous operation happens (a "site"), listed by code so a reviewer gives each
-one a verdict.
-
-Our own inventory rules (l2/sink_rules/, never run as findings) are run with the Opengrep binary the code scanners already
-use, hardened the same way. Test, docs and example folders are left out. Sinks a reviewer reports that the rules do not
-know are kept per repository in the cache and added on the next scan, once their quote is found again.
-"""
-
 from __future__ import annotations
 
 import hashlib

@@ -1,10 +1,3 @@
-"""Run a scanner binary as a subprocess.
-
-The scanned repo is hostile: nothing from it is executed by us. Binaries get a minimal
-environment (no tokens or secrets from our own), no stdin, a timeout, and a working directory
-that is never inside the scanned repo.
-"""
-
 import os
 import shutil
 import subprocess

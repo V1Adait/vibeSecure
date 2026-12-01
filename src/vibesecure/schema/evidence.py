@@ -1,5 +1,3 @@
-"""Types shared by findings and graph nodes/edges."""
-
 from enum import StrEnum
 from typing import Annotated
 

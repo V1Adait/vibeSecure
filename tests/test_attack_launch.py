@@ -1,5 +1,3 @@
-"""The minion definitions, the launch flags, and the cross-process approval protocol."""
-
 from __future__ import annotations
 
 import json

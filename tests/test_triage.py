@@ -1,10 +1,3 @@
-"""The hand-triage of the deepteam scan (tests/data/triage_deepteam.json) as a regression test.
-
-Each entry is a real finding (its real stable id) with a label and the reason. A finding labelled out of scope must stay
-out of the headline, and one labelled true must stay in it, so a fixed false positive cannot come back and a real finding
-cannot quietly disappear. The file holds ids, labels and reasons only: no messages and no matched text.
-"""
-
 import json
 from pathlib import Path
 

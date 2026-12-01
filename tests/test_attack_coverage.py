@@ -1,5 +1,3 @@
-"""The coverage table keys the red team to the full OWASP frame and reflects what the steps proved or attempted."""
-
 from __future__ import annotations
 
 from pathlib import Path

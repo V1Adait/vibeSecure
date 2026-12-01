@@ -1,10 +1,3 @@
-"""The Python port of floorplan's scan (l1/fpscan): files, imports, routes and HTTP calls from small repos.
-
-Each case builds a tiny repo in a temp folder (no git there, so the scan walks the folder) and checks what the
-scan found. The port was also compared against floorplan's own scan.mjs on real repos (see the decision log);
-these tests keep the behaviours that comparison showed matter.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,15 +1,3 @@
-"""The minion subagents, as the `--agents` JSON Claude Code loads.
-
-The orchestrator (Opus 4.6) plans and delegates; it does not probe the app itself more than it must. Three minions do
-narrow work so the orchestrator's context stays small: a prober on Sonnet 4.6 for probes that need reasoning, a fast
-prober on Haiku 5.5 for cheap, bulk, mechanical probes, and a checker on Sonnet 4.6 that the orchestrator calls once near
-the end to catch a category marked covered with no real evidence behind it (promptfoo's and
-deepteam's cheap judge models both scored fabricated or empty replies as real findings in a side-by-side run; the
-checker is our equivalent of the L2 refuter, but for the red team's own self-report). All three act only through our
-gated MCP tools (they have no shell or network of their own) and all treat everything the app returns as untrusted
-data.
-"""
-
 from __future__ import annotations
 
 import json

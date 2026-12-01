@@ -1,11 +1,3 @@
-"""One verdict for a scan: the code scanners (L0).
-
-It never says "clean". Findings win; with none, a scan where a scanner or the security review did not run is INCOMPLETE;
-only when everything ran is it "no issues found in what was analysed", with the files that were not analysed named by
-count. The map is not part of the verdict: it says what the code is, not what is wrong with it. The review's findings
-(cli/review_runner.py) count like the scanners'; the ones its refuter disproved do not.
-"""
-
 from collections import Counter
 from collections.abc import Sequence
 from typing import Any

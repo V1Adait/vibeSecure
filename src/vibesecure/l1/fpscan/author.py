@@ -1,35 +1,3 @@
-"""The author step: one task for the user's coding agent, which writes architecture.json, and the check that accepts it.
-
-Floorplan's content is not computed from folders: a reader of the code decides which systems exist, which paths belong
-to each, which outside services matter, the flows and the tour. Here that reader is the user's own coding agent
-: vibesecure makes no model call. This module writes ONE task file with a short scan
-summary, the schema and the boundary guide, and checks the file the agent writes with the build (`build.py`).
-
-The summary (`scan_summary`) is a Python port of the summary scan.mjs prints for the agent. The two reference
-documents in assets/ are floorplan's own (https://github.com/haydenschmitty/floorplan, MIT), copied unchanged with their
-licence; the task text adapts floorplan's SKILL.md steps 3 and 4:
-
-    MIT License
-    Copyright (c) 2026 Hayden Smith
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
-    associated documentation files (the "Software"), to deal in the Software without restriction,
-    including without limitation the rights to use, copy, modify, merge, publish, distribute,
-    sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all copies or
-    substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
-    NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
-    OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-The repo being scanned is only read. Everything is written under the output folder the caller names.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,11 +1,3 @@
-"""Posture's threat model: trust boundaries, untrusted inputs and sinks.
-
-Code writes what the other phases already established: the routes the map scan found (entry points), the sites of
-dangerous operations the review's inventory listed (`review/sites.json`, by class), and each review finding's checked path
-from an input to a sink (flows). The same Sonnet 5.5 run adds the trust boundaries and the untrusted inputs, each with
-quotes code finds; it cannot remove or change code's entries.
-"""
-
 from __future__ import annotations
 
 import json

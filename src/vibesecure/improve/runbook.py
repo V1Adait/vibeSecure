@@ -1,11 +1,3 @@
-"""Posture's incident runbook: which keys to rotate and how to switch each AI feature off.
-
-Code writes what it can find: the keys Gitleaks found (Ship's saved list, with the provider's rotation page), the
-secret-looking env variable names the code reads or the env files declare (names only, never a value), and Ship's A11
-answer on the kill switch. The same Sonnet 5.5 run adds, for each AI feature, how to switch it off (or that nothing
-can), and which service each key belongs to, each with quotes code finds. It cannot remove or change code's entries.
-"""
-
 from __future__ import annotations
 
 import json

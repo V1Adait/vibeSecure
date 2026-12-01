@@ -1,13 +1,3 @@
-"""Ship's agent run (step 5): the person's Claude Code on Sonnet 5.5 answers the checklist items only it can, refutes or
-confirms each OSV hit for I1, and names concerns; code checks every answer before it counts.
-
-Locked down like Evaluate's generator and the review's lead: the repository added as a readable folder (never as the
-project), tools Read, Grep, Glob and Edit, writes only inside its working directory, no shell, no web, no subagents, no
-MCP server, no slash commands, no saved session, files Gitleaks flagged denied. Code writes context.json; the agent writes
-answers.json. An answer counts only when code finds every quote in the repository (l2/verify.Repo, the review's check);
-anything that fails is dropped and listed with the reason, never guessed at.
-"""
-
 from __future__ import annotations
 
 import hashlib

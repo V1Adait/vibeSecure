@@ -1,6 +1,3 @@
-"""Ship's verdict rule (2026-11-20): the rule's no-go, "not ready" for missing or stale phases and for blocking items this
-run could have checked (option B), the agent's dismissible blockers, and the person's saved marks."""
-
 from __future__ import annotations
 
 import json

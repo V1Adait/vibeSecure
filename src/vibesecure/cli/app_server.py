@@ -1,15 +1,3 @@
-"""vibesecure's local app front door: a read-only web server on this machine for the reports of finished scans.
-
-Python standard library only. It listens on 127.0.0.1 and nothing else, wants a random token (given in the address it
-opens, then kept in a cookie), and refuses a request whose Host header is not this machine's (a web page on another
-site cannot reach it through DNS tricks). It serves a fixed list of files from the scan folders recorded in `runs.json`;
-the browser names a run by its id and a file by a fixed key, never by a path. What it changes (memory,
-conversations, red team approvals) goes by a stricter route than reading: the cookie only, JSON only, this
-page's own origin. It starts a live red team session (attack/live.py) and, by the same strict route, a scan or an
-Evaluate job (cli/jobs.py: our own CLI as a child process); both live in this process and stop when it closes.
-No logic lives here: it hands out what the scan already wrote, and the engine's modules do the rest.
-"""
-
 import json
 import secrets
 import sys

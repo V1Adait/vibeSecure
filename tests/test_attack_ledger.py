@@ -1,5 +1,3 @@
-"""The attack ledger keeps the run and its steps on disk; the gate approves or rejects each action before it runs."""
-
 from __future__ import annotations
 
 from pathlib import Path

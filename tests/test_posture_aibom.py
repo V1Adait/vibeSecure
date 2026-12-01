@@ -1,6 +1,3 @@
-"""Posture's AI-BOM (docs/decisions.md, 2026-11-25): code finds model ids and MCP servers by shape (no list of SDKs), the
-agent's additions count only with quotes code finds, and the CycloneDX file."""
-
 from __future__ import annotations
 
 import json

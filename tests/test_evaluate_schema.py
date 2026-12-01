@@ -1,6 +1,3 @@
-"""The Evaluate test case schema: single questions and conversations, code-scorable fields, and the rules that keep a case
-consistent (a check needs the data it scores, a tool cannot be both expected and forbidden, ids are unique in a set)."""
-
 from __future__ import annotations
 
 import pytest

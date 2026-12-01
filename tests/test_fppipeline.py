@@ -1,5 +1,3 @@
-"""The graph pipeline (l1/fpscan/pipeline.py): start, then step until the page is written, with the minions played by the test."""
-
 from __future__ import annotations
 
 import json

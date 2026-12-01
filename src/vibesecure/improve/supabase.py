@@ -1,13 +1,3 @@
-"""Ship's opt-in live Supabase check for W13.
-
-With the project URL and anon key the person gives, one HEAD request per table named in the repository, as the anon
-user: `Prefer: count=exact` and `Range: 0-0`, so no row body ever comes back. Kept: the table, the status and the row
-count from `Content-Range`. No row data is read, saved or given to the agent, and the key is never written anywhere.
-
-A table that answers with rows means anyone holding the anon key (which ships in the browser) can read them: W13 fails
-and blocks. A count of 0 cannot tell row-level security apart from an empty table, so it never fails the item.
-"""
-
 from __future__ import annotations
 
 import re

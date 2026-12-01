@@ -1,15 +1,3 @@
-"""Ship's checklist items that our own code settles from the repository and the scan's saved results (step 4).
-
-Read-only, like the rest of Search: files are read as text (at most READ_BYTES each), nothing in the repository is run,
-and git is asked only read-only questions through cache/snapshot.py's locked-down helper. Env files are read for the
-variable NAMES only; a value never leaves this module. Each function returns one ItemResult settled by code, or "not
-checked" when code cannot tell, which the agent (step 5) or the URL probe may then settle.
-
-Items: W2 secrets in the client, W3 `.env` kept out of the image and the deploy, A1 model keys server-side, I2 lockfiles,
-I7 keys in git history rotated; the code side of W5, W6 and W7 (used beside, or instead of, the URL probe); and the file
-lists the agent reads for W13 (Supabase) and W14 (vercel.json).
-"""
-
 from __future__ import annotations
 
 import json

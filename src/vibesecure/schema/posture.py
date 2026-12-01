@@ -1,11 +1,3 @@
-"""Posture's records: the control catalogue, each control's state with the evidence behind it, and the score.
-
-Posture is Improve's second screen: a scorecard of 40 fixed controls, each protected,
-unprotected, not applicable or unknown, decided by code from the evidence the other phases left (Ship's items, the review's
-OWASP coverage and findings, the scan's findings, the red team's coverage, Evaluate's runs), and one score. The catalogue
-itself is data in `vibesecure.improve.controls`. Nothing here runs anything.
-"""
-
 from __future__ import annotations
 
 from enum import StrEnum

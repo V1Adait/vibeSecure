@@ -1,15 +1,3 @@
-"""Drive a real browser against the target, for the things a plain HTTP request cannot reach: DOM-based XSS (a payload
-that only runs once the page's own JavaScript executes) and login flows (fill a form, submit, keep the session).
-
-Like every other action, a browser step goes through the gate first (approved in manual mode, logged in auto mode). The
-browser only ever points at the target the operator gave. Playwright's sync API must be used from one thread, so the
-whole browser lives on a single-worker executor and every call is marshalled onto it; the gate's approval runs on the
-caller's thread first, so waiting for the operator never ties up the browser.
-
-A classic XSS proof is a dialog (alert/confirm/prompt) firing, so we capture any dialog the page opens and report it; the
-orchestrator decides from that (and the page state) whether an injection actually executed.
-"""
-
 from __future__ import annotations
 
 import time

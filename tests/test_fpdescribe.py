@@ -1,9 +1,3 @@
-"""The describe step (l1/fpscan/describe.py): worksheets, batch files for the agent, and the check of what it wrote.
-
-The worksheets were also compared with floorplan's own describe.mjs output for deepteam: identical for every module whose
-saved worksheets matched the architecture used (see the decision log).
-"""
-
 from __future__ import annotations
 
 import json

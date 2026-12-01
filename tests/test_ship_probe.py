@@ -1,7 +1,3 @@
-"""Ship's read-only probes: the deployed URL (W4 to W10) and the live Supabase row count (W13). Each runs against a local
-stand-in server; no test reaches the network. They check what is decided: only the given origin, GET or HEAD with no
-body, nothing followed off the origin, and no body, cookie value or key kept in a result."""
-
 from __future__ import annotations
 
 import threading

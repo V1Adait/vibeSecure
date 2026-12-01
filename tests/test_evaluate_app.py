@@ -1,6 +1,3 @@
-"""The app's Evaluate routes: the overview of every scan's cases and runs, one scan's cases, one run's result, and the
-person confirming an endpoint (a strict write). A run id is only ever a timestamp, so no other path is read."""
-
 from __future__ import annotations
 
 import json

@@ -1,14 +1,3 @@
-"""One Ship run, end to end (step 7): `vibesecure ship <scan out> [--url URL] [--supabase-url URL]`.
-
-In order: a snapshot of the code; the items code settles (code_checks, infra); OSV-Scanner for I1; the read-only probe of
-the deployed URL and the Supabase row count when they are given; the agent (Sonnet 5.5) for the items only it can answer,
-the OSV hits and its concerns; then code's verdict. Everything is saved under `<scan out>/ship/runs/<id>/`. The verdict is
-built again whenever the app reads a run (`view`), so a dismissal, a rotation mark or a phase going stale shows at once.
-
-The Supabase anon key is taken from the environment (VIBESECURE_SUPABASE_ANON_KEY) or the command line, used for the row
-count and never written to disk. Nothing in the repository is run.
-"""
-
 from __future__ import annotations
 
 import json

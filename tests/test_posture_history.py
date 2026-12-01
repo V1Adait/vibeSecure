@@ -1,5 +1,3 @@
-"""Posture's score over time: control states compared with the previous run, findings by stable id, and the trend."""
-
 from __future__ import annotations
 
 from typing import Any

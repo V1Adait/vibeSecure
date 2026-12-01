@@ -1,6 +1,3 @@
-"""One Ship run end to end (step 7), offline: a real scan with no network, then Ship with a stand-in agent and a stand-in
-deployed site. The saved run, the verdict built again on reading, the person's two writes, the CLI and the app's job."""
-
 from __future__ import annotations
 
 import json

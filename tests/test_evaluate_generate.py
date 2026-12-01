@@ -1,7 +1,3 @@
-"""Generating test cases: the generator runs locked down (Sonnet 5.5, the repo only added as a folder, writes only in its
-own folder, no shell, no web, secret files denied), its prompt keeps a fixed prefix, and code keeps only what it can check.
-A stand-in for Claude Code writes a proposal mixing real and invented claims."""
-
 from __future__ import annotations
 
 import json

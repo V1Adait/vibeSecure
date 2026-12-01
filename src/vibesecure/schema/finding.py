@@ -1,5 +1,3 @@
-"""The one finding schema used by every layer. Field names follow SARIF where they overlap."""
-
 import hashlib
 import json
 from enum import StrEnum

@@ -1,18 +1,3 @@
-"""Bandit runner and output parser (Python security checks).
-
-Bandit is a Python package (a runtime dependency, not a downloaded binary). It runs as a separate
-process, with our interpreter in isolated mode (-I), and parses code with Python's ast: it never
-imports or runs the code it reads.
-
-The scanned repo is hostile, and Bandit would otherwise take orders from it. Without an explicit
---ini it reads a `.bandit` file found in the target, which can skip checks and exclude files (a
-probe hid every finding that way), and it honours `# nosec` comments. So it always gets our own
-ini file and --ignore-nosec.
-
-Bandit reports lines, not functions. For a stable id that does not move when lines are added, the
-enclosing function is found with ast (read only), as Opengrep's enclosing context is.
-"""
-
 import ast
 import json
 import sys

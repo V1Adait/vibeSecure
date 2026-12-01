@@ -1,20 +1,3 @@
-"""Questions about the map and the repository, asked from the map page and answered by the person's own coding agent.
-
-The way floorplan does it (https://github.com/haydenschmitty/floorplan, MIT, Copyright (c) 2026 Hayden Smith; its
-`serve.mjs` and the instructions and answer shape in `graph-query.js`, ported here), fitted to our rules:
-
-- the page talks to this app's own server on this machine: `POST /api/ask` with a token in a header, answered as
-  server-sent events (`progress`, then `answer` or `failure`), which is what floorplan's viewer already speaks;
-- each question starts the agent read-only (Read, Grep, Glob; no shell, no MCP server) on a light model. It runs in a
-  folder of ours that holds the map as one text file, and the scanned repository is added as a second readable folder,
-  not as the project, so nothing in the repository is loaded as the agent's settings, hooks or instructions;
-- floorplan gives its agent a Node script to query the map; we ship no Node, so the agent greps the text file instead;
-- everything that comes from the repository (names, descriptions, the question's context) travels on standard input,
-  after a fixed prefix that says it is data. The answer is JSON; ids the map does not have are dropped by the page.
-
-vibesecure makes no model call here: the agent is the person's, on their own plan.
-"""
-
 from __future__ import annotations
 
 import hashlib

@@ -1,12 +1,3 @@
-"""Integration tests: real scanner binaries against fixture repos.
-
-Run with:  VIBESECURE_CACHE_DIR=<dir holding the verified binaries> uv run pytest -m integration
-
-They never download anything: if a binary is missing from the cache the tool reports
-download_failed and the test fails (it does not skip). Network is only used by osv-scanner,
-which the hostile-repo test does not depend on.
-"""
-
 import shutil
 import subprocess
 import sys

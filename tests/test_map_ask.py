@@ -1,5 +1,3 @@
-"""Questions asked from the map page and answered by the person's own agent (recorded agent output, no real agent)."""
-
 import functools
 import json
 import os

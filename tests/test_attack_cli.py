@@ -1,5 +1,3 @@
-"""The watcher-side red team CLI verbs: pending, approve, reject. (run/serve need a model or a live stdio peer.)"""
-
 from __future__ import annotations
 
 from pathlib import Path

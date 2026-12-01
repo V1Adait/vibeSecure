@@ -1,11 +1,3 @@
-"""The red team's MCP front door: the gated tools the orchestrator (the person's Claude Code) acts through.
-
-The orchestrator has no shell and no network of its own; it can only call these tools, and each one goes through the gate
-(cli/main approval in manual mode, logged in auto mode). The gate and the ledger live in this process, so the person's
-approval and the model stay on opposite sides of it. No logic lives here: every tool calls attack/actions.py or the
-ledger. Bound to this machine only.
-"""
-
 from __future__ import annotations
 
 import json

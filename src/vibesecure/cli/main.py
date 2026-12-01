@@ -1,5 +1,3 @@
-"""CLI entry point. Every front door wraps this engine; no logic lives only in a front door."""
-
 import argparse
 import json
 import sys

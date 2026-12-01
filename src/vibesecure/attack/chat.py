@@ -1,9 +1,3 @@
-"""The prompt for a red team conversation: a question about one attack run, answered by the person's own Claude Code,
-read-only, inside the run's folder. It sees the run's ledger facts fenced as data; what the target app returned (step
-details, actions) is untrusted and may carry instructions that must never be followed. Same chat store as the scan's
-conversations (cli/chats.py), keyed by the attack folder, so the two phases never share a conversation.
-"""
-
 from __future__ import annotations
 
 import json

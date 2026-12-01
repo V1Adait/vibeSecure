@@ -1,5 +1,3 @@
-"""Bandit: the real tool on the fixtures (it is a Python dependency, so nothing is downloaded)."""
-
 import shutil
 from pathlib import Path
 

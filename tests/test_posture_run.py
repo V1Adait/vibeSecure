@@ -1,6 +1,3 @@
-"""One Posture run, offline: it refuses to start without a current Ship run, saves the scorecard, shows the previous
-run's score, and the CLI prints the unprotected controls."""
-
 from __future__ import annotations
 
 import json

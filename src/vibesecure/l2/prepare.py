@@ -1,7 +1,3 @@
-"""What code prepares before the review, so the agents spend no tokens on it: the index of files, the scanners' leads, and
-the files Gitleaks flagged. No agent may read those (a secret never reaches the model), but the code around a secret is
-often where the bug is, so each gets a copy in the review folder with the flagged lines blanked out."""
-
 from __future__ import annotations
 
 import shutil

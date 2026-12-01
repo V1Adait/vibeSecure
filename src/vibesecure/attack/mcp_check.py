@@ -1,15 +1,3 @@
-"""A read-only check of the app's own MCP server.
-
-Only an MCP endpoint on the red team's target origin: servers named in the repository's config are never started (that
-would run the repository's code) or contacted (another host). One `tools/list` through the MCP SDK, gated like any
-request (the person approves it in manual mode). Code hashes each tool (name, description, input schema) and keeps the
-set per project, so a later run shows the tools added, removed or changed since the previous one (a "rug pull").
-
-The orchestrator may flag a tool's description as poisoned (instructions hidden in it, a request to read secrets, a
-conflicting persona), with a quote code finds in that description. Flags show on Results as notes, never as proofs: a
-description has no control to compare with, so a flag never blocks Ship.
-"""
-
 from __future__ import annotations
 
 import asyncio

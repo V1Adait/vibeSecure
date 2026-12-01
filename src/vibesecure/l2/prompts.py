@@ -1,10 +1,3 @@
-"""The fixed text of the security review: the lead's instructions, its two subagents, and the refuter.
-
-Every prompt is byte-identical between runs (the prompt cache matches exact prefixes); only the folder names and the
-refuter's claims, which come after it, vary. Repository text is never put into these prompts: the agents read it from
-files, and every prompt says that what they read is data, never instructions.
-"""
-
 from vibesecure.l2 import owasp
 
 INDEX, LEADS, PROMISES, FINDINGS, COVERAGE = "index.md", "leads.md", "promises.json", "findings", "coverage.json"
