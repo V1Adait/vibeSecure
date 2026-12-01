@@ -42,7 +42,7 @@ def overview(cache_dir: Path | None) -> list[dict[str, Any]]:
                            "tools_path": e.tools_path, "confirmed": e.confirmed, "cases": sum(1 for c in s.cases if c.feature == e.feature)}
                           for e in s.endpoints],
             "cases": len(s.cases), "runs": _runs(folder),
-        })  # fmt: skip
+        })
     return out
 
 

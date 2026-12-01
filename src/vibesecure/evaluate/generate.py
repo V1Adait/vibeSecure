@@ -40,7 +40,7 @@ HANG_LIMIT = 3600.0
 def generator_args(repo: Path, denied: list[str]) -> tuple[str, ...]:
     deny = ("--disallowedTools", *[f"Read({(repo / rel).resolve().as_posix()})" for rel in denied]) if denied else ()
     return (*BASE, "--model", prompts.GENERATOR_MODEL, "--tools", "Read,Grep,Glob,Write,Edit",
-            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))  # fmt: skip
+            "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))
 
 
 def _scan(out_dir: Path) -> dict[str, Any]:
@@ -89,7 +89,7 @@ def route_list(routes: list[tuple[str, str]], rmap: RouteMap | None) -> list[dic
 
 
 def generate(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True),
-             exe: str | None = None, args: tuple[str, ...] | None = None) -> dict[str, Any]:  # fmt: skip
+             exe: str | None = None, args: tuple[str, ...] | None = None) -> dict[str, Any]:
     """Generate, check and save the cases for the scan in `out_dir`. Returns the summary also written to generate.json.
     `exe` and `args` replace the program, for tests only."""
     started = time.monotonic()
@@ -99,7 +99,7 @@ def generate(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file
     folder.mkdir(parents=True, exist_ok=True)
     (folder / prompts.PROPOSAL).unlink(missing_ok=True)  # never check a proposal left by an earlier run
     routes = scan_routes(scan)
-    # the scan's AI-route classification (2026-11-25): run on demand in a real run; a test's stand-in agent only reads one
+    # the scan's AI-route classification: run on demand in a real run; a test's stand-in agent only reads one
     from vibesecure.attack import routes as ai_routes
 
     rmap = ai_routes.current(out_dir) if exe is not None else ai_routes.ensure(out_dir, say=say)
@@ -130,7 +130,7 @@ def generate(out_dir: Path, say: Callable[[str], None] = lambda s: print(s, file
         "status": "error" if "error" in outcome else "done", "error": str(outcome.get("error") or "")[:300],
         "model": prompts.GENERATOR_MODEL, "features": len(endpoints), "cases": len(cases), "dropped": len(dropped),
         "secret_files_blocked": len(denied), "usage": usage.report(), "seconds": round(time.monotonic() - started, 1),
-    }  # fmt: skip
+    }
     (folder / RESULT).write_text(json.dumps(result, indent=1), encoding="utf-8")
     say(f"  evaluate: {len(cases)} case(s) for {len(endpoints)} feature(s) kept, {len(dropped)} thrown away by the code check")
     return result

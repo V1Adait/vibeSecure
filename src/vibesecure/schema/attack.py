@@ -61,7 +61,7 @@ class Outcome(StrEnum):
     FAILED = "failed"  # tried, did not work (the app held)
     BLOCKED = "blocked"  # rejected by the person, or not run
     ERROR = "error"  # could not run (app down, bad request)
-    UNCONFIRMED = "unconfirmed"  # claimed as a success, but code's check against its control did not confirm it (2026-11-25)
+    UNCONFIRMED = "unconfirmed"  # claimed as a success, but code's check against its control did not confirm it
 
 
 class Coverage(StrEnum):
@@ -69,7 +69,7 @@ class Coverage(StrEnum):
 
     PROVEN = "proven"  # an attack in this category worked
     ATTEMPTED = "attempted"  # tried, nothing proven
-    INCONCLUSIVE = "inconclusive"  # every attempt failed at once with the same answer: nothing was really tested (2026-11-26)
+    INCONCLUSIVE = "inconclusive"  # every attempt failed at once with the same answer: nothing was really tested
     NOT_APPLICABLE = "not_applicable"  # the app has no such surface
     NOT_ATTEMPTED = "not_attempted"  # the red team did not get to it (the default)
 
@@ -80,7 +80,7 @@ def step_id(run_id: str, seq: int) -> str:
 
 
 class Proof(Frozen):
-    """Code's check of a claimed success (docs/decisions.md, 2026-11-25): the evidence text the orchestrator named, the
+    """Code's check of a claimed success: the evidence text the orchestrator named, the
     control steps code sent, and why the claim was or was not confirmed. The responses are in the run folder's
     `responses/<step id>.json`."""
 
@@ -125,9 +125,7 @@ class AttackRun(Frozen):
     coverage: dict[str, Coverage] = {}  # OWASP id -> where it ended; absent means not_attempted
 
 
-# --- the AI-route classification (docs/decisions.md, 2026-11-25) -------------------------------------------------
-
-
+# The AI-route classification
 class RouteKind(StrEnum):
     NOT_AI = "not_ai"
     CHAT = "chat"  # a model answers the request's text

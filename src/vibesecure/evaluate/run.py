@@ -86,12 +86,12 @@ def summarise(rows: list[dict[str, Any]], cases: dict[str, EvalCase]) -> dict[st
     scored = totals["pass"] + totals["fail"]
     return {"totals": {"cases": len(rows), **totals}, "pass_rate": _rate(totals["pass"], scored),
             "p50_ms": int(statistics.median(all_ms)) if all_ms else None,
-            "features": list(features.values()), "checks": list(checks.values())}  # fmt: skip
+            "features": list(features.values()), "checks": list(checks.values())}
 
 
 def evaluate(out_dir: Path, target_url: str, say: Callable[[str], None] = lambda s: print(s, file=sys.stderr, flush=True),
              exe: str | None = None, judge_args: tuple[str, ...] | None = None,
-             send: Callable[[str, FeatureEndpoint, EvalCase], CaseResult] = send_case) -> dict[str, Any]:  # fmt: skip
+             send: Callable[[str, FeatureEndpoint, EvalCase], CaseResult] = send_case) -> dict[str, Any]:
     """Run every confirmed case against `target_url` and save the result. `exe`, `judge_args` and `send` replace the
     judge program, its arguments and the sender, for tests only."""
     started = time.monotonic()
@@ -107,7 +107,7 @@ def evaluate(out_dir: Path, target_url: str, say: Callable[[str], None] = lambda
         folder = out_dir / FOLDER / RUNS / f"{run_id}-{n}"
     run_id = folder.name
     folder.mkdir(parents=True)
-    snapshot.record(folder, repo)  # what code this run tested (decided 2026-11-20)
+    snapshot.record(folder, repo)  # what code this run tested
     eps ={e.feature: e for e in s.endpoints}
     todo = [c for c in s.cases if eps.get(c.feature) and eps[c.feature].confirmed]
     skipped = sorted({c.feature for c in s.cases} - {c.feature for c in todo})
@@ -150,14 +150,14 @@ def evaluate(out_dir: Path, target_url: str, say: Callable[[str], None] = lambda
             "check": str(failed["check"]) if failed else "", "reason": failed["reason"] if failed else next((t.error for t in r.turns if t.error), "") or "",
             "turns": [t.model_dump(mode="json") for t in r.turns],
             "checks": [{**c, "check": str(c["check"])} for c in checks],
-        })  # fmt: skip
+        })
     summary = summarise(rows, {c.id: c for c in todo})
     prev = _previous(out_dir / FOLDER / RUNS, run_id)
     result = {
         "id": run_id, "project": s.project, "target": target_url, "model": prompts.GENERATOR_MODEL, **summary,
         "previous": {"id": prev["id"], "pass_rate": prev.get("pass_rate")} if prev else None,
         "skipped_features": skipped, "cases": rows, "usage": usage.report(), "seconds": round(time.monotonic() - started, 1),
-    }  # fmt: skip
+    }
     (folder / RESULT).write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
     t = summary["totals"]
     say(f"  evaluate: {t['pass']} passed, {t['fail']} failed, {t['error']} errored, {t['unsure']} unsure ({summary['pass_rate']}% of scored cases)")

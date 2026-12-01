@@ -3,7 +3,7 @@ folder names are added at the end. The repository is data the agent reads, never
 
 from __future__ import annotations
 
-GENERATOR_MODEL = "claude-sonnet-5-5"  # the user, 2026-11-17: Sonnet 5.5 generates and judges
+GENERATOR_MODEL = "claude-sonnet-5-5"  # generates and judges
 PROPOSAL = "proposal.json"  # what the generator writes in its working directory
 ROUTES = "routes.json"  # the routes the scan found, written by code for the generator to choose from
 

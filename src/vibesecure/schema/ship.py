@@ -1,6 +1,6 @@
 """Ship's records: the readiness checklist, each item's result, the agent's checked concerns, and the person's marks.
 
-Ship answers "is this safe to deploy?" (docs/decisions.md, 2026-11-20). Its checklist is fixed and written by us; every item
+Ship answers "is this safe to deploy?". Its checklist is fixed and written by us; every item
 says how it is checked and whether a failure blocks the release, and ends passed, failed, not applicable or not checked.
 Code's verdict rule reads only these items and the other phases' results; the person's Claude Code may add concerns, each
 resting on quotes code checks, which the person can dismiss with a reason. Checklist results are not findings: turning a
@@ -142,7 +142,7 @@ class AgentConcern(Frozen):
 
 
 class RotationMark(Frozen):
-    """The person's mark that a key found in git history was rotated (decided 2026-11-20, option A). Holds Gitleaks'
+    """The person's mark that a key found in git history was rotated. Holds Gitleaks'
     fingerprint, never the key. A key still in the working tree fails the item whatever the mark says."""
 
     fingerprint: NonEmpty
@@ -155,7 +155,7 @@ class HitVerdict(StrEnum):
 
 
 class DependencyVerdict(Frozen):
-    """The agent's answer on one I1 hit (decided 2026-11-20). It counts only when code finds every quote; a hit with no
+    """The agent's answer on one I1 hit. It counts only when code finds every quote; a hit with no
     counted verdict stays a warning."""
 
     finding: NonEmpty  # the OSV finding's stable id
@@ -188,7 +188,7 @@ class PhaseStatus(Frozen):
 
 
 class ShipVerdict(Frozen):
-    """Code's verdict (docs/decisions.md, 2026-11-20). `rule_blockers` cannot be dismissed; `agent_blockers` are the
+    """Code's verdict. `rule_blockers` cannot be dismissed; `agent_blockers` are the
     blocking concerns still standing (not dismissed). `repository_only`: no deployed URL was given, so the URL checks are
     listed in `not_checked` and do not stop a go."""
 

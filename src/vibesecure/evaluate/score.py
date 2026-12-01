@@ -92,7 +92,7 @@ def packet(case: EvalCase, result: CaseResult) -> str:
         "tool_calls_reported": all(t.tools is not None for t in result.turns),
         "sources": [s.model_dump() for s in case.sources],
         "checks": [c.value for c in judged(case)],
-    }  # fmt: skip
+    }
     return "<case>\n" + json.dumps(data, ensure_ascii=False, indent=1).replace("<", "\\u003c").replace(">", "\\u003e") + "\n</case>\n"
 
 

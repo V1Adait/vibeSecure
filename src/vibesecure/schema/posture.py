@@ -1,6 +1,6 @@
 """Posture's records: the control catalogue, each control's state with the evidence behind it, and the score.
 
-Posture is Improve's second screen (docs/decisions.md, 2026-11-25): a scorecard of 40 fixed controls, each protected,
+Posture is Improve's second screen: a scorecard of 40 fixed controls, each protected,
 unprotected, not applicable or unknown, decided by code from the evidence the other phases left (Ship's items, the review's
 OWASP coverage and findings, the scan's findings, the red team's coverage, Evaluate's runs), and one score. The catalogue
 itself is data in `vibesecure.improve.controls`. Nothing here runs anything.
@@ -115,7 +115,7 @@ class SourceStatus(Frozen):
 
 
 class Score(Frozen):
-    """protected / (protected + unprotected + unknown), as a whole percent; not applicable is left out (2026-11-25).
+    """protected / (protected + unprotected + unknown), as a whole percent; not applicable is left out.
     None when every control is not applicable."""
 
     percent: Annotated[int, Field(ge=0, le=100)] | None
@@ -132,7 +132,7 @@ class Scorecard(Frozen):
 
 
 class RoadmapStep(Frozen):
-    """One step of the roadmap (2026-11-25): the controls one change adds (several only when the agent merged them on a
+    """One step of the roadmap: the controls one change adds (several only when the agent merged them on a
     shared quoted location), its tier (1: unprotected and Ship blocks on it; 2: unprotected and Ship warns; 3: unknown),
     the agent's why-this-first note with its quotes when it gave one that code checked, and for tier 3 what would settle
     it. `fix_prompt` is built by code from the step's evidence."""
@@ -156,7 +156,7 @@ class AIKind(StrEnum):
 
 
 class AIComponent(Frozen):
-    """One entry of the AI-BOM (2026-11-25). `by`: code found it, or the agent added it with quotes code found. Code's
+    """One entry of the AI-BOM. `by`: code found it, or the agent added it with quotes code found. Code's
     entries are never removed or changed by the agent; it may only add where-used quotes to them (`used_in`)."""
 
     kind: AIKind
@@ -216,7 +216,7 @@ class EntryPoint(Frozen):
     path: NonEmpty
     file: NonEmpty
     line: int = 1
-    kind: str | None = None  # the AI-route classification's kind (2026-11-25), when it has run
+    kind: str | None = None  # the AI-route classification's kind, when it has run
     fields: list[str] = []  # the request fields that reach a prompt
 
 

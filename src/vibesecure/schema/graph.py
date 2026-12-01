@@ -17,7 +17,7 @@ class NodeType(StrEnum):
     MODULE = "Module"  # a source file; the source end of an `imports` edge
     RUNTIME_INPUT = "RuntimeInput"  # what the program takes from outside when it runs: an env var, config key, CLI flag (P3)
     SHARED_STATE = "SharedState"  # a module variable or class attribute that functions write; shared by whatever runs them concurrently (P4)
-    COMPONENT = "Component"  # an app, service or package of the repo: a folder with its own manifest (decided 2026-10-28, P1)
+    COMPONENT = "Component"  # an app, service or package of the repo: a folder with its own manifest
     DATASTORE = "Datastore"
     TABLE = "Table"
     POLICY = "Policy"

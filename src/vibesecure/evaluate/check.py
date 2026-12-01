@@ -1,4 +1,4 @@
-"""The code check on generated test cases and endpoints (docs/decisions.md, 2026-11-17, option C).
+"""The code check on generated test cases and endpoints.
 
 The person's Claude Code proposes endpoints and cases; nothing it says is taken on its word. Code keeps a proposal only
 when what it claims can be found:
