@@ -10,3 +10,7 @@ docs/decisions.md
 docs/
 claude.md
 CLAUDE.md
+
+# Local agent skills
+.agents/
+.claude/skills/
