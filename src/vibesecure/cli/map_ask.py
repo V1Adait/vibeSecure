@@ -1,3 +1,5 @@
+# Follows floorplan (https://github.com/haydenschmitty/floorplan), MIT, Copyright (c) 2026 Hayden Smith.
+
 from __future__ import annotations
 
 import hashlib

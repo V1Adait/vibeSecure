@@ -1,3 +1,5 @@
+# Follows floorplan (https://github.com/haydenschmitty/floorplan), MIT, Copyright (c) 2026 Hayden Smith.
+
 import base64
 import json
 import re
