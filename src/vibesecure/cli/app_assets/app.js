@@ -353,8 +353,18 @@
       if (r.id === 'posture' && !r.sub) nav.setAttribute('aria-current', 'page'); else nav.removeAttribute('aria-current');
     }, function () {});
   }
-  document.getElementById('nav-ship').addEventListener('click', function () { location.hash = '#/improve'; });
-  document.getElementById('nav-posture').addEventListener('click', function () { location.hash = '#/improve/posture'; });
+  // like Graph and Reports: from another page the button opens its home; on its own page it opens and closes its list of runs
+  function foldableNav(btnId, listId, home, onOwnPage) {
+    var btn = document.getElementById(btnId), box = document.getElementById(listId);
+    btn.addEventListener('click', function () {
+      if (!onOwnPage()) { location.hash = home; return; }
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      box.classList.toggle('hidden', !open);
+    });
+  }
+  foldableNav('nav-ship', 'ship-runs', '#/improve', function () { return onImprove() && route().id !== 'posture'; });
+  foldableNav('nav-posture', 'posture-runs', '#/improve/posture', function () { return onImprove() && route().id === 'posture'; });
   document.getElementById('nav-datasets').addEventListener('click', function () { location.hash = '#/evaluate'; });
 
   // the conversations sidebar list, for whichever phase is showing: the scan's or the red team's
@@ -1466,7 +1476,7 @@
       r.items.filter(function (i) { return i.section === sec; }).forEach(function (i) {
         var k = i.state === 'failed' ? (i.blocks ? 'blocks' : 'warns') : i.state;
         count[k] = (count[k] || 0) + 1;
-        var t = el('span', 'sh-tick sh-t-' + k); t.title = i.item + ' · ' + STATE[i.state][1]; g.appendChild(t);
+        var t = el('span', 'sh-tick sh-t-' + k); t.title = i.title.replace(/`/g, '') + ' · ' + STATE[i.state][1]; g.appendChild(t);
       });
       strip.appendChild(g);
     });
