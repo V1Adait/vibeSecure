@@ -234,7 +234,7 @@ def posture_dispatch(args: argparse.Namespace) -> int:
     card, plan = shown["scorecard"], shown["roadmap"]
     for c in card["controls"]:
         if c["state"] == "unprotected":
-            print(f"  unprotected: {c['control']} {c['title']}")
+            print(f"  unprotected: {c['title']}")
     if plan["steps"]:
         print(f"\nNext (ordered by {plan['ordered_by']}):")
         for n, s in enumerate(plan["steps"][:5], 1):

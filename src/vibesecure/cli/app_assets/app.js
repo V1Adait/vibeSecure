@@ -1577,7 +1577,6 @@
         var it = el('details', 'sh-item sh-' + i.state + (i.blocks ? ' sh-blocks' : ''));
         var s = el('summary');
         s.appendChild(el('span', 'sh-sym', i.state === 'failed' && !i.blocks ? '!' : STATE[i.state][0]));
-        s.appendChild(el('span', 'mono small sh-id', i.item));
         s.appendChild(el('span', 'sh-title', i.title.replace(/`/g, '')));
         s.appendChild(el('span', 'small muted', STATE[i.state][1] + (i.state === 'failed' ? (i.blocks ? ' · blocks' : ' · warns') : '')));
         it.appendChild(s);
@@ -1711,7 +1710,7 @@
       var sec = el('div', 'sh-strip-sec');
       card.controls.filter(function (c) { return c.group === g; }).forEach(function (c) {
         var k = c.state === 'unprotected' ? (c.blocks ? 'blocks' : 'warns') : CSTATE[c.state][2];
-        var t = el('span', 'sh-tick sh-t-' + k); t.title = c.control + ' · ' + CSTATE[c.state][1]; sec.appendChild(t);
+        var t = el('span', 'sh-tick sh-t-' + k); t.title = c.title.replace(/`/g, '') + ' · ' + CSTATE[c.state][1]; sec.appendChild(t);
       });
       strip.appendChild(sec);
     });
@@ -1755,7 +1754,7 @@
         var better = RANK[x.after] > RANK[x.before];
         var line = el('div', 'po-ev-line ' + (better ? 'po-for' : 'po-against'));
         line.appendChild(el('span', 'small po-src', better ? 'Better' : 'Worse'));
-        line.appendChild(el('span', 'small', x.control + ' ' + x.title.replace(/`/g, '') + ': ' + CSTATE[x.before][1].toLowerCase() + ' → ' + CSTATE[x.after][1].toLowerCase()));
+        line.appendChild(el('span', 'small', x.title.replace(/`/g, '') + ': ' + CSTATE[x.before][1].toLowerCase() + ' → ' + CSTATE[x.after][1].toLowerCase()));
         c.appendChild(line);
       });
       [['gone_findings', 'po-for', 'Gone'], ['new_findings', 'po-against', 'New']].forEach(function (k) {
@@ -1789,7 +1788,6 @@
           var it = el('details', 'sh-item sh-' + st[2] + (x.state === 'unprotected' && x.blocks ? ' sh-blocks' : ''));
           var sm = el('summary');
           sm.appendChild(el('span', 'sh-sym', x.state === 'unprotected' && !x.blocks ? '!' : st[0]));
-          sm.appendChild(el('span', 'mono small sh-id', x.control));
           sm.appendChild(el('span', 'sh-title', x.title.replace(/`/g, '')));
           sm.appendChild(el('span', 'small muted', st[1]));
           it.appendChild(sm);
@@ -1829,7 +1827,6 @@
         var it = el('details', 'sh-item po-step po-tier-' + st.tier + (st.tier === 1 ? ' sh-failed sh-blocks' : st.tier === 2 ? ' sh-failed' : ' sh-not_checked'));
         var sm = el('summary');
         sm.appendChild(el('span', 'sh-sym', String(n)));
-        sm.appendChild(el('span', 'mono small sh-id', st.controls.join(' + ')));
         sm.appendChild(el('span', 'sh-title', st.titles.join(' + ').replace(/`/g, '')));
         it.appendChild(sm);
         if (st.note) { it.appendChild(el('p', 'small', st.note)); it.appendChild(quoteBox(st.quotes)); }
@@ -1902,7 +1899,7 @@
       var sc = el('div', 'card sh-items');
       if (book.kill_switch) {
         var ks = el('div', 'po-ev-line ' + (book.kill_switch.state === 'passed' ? 'po-for' : book.kill_switch.state === 'failed' ? 'po-against' : ''));
-        ks.appendChild(el('span', 'small po-src', 'Ship A11'));
+        ks.appendChild(el('span', 'small po-src', 'Ship'));
         ks.appendChild(el('span', 'small', (STATE[book.kill_switch.state] || ['', book.kill_switch.state])[1] + ': ' + book.kill_switch.reason));
         sc.appendChild(ks);
       }

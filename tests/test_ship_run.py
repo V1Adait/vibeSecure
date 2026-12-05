@@ -8,6 +8,7 @@ import pytest
 
 from vibesecure.cli.main import scan
 from vibesecure.improve import probe, prompts, ship
+from vibesecure.improve.checklist import BY_ID
 from vibesecure.l0.binaries import DownloadFailed
 from vibesecure.schema.ship import Verdict
 
@@ -55,7 +56,7 @@ def test_a_run_saves_everything_and_the_verdict_follows_the_persons_writes(scann
     assert items["W4"]["state"] == "not_checked"  # no URL given
     v = shown["verdict"]
     assert v["verdict"] == Verdict.NO_GO and v["repository_only"]
-    assert any(b.startswith("W11:") for b in v["rule_blockers"])
+    assert any(b == items["W11"]["reason"] for b in v["rule_blockers"])
     assert shown["explanation"] == "Lock the admin route first." and shown["usage"]["cost_usd"] == 0.02
     rid = shown["id"]
     assert ship.runs(scanned) == [rid]
@@ -85,7 +86,7 @@ def test_without_claude_code_the_agent_items_are_not_checked_and_the_verdict_is_
     shown = ship.run(scanned, say=lambda s: None, cache_dir=tmp_path / "cache", fetch=_no_network, get=_site, use_agent=False)
     assert shown["agent"].startswith("not run")
     assert shown["verdict"]["verdict"] == Verdict.NOT_READY
-    assert any(n.startswith("W11: not checked") for n in shown["verdict"]["not_checked"])
+    assert any(n.startswith(BY_ID["W11"].title.replace(chr(96), "") + ": not checked") for n in shown["verdict"]["not_checked"])
 
 
 def test_the_cli_runs_ship_and_exits_by_verdict(scanned: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,6 +7,7 @@ import pytest
 
 from vibesecure.cache import snapshot
 from vibesecure.improve import verdict as v
+from vibesecure.improve.checklist import BY_ID
 from vibesecure.schema.ship import AgentConcern, How, Quote, ItemResult, ItemState, PhaseState, PhaseStatus, Verdict
 
 CURRENT = [PhaseStatus(phase=p, state=PhaseState.CURRENT) for p in ("scan", "red_team", "evaluate")]
@@ -31,7 +32,7 @@ def test_the_rules_blockers_win_and_cannot_be_dismissed() -> None:
     phases = [PhaseStatus(phase="scan", state=PhaseState.CURRENT, blockers=["high: SQL injection (a.py)"]), *CURRENT[1:]]
     out = v.decide([failed], [_concern()], phases, url_given=True, supabase_given=False)
     assert out.verdict is Verdict.NO_GO
-    assert out.rule_blockers == ["W2: key in the bundle", "scan: high: SQL injection (a.py)"]
+    assert out.rule_blockers == ["key in the bundle", "scan: high: SQL injection (a.py)"]
 
 
 def test_a_missing_or_stale_phase_is_not_ready_never_go() -> None:
@@ -49,7 +50,7 @@ def test_without_a_url_the_url_checks_are_excused_and_the_verdict_is_repository_
              ItemResult(item="W13", state=ItemState.PASSED, by=How.AGENT, reason="RLS on", quotes=[Quote(file="a.py", quote="x = 1")])]  # fmt: skip
     out = v.decide(items, [], CURRENT, url_given=False, supabase_given=False)
     assert out.verdict is Verdict.GO and out.repository_only
-    assert out.not_checked == ["W4: needs the deployed URL", "W8: needs the deployed URL"]
+    assert out.not_checked == [f"{BY_ID[i].title.replace(chr(96), '')}: needs the deployed URL" for i in ("W4", "W8")]
 
 
 def test_a_blocking_item_this_run_could_have_checked_is_not_ready() -> None:
@@ -59,7 +60,7 @@ def test_a_blocking_item_this_run_could_have_checked_is_not_ready() -> None:
              ItemResult(item="W12", state=ItemState.NOT_CHECKED, reason="no answer")]  # fmt: skip
     out = v.decide(items, [], CURRENT, url_given=False, supabase_given=False)
     assert out.verdict is Verdict.NOT_READY
-    assert [n.split(":")[0] for n in out.not_checked] == ["W11", "W7"]  # W12 only warns
+    assert [n.split(": not checked")[0] for n in out.not_checked] == [BY_ID[i].title.replace(chr(96), "") for i in ("W11", "W7")]  # W12 only warns
 
 
 def test_an_agent_blocker_stops_go_until_the_person_dismisses_it(tmp_path: Path) -> None:

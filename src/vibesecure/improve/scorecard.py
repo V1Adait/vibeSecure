@@ -67,7 +67,7 @@ def _ship(c: Control, inp: Inputs) -> list[EvidenceItem]:
             continue
         quotes = [Quote.model_validate(q) for q in r.get("quotes") or []]
         out.append(EvidenceItem(source=Source.SHIP, ref=item, effect=effect[r["state"]],
-                                text=f"{item} {r.get('title') or ''}: {r.get('reason') or r['state']}".strip(), quotes=quotes))
+                                text=f"{r.get('title') or ''}: {r.get('reason') or r['state']}".strip(": "), quotes=quotes))
     if _MALICIOUS in c.links.checks and inp.ship_osv is not None:
         bad = [h for h in inp.ship_osv if ": MAL-" in str(h.get("name"))]  # OSV's malicious-package advisories
         out += [EvidenceItem(source=Source.SHIP, ref=str(h.get("finding")), effect=Effect.AGAINST,

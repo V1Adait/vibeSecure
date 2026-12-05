@@ -51,7 +51,7 @@ def scorecard(run: dict[str, Any]) -> str:
         lines += [f"Since the last run: {f'{d:+d} points' if d else 'no change'}.", ""]
     since = run.get("since") or {}
     for c in since.get("controls") or []:
-        lines.append(f"- {c['control']} {_one(c['title'])}: {_STATE[c['before']].lower()} → {_STATE[c['after']].lower()}")
+        lines.append(f"- {_one(c['title'])}: {_STATE[c['before']].lower()} → {_STATE[c['after']].lower()}")
     if since.get("controls"):
         lines.append("")
 
@@ -63,7 +63,7 @@ def scorecard(run: dict[str, Any]) -> str:
         if st["tier"] != tier:
             tier = st["tier"]
             lines += [*([""] if lines[-1] else []), f"### {_TIER[tier]}", ""]
-        lines.append(f"{n}. **{' + '.join(st['controls'])}** {_one(' + '.join(st.get('titles') or []))}")
+        lines.append(f"{n}. **{_one(' + '.join(st.get('titles') or []))}**")
         if st.get("note"):
             lines.append(f"   {_one(st['note'])}")
         lines += _quotes(st.get("quotes") or [], "   ")
@@ -79,7 +79,7 @@ def scorecard(run: dict[str, Any]) -> str:
             c = by.get(ctrl.id)
             if ctrl.group is not g or c is None:
                 continue
-            lines.append(f"- {_MARK[c['state']]} **{ctrl.id}** {_one(ctrl.title)}: {_STATE[c['state']]}")
+            lines.append(f"- {_MARK[c['state']]} **{_one(ctrl.title)}**: {_STATE[c['state']]}")
             for e in c.get("evidence") or []:
                 lines.append(f"  - {_SOURCE.get(e['source'], e['source'])} ({e['effect'].replace('_', ' ')}): {_one(e['text'])}"
                              + (f" (`{_one(e['file'], 300)}`)" if e.get("file") else ""))
@@ -95,7 +95,7 @@ def runbook(run: dict[str, Any]) -> str:
     lines += ["Keep this where your team will look during an incident.", "", "## Switch it off", ""]
     kill = book.get("kill_switch")
     if kill:
-        lines += [f"Ship's check of the kill switch (A11): {kill['state'].replace('_', ' ')}. {_one(kill.get('reason'))}", ""]
+        lines += [f"Ship's check of the kill switch: {kill['state'].replace('_', ' ')}. {_one(kill.get('reason'))}", ""]
     for sw in book.get("switches") or []:
         lines.append(f"- **{_one(sw['feature'], 200)}**: {_one(sw['how'])}" + ("" if sw["exists"] else " (no switch exists yet)"))
         lines += _quotes(sw.get("quotes") or [], "  ")

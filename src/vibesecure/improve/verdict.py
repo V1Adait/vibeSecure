@@ -36,13 +36,18 @@ def needs_input(item: str, url_given: bool, supabase_given: bool) -> bool:
     return all(h in missing for h in BY_ID[item].how)
 
 
+def _title(item: str) -> str:
+    """The item's plain title, for a line the person reads (its id such as W11 is for the code only)."""
+    return BY_ID[item].title.replace("`", "")
+
+
 def decide(items: list[ItemResult], concerns: list[AgentConcern], phases: list[PhaseStatus], url_given: bool,
            supabase_given: bool) -> ShipVerdict:
-    rule = [f"{r.item}: {r.reason}" for r in items if r.state is ItemState.FAILED and r.blocks]
+    rule = [r.reason for r in items if r.state is ItemState.FAILED and r.blocks]
     for p in phases:
         if p.state is PhaseState.CURRENT:
             rule += [f"{p.phase}: {b}" for b in p.blockers]
-    warnings = [f"{r.item}: {r.reason}" for r in items if r.state is ItemState.FAILED and not r.blocks]
+    warnings = [r.reason for r in items if r.state is ItemState.FAILED and not r.blocks]
     warnings += [f"{p.phase}: {w}" for p in phases if p.state is PhaseState.CURRENT for w in p.warnings]
 
     not_ready, excused = [], []
@@ -53,9 +58,9 @@ def decide(items: list[ItemResult], concerns: list[AgentConcern], phases: list[P
         if r.state is not ItemState.NOT_CHECKED:
             continue
         if needs_input(r.item, url_given, supabase_given):
-            excused.append(f"{r.item}: needs the deployed URL" if How.URL in BY_ID[r.item].how else f"{r.item}: needs the Supabase URL and key")
+            excused.append(f"{_title(r.item)}: needs the deployed URL" if How.URL in BY_ID[r.item].how else f"{_title(r.item)}: needs the Supabase URL and key")
         elif BY_ID[r.item].severity.value != "warns":  # blocks, or blocks_if: an unknown condition errs toward blocking
-            not_ready.append(f"{r.item}: not checked ({r.reason})")
+            not_ready.append(f"{_title(r.item)}: not checked ({r.reason})")
     standing = [c.id for c in concerns if c.blocking and c.dismissed is None]
 
     if rule:

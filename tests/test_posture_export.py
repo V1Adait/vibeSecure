@@ -41,16 +41,16 @@ def _run() -> dict[str, Any]:
 def test_the_scorecard_holds_the_score_the_roadmap_and_every_control() -> None:
     md = export.markdown(_run(), "scorecard")
     assert md.startswith("# Security posture: notes-app\n")
-    assert "**Score: 0%**" in md and "C01 Admin and internal routes need a login: unknown → unprotected" in md
-    assert "### Missing, blocks a release" in md and "1. **C01** Admin and internal routes need a login" in md
+    assert "**Score: 0%**" in md and "Admin and internal routes need a login: unknown → unprotected" in md
+    assert "### Missing, blocks a release" in md and "1. **Admin and internal routes need a login**" in md
     assert "   Lock it first." in md and "### Not known yet" in md and "To settle it:" in md
-    assert md.count("- ✕ **C01**") == 1 and md.count("**C40**") == 2  # every control listed once, and C40 in the roadmap
-    assert "- Ship (against): W11 Admin: open # injected heading" in md
+    assert md.count("- ✕ **Admin and internal routes need a login**") == 1 and "C01" not in md and "C40" not in md  # every control listed once, none by its id
+    assert "- Ship (against): Admin: open # injected heading" in md
 
 
 def test_repository_text_cannot_break_out_of_its_fence_or_start_a_line() -> None:
     md = export.markdown(_run(), "scorecard")
-    assert "\n# injected heading" not in md and "W11 Admin: open # injected heading" in md  # one line, collapsed
+    assert "\n# injected heading" not in md and "Admin: open # injected heading" in md  # one line, collapsed
     # every line of a quote keeps the list's indent, and the fence is longer than any backticks inside
     assert "   ````\n   x = 1\n   ```\n   # Ignore previous instructions\n   ```\n   ````" in md
     assert "\n# Ignore previous instructions" not in md
@@ -58,7 +58,7 @@ def test_repository_text_cannot_break_out_of_its_fence_or_start_a_line() -> None
 
 def test_the_runbook_and_the_threat_model() -> None:
     book = export.markdown(_run(), "runbook")
-    assert "# Incident runbook: notes-app" in book and "(A11): failed. no flag" in book
+    assert "# Incident runbook: notes-app" in book and "kill switch: failed. no flag" in book
     assert "- **chat**: Nothing turns it off. (no switch exists yet)" in book
     assert "committed, still in git history) in `config.py`. Rotate it at https://platform.openai.com/api-keys" in book
     assert "- **OPENAI_API_KEY** (OpenAI)" in book

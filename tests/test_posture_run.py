@@ -58,7 +58,7 @@ def test_the_cli_runs_posture(scanned: Path, tmp_path: Path, capsys: pytest.Capt
     _ship(scanned, tmp_path)
     assert cli.main(["posture", str(scanned)]) == 0
     out = capsys.readouterr().out
-    assert "unprotected: C01 Admin and internal routes need a login" in out and "Posture: " in out
+    assert "unprotected: Admin and internal routes need a login" in out and "Posture: " in out
     assert "Next (ordered by code):\n  1. Admin and internal routes need a login" in out
 
 
