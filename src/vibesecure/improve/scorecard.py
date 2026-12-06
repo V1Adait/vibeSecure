@@ -90,12 +90,16 @@ def _review(c: Control, inp: Inputs) -> list[EvidenceItem]:
     if c.links.promise and not mine:
         out.append(EvidenceItem(source=Source.REVIEW, ref="promises", effect=Effect.FOR,
                                 text="the review found no rule the project states that its code fails to enforce"))
+    # The control's own Ship check could not tell (not checked) or found nothing it applies to: a category the review only
+    # found other problems in says nothing about this control, so it must not turn that into "protected" (a login-bypass
+    # finding does not show the cookie flags are set, nor that a project with no Supabase has row-level security).
+    own_check_open = any((inp.ship_items or {}).get(i, {}).get("state") in ("not_checked", "not_applicable") for i in c.links.ship)
     for cid in c.links.review:
         cat = inp.review_categories.get(cid) or {}
         status, note = cat.get("status"), str(cat.get("note") or "")
         name = f"{cid} {owasp.ALL[cid]}"
         # "found" by another control's finding: the reviewer still looked at this category, so it counts for this one
-        if status == "checked" or (status == "found" and not mine and c.links.cwe):
+        if status == "checked" or (status == "found" and not mine and c.links.cwe and not own_check_open):
             out.append(EvidenceItem(source=Source.REVIEW, ref=cid, effect=Effect.FOR,
                                     text=f"the review checked {name}" + (f": {note}" if note else "")))
         elif status == "not_applicable":

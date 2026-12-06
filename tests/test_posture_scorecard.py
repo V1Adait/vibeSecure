@@ -65,6 +65,17 @@ def test_a_review_finding_counts_only_for_the_controls_its_cwe_belongs_to() -> N
     assert by["C17"].state is ControlState.PROTECTED  # the reviewer looked at A05; the XSS control has no finding of its own
 
 
+def test_a_category_the_review_only_found_other_problems_in_does_not_protect_a_control_its_own_check_could_not_settle() -> None:
+    found = {"A01": {"status": "found", "note": "BOLA"}, "A07": {"status": "found", "note": "login bypass"}}
+    ship = {"W7": {"state": "not_checked", "reason": "give the deployed URL", "title": "Cookies"},
+            "W13": {"state": "not_applicable", "reason": "the project does not use Supabase", "title": "RLS"}}
+    s = _states(Inputs(review_categories=found, ship_items=ship))
+    assert s["C05"] is ControlState.UNKNOWN  # cookie flags: the check could not tell, a login-bypass finding is no answer
+    assert s["C03"] is ControlState.NOT_APPLICABLE  # no Supabase: A01's findings are not row-level security
+    # with no Ship word either way the review's look at the category still counts, as before
+    assert _states(Inputs(review_categories=found))["C05"] is ControlState.PROTECTED
+
+
 def test_review_categories_checked_and_not_applicable() -> None:
     inp = Inputs(review_categories={"LLM07": {"status": "checked", "note": "no secret in prompts"},
                                     "ASI07": {"status": "not_applicable", "note": "one agent"},
