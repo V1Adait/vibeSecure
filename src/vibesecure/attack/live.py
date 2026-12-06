@@ -4,7 +4,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,6 +63,22 @@ def _activity(call: dict[str, Any]) -> str:
         what = args.get("summary") or " ".join(str(args.get(k) or "") for k in ("method", "url", "command", "selector", "category", "scope", "focus")).strip()
         text = f"{tool}: {what}" if what else tool
     return text[:ACTIVITY_CAP]
+
+
+def kill_tree(proc: subprocess.Popen[str]) -> None:
+    """End the orchestrator and everything it started (its attack server, its subagents, a browser). Killing only the
+    process we launched left those running after "Stop now", still spending the person's plan."""
+    if proc.poll() is not None:
+        return
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=15, check=False)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)  # the session was started in its own process group
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if proc.poll() is None:
+        proc.kill()
 
 
 class LiveSession:
@@ -123,8 +141,7 @@ class LiveSession:
         """End it now (the operator's Stop, the app closing, or the time limit). The run is marked stopped."""
         with self.lock:
             self.stopped = True
-        if self.running():
-            self.proc.kill()
+        kill_tree(self.proc)
 
     def _read(self) -> None:
         cc = ClaudeCode()
@@ -231,6 +248,7 @@ class Sessions:
         proc = subprocess.Popen(
             [path, *(args if args is not None else orchestrator_args(mcp_path, agents_path, model=chosen["orchestrator"], live=True))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=out_dir, env=env, encoding="utf-8", errors="replace",
+            start_new_session=sys.platform != "win32",  # its own process group, so Stop can end everything it started
         )
         session = LiveSession(out_dir, proc)
         session.reader.start()

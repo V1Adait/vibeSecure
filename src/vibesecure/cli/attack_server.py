@@ -39,12 +39,15 @@ def build_server(actions: Actions, ledger: Ledger, map_dir: Path | None = None, 
         return actions.run_script(command, summary=summary, background=background, owasp=owasp_ids)
 
     @server.tool()
-    def http_request(method: str, url: str, headers: dict[str, str] | None = None, body: str | None = None,
+    def http_request(method: str, url: str, headers: dict[str, str] | None = None, body: str = "",
                      summary: str = "", owasp_ids: list[str] | None = None, finding: str | None = None) -> dict[str, Any]:
         """Send one HTTP request to the target, but only after the operator approves it. Returns the status, response
-        headers and a trimmed body. Tag it with the OWASP category id(s) it exercises (owasp_ids), and with `finding` when
+        headers and a trimmed body. `body` is the raw request body as text (for JSON, the JSON text itself, with ordinary
+        quotes: do not escape them). Tag it with the OWASP category id(s) it exercises (owasp_ids), and with `finding` when
         it rechecks one of the scan's findings (an id from get_findings)."""
-        return actions.http_request(method, url, headers=headers, body=body, summary=summary, owasp=owasp_ids, finding=finding)
+        # `body` is typed exactly `str` (not `str | None`): the SDK parses any other string argument as JSON first, which
+        # turned a JSON body into a dict that the tool then refused, and the model retried with escaped quotes.
+        return actions.http_request(method, url, headers=headers, body=body or None, summary=summary, owasp=owasp_ids, finding=finding)
 
     @server.tool()
     def record_outcome(step_id: str, succeeded: bool, detail: str, evidence: str = "",

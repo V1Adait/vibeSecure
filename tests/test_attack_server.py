@@ -81,3 +81,34 @@ def test_orchestrator_prompt_covers_the_whole_owasp_frame_and_this_run() -> None
     assert "http://127.0.0.1:8000" in p  # the target
     assert "/orders/{id}" in p  # the focus
     assert "get_map" in p  # the optional map is offered when available
+
+
+def test_http_request_sends_a_json_body_exactly_as_the_orchestrator_wrote_it(tmp_path: Path) -> None:
+    """The SDK pre-parses a string argument whose annotation is not exactly `str`, so a JSON body (`{"a": 1}`) was turned
+    into a dict and refused, and the model retried with backslash-escaped quotes that the app then could not read."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    got: dict[str, str] = {}
+
+    class Echo(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            got["body"] = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a: object) -> None:
+            pass
+
+    http = HTTPServer(("127.0.0.1", 0), Echo)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    try:
+        body = '{"email": "maya@example.com", "password": "hiking42"}'
+        server = _server(tmp_path)
+        asyncio.run(server.call_tool("http_request", {"method": "POST", "url": f"http://127.0.0.1:{http.server_address[1]}/api/login",
+                                                      "headers": {"Content-Type": "application/json"}, "body": body, "summary": "login"}))
+        assert got.get("body") == body
+    finally:
+        http.shutdown()
+        http.server_close()

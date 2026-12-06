@@ -178,3 +178,37 @@ def test_the_window_refuses_a_bad_start_and_an_unknown_session(server: AppServer
     assert _call(server, "/api/attacks/live", {"url": "http://x", "text": "go", "project": "nope"})[0] == 400
     assert _call(server, "/api/attacks/nope/live")[0] == 404
     assert _call(server, "/api/attacks/nope/live/send", {"text": "hi"})[0] == 400
+
+
+def test_stop_ends_the_whole_tree_the_orchestrator_started(tmp_path: Path) -> None:
+    """Killing only the process we launched left its attack server and subagents running after "Stop now"."""
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from vibesecure.attack.live import kill_tree
+
+    child = "import time; time.sleep(60)"
+    parent = f"import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', {child!r}]); print(c.pid, flush=True); time.sleep(60)"
+    proc = subprocess.Popen([sys.executable, "-c", parent], stdout=subprocess.PIPE, text=True, start_new_session=sys.platform != "win32")
+    assert proc.stdout is not None
+    child_pid = int(proc.stdout.readline())
+
+    def alive(pid: int) -> bool:
+        if sys.platform == "win32":
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+            return str(pid) in out
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+
+    assert alive(child_pid)
+    kill_tree(proc)
+    proc.wait(timeout=10)
+    deadline = time.time() + 10
+    while alive(child_pid) and time.time() < deadline:
+        time.sleep(0.2)
+    assert not alive(child_pid)
