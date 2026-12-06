@@ -273,7 +273,7 @@ def answer(
             text = str(event["progress"])
             for base in (str(Path(repo)), str(folder)):  # "Reading src/app.py", not the full path on this machine
                 text = text.replace(base + os.sep, "").replace(base.replace(os.sep, "/") + "/", "")
-            yield "progress", {"text": text}
+            yield "progress", {"text": text[:120]}
         elif "final" in event:
             yield "answer", (parse_flow if mode == "flow" else parse_answer)(str(event["final"]))
         elif "error" in event:

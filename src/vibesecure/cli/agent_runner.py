@@ -77,7 +77,9 @@ def _step(call: dict[str, Any]) -> str:
     if not isinstance(args, dict):
         args = {}
     name = str(call.get("name") or "")
-    target = str(args.get("file_path") or args.get("pattern") or args.get("path") or "")[:120]
+    # long enough for a deep absolute path: a caller that shows only the part inside the repository strips the prefix
+    # first and shortens after (cutting here made a long prefix, such as a macOS temp folder, impossible to find)
+    target = str(args.get("file_path") or args.get("pattern") or args.get("path") or "")[:400]
     word = {"Read": "Reading", "Grep": "Searching for", "Glob": "Looking for files"}.get(name, name)
     return f"{word} {target}".strip() if word else ""
 

@@ -205,7 +205,7 @@ _PRIORITY = (
     "    k.GetPriorityClass.argtypes = [ctypes.c_void_p]\n"
     "    print('low' if k.GetPriorityClass(k.GetCurrentProcess()) == 0x4000 else 'normal')\n"
     "else:\n"
-    "    print('low' if os.nice(0) >= 10 else 'normal')\n"
+    "    print('low' if os.getpriority(os.PRIO_PROCESS, 0) >= 10 else 'normal')\n"  # os.nice(0) reads 0 on macOS
 )
 
 

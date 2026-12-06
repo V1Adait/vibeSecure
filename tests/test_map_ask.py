@@ -90,6 +90,18 @@ def test_a_question_starts_a_light_read_only_agent_with_the_repository_as_data(t
     assert map_ask.ARGS[map_ask.ARGS.index("--tools") + 1] == "Read,Grep,Glob"
 
 
+def test_a_long_path_to_the_repository_is_still_stripped_from_the_progress_line(tmp_path: Path) -> None:
+    """macOS temp folders are long enough that the path was cut before the repository prefix could be removed."""
+    out, repo = scan(tmp_path), tmp_path / ("deep" * 30) / "repo"
+    repo.mkdir(parents=True)
+    lines: list[dict[str, object]] = [
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": str(repo / "src" / "app.py")}}]}},
+        {"type": "result", "result": json.dumps(ANSWER)},
+    ]
+    events = list(map_ask.answer(out, str(repo), "q", [], exe=sys.executable, args=recorded(tmp_path, lines)))
+    assert events[0] == ("progress", {"text": f"Reading src{os.sep}app.py"})
+
+
 def test_an_injected_reply_is_shown_as_text_and_never_changes_the_shape(tmp_path: Path) -> None:
     out = scan(tmp_path)
     lines: list[dict[str, object]] = [{"type": "result", "result": "PWNED"}]
