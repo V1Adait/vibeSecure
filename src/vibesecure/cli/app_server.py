@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from vibesecure.attack import live
+from vibesecure.attack import models as attack_models
 from vibesecure.attack import store as attack_store
 from vibesecure.attack.approve import write_decision
 from vibesecure.attack.ledger import Ledger
@@ -143,6 +144,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, (ASSETS / name).read_bytes(), content_type, {**cookie, "Content-Security-Policy": APP_POLICY})
         elif parts == ["api", "settings"]:
             self._send(HTTPStatus.OK, json.dumps(self._settings()).encode("utf-8"), "application/json", cookie)
+        elif parts == ["api", "attack-models"]:
+            self._send(HTTPStatus.OK, json.dumps(attack_models.view(self.server.cache_dir)).encode("utf-8"), "application/json", cookie)
         elif parts == ["api", "memory"]:
             self._send(HTTPStatus.OK, json.dumps({"items": memory.items(self.server.cache_dir), "pending": memory.pending(self.server.cache_dir)}).encode("utf-8"), "application/json", cookie)
         elif parts == ["api", "runs"]:
@@ -312,6 +315,18 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._json(HTTPStatus.OK, {"feature": ep.feature, "confirmed": ep.confirmed})
 
+    def _attack_models_save(self) -> None:
+        """The person's model for each red team role (a role-to-model object; an empty one is the default). A strict write,
+        like memory. It applies to the next red team run and the next question about a run; one already open keeps its own."""
+        if (body := self._write_body()) is None:
+            return
+        try:
+            attack_models.save(body, self.server.cache_dir)
+        except attack_models.ModelError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        self._json(HTTPStatus.OK, attack_models.view(self.server.cache_dir))
+
     def _settings(self) -> dict[str, Any]:
         """What the chat needs to know: whether Claude Code is on this machine. Nothing here can be changed."""
         return {"launch_available": agent_runner.available("claude-code")}
@@ -351,6 +366,9 @@ class _Handler(BaseHTTPRequestHandler):
         parts = [p for p in urlparse(self.path).path.split("/") if p]
         if parts[:2] == ["api", "memory"]:
             self._memory_write("POST", parts[2:])
+            return
+        if parts == ["api", "attack-models"]:
+            self._attack_models_save()
             return
         if parts == ["api", "ask"]:
             self._ask()
@@ -632,7 +650,7 @@ class _Handler(BaseHTTPRequestHandler):
             from vibesecure.attack.ledger import Ledger
 
             prompt = attack_chat.prompt(Ledger.load(out_dir).run, str(waiting["text"]), chat["messages"][:-1], notes)
-            model = attack_chat.MODEL
+            model = attack_models.load(self.server.cache_dir)["chat"]  # the person's choice, Sonnet 5.5 unless they changed it
         else:
             summary = chats.latest_summary(out_dir, cid, self.server.cache_dir)
             covered = summary["upto_message_id"] if summary else 0

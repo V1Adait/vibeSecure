@@ -153,7 +153,7 @@
     return { name: parts[0] || 'home', id: parts[1] || '', sub: parts[2] || '', sub2: parts[3] || '' };
   }
   function currentRun() { var r = route(); return r.id; }
-  function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new'; }
+  function onRedTeam() { var n = route().name; return n === 'attack' || n === 'attack-chat' || n === 'attack-new' || n === 'attack-models'; }
   function onEvaluate() { return route().name === 'evaluate'; }
   function onImprove() { return route().name === 'improve'; }
   var attacks = [];  // red team runs, newest first
@@ -203,6 +203,8 @@
         attackList.appendChild(row);
       });
       if (r.name === 'attack') attacksBtn.setAttribute('aria-current', 'page'); else attacksBtn.removeAttribute('aria-current');
+      var mb = document.getElementById('nav-attack-models');
+      if (r.name === 'attack-models') mb.setAttribute('aria-current', 'page'); else mb.removeAttribute('aria-current');
       var aid = activeAttackId();
       conversationsInto(document.getElementById('rt-conversations'), aid ? '/api/attacks/' + aid : '', '#/attack-chat/' + aid, 'attack-chat', 'No red team runs yet');
     });
@@ -2159,12 +2161,53 @@
     return p;
   }
 
+  // ---- the red team's models: one per role, the defaults unless the person changed them ----
+  document.getElementById('nav-attack-models').addEventListener('click', function () { location.hash = '#/attack-models'; });
+  function attackModels() {
+    stopLive();
+    var p = el('div', 'page rt-models');
+    p.appendChild(el('h1', '', 'Red team models'));
+    p.appendChild(el('p', 'lede', 'Choose which model each part of the red team runs on. Pick one from the list or type any model id your Claude Code accepts. A change applies to the next run and the next question you ask about a run; one already open keeps its models.'));
+    var card = el('div', 'card');
+    p.appendChild(card);
+    main.replaceChildren(p);
+    api('/api/attack-models').then(function (m) {
+      var list = el('datalist'); list.id = 'rt-model-list';
+      m.suggested.forEach(function (s) { var o = el('option'); o.value = s; list.appendChild(o); });
+      card.appendChild(list);
+      var inputs = {};
+      m.roles.forEach(function (r) {
+        var inp = el('input', 'rt-input'); inp.type = 'text'; inp.value = r.model; inp.spellcheck = false; inp.autocomplete = 'off';
+        inp.setAttribute('list', 'rt-model-list'); inp.setAttribute('aria-label', r.label + ' model'); inp.maxLength = 64;
+        inputs[r.role] = inp;
+        var row = field(r.label, r.about + ' Default: ' + r.default + '.', inp);
+        var reset = el('button', 'btn', 'Use default'); reset.type = 'button'; reset.style.alignSelf = 'flex-start';
+        reset.addEventListener('click', function () { inp.value = r.default; });
+        row.appendChild(reset);
+        card.appendChild(row);
+      });
+      var msg = el('span', 'small muted');
+      var save = el('button', 'btn', 'Save'); save.type = 'button';
+      save.addEventListener('click', function () {
+        var body = {};
+        m.roles.forEach(function (r) { body[r.role] = inputs[r.role].value.trim(); });
+        msg.textContent = 'Saving...';
+        writeJson('POST', '/api/attack-models', body).then(function () { msg.textContent = 'Saved. It applies to the next run.'; }, function (e) { msg.textContent = e.message; });
+      });
+      var all = el('button', 'btn', 'Reset all to defaults'); all.type = 'button';
+      all.addEventListener('click', function () { m.roles.forEach(function (r) { inputs[r.role].value = r.default; }); msg.textContent = 'Not saved yet: press Save.'; });
+      var bar = el('div', 'btn-row'); bar.style.marginTop = '12px';
+      bar.appendChild(save); bar.appendChild(all); bar.appendChild(msg);
+      card.appendChild(bar);
+    }, function () { card.appendChild(el('p', 'muted', 'The models could not be loaded.')); });
+  }
+
   // ---- a new red team run: what to attack, then the first message of the live session ----
   function attackNew() {
     stopLive();
     var p = el('div', 'page rt-new');
     p.appendChild(el('h1', '', 'New red team run'));
-    p.appendChild(el('p', 'lede', 'The red team (Claude Code on Opus 4.6) proposes a plan and waits for your go-ahead before it acts. You can steer it in the chat while it works.'));
+    p.appendChild(el('p', 'lede', 'The red team (your Claude Code; models are set under Models) proposes a plan and waits for your go-ahead before it acts. You can steer it in the chat while it works.'));
     var card = el('div', 'card');
     var proj = el('select', 'rt-sel');
     var none = el('option', '', 'No scanned project'); none.value = ''; proj.appendChild(none);
@@ -2351,7 +2394,7 @@
     }, function () { if (route().name === 'attack') message('Could not read red team runs.'); });
   }
 
-  // a red team conversation: about one attack run, answered by Claude Code (Sonnet 4.6) reading that run's ledger
+  // a red team conversation: about one attack run, answered by Claude Code (Sonnet 5.5) reading that run's ledger
   function attackChat(id, cid) {
     stopLive();
     api('/api/attacks').then(function (list) {
@@ -2396,6 +2439,7 @@
     }
     else if (r.name === 'attack-chat') attackChat(r.id, r.sub);
     else if (r.name === 'attack-new') attackNew();
+    else if (r.name === 'attack-models') attackModels();
     else if (r.name === 'memory' || r.name === 'settings') memoryPage();  // an old Settings link opens Memory
     else if (r.name === 'scan-new') scanNew();
     else if (r.name === 'job') jobView(r.id);

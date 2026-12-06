@@ -217,16 +217,19 @@ class Sessions:
         # the scan's AI-route classification, run the first time a red team needs it and reused while the code is unchanged
         from vibesecure.attack import recheck
 
-        ai_routes = routes.for_attack(scan_dir or map_dir, out_dir, **(routes_kw or {}))
+        from vibesecure.attack import models as attack_models
+
+        chosen = attack_models.load(cache_dir)  # the person's model for each role, the defaults where they chose none
+        ai_routes = routes.for_attack(scan_dir or map_dir, out_dir, **{"model": chosen["routes"], **(routes_kw or {})})
         to_recheck = recheck.for_attack(scan_dir or map_dir, out_dir)  # findings whose file changed since the scan
         from vibesecure.attack import stages
 
         stages.record(out_dir, scan_dir or map_dir, map_dir, ai_routes,
                       routes.why_none(scan_dir or map_dir) if ai_routes is None else None, to_recheck)
-        mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
+        mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir), chosen)
         env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_ENV}
         proc = subprocess.Popen(
-            [path, *(args if args is not None else orchestrator_args(mcp_path, agents_path, live=True))],
+            [path, *(args if args is not None else orchestrator_args(mcp_path, agents_path, model=chosen["orchestrator"], live=True))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=out_dir, env=env, encoding="utf-8", errors="replace",
         )
         session = LiveSession(out_dir, proc)

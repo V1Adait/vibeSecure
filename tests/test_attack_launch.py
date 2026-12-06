@@ -13,9 +13,9 @@ from vibesecure.schema.attack import ActionKind, Approval, AttackMode, AttackSco
 
 def test_minions_use_the_chosen_models_and_only_our_tools() -> None:
     m = minions()
-    assert m["prober"]["model"] == "claude-sonnet-4-6"
+    assert m["prober"]["model"] == "claude-sonnet-5-5"
     assert m["fast-prober"]["model"] == "claude-haiku-5-5"
-    assert m["checker"]["model"] == "claude-sonnet-4-6"
+    assert m["checker"]["model"] == "claude-sonnet-5-5"
     for name in ("prober", "fast-prober"):
         assert m[name]["tools"] == MCP_TOOLS  # no shell, no network — only our gated action/recording tools
     assert m["checker"]["tools"] == [f"mcp__vibesecure-attack__{t}" for t in ("get_coverage", "get_map", "get_routes", "get_findings", "get_memory")]  # read-only

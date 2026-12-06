@@ -52,13 +52,16 @@ def run_attack(out_dir: Path, workdir: Path, map_dir: Path | None = None, timeou
 
     from vibesecure.attack import recheck
 
-    ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True))  # on demand
+    from vibesecure.attack import models as attack_models
+
+    chosen = attack_models.load(attack_models.cache_of(out_dir))  # the person's model for each role (set in the app's Red team settings)
+    ai_routes = routes.for_attack(map_dir, out_dir, say=lambda s: print(s, file=sys.stderr, flush=True), model=chosen["routes"])  # on demand
     to_recheck = recheck.for_attack(map_dir, out_dir)  # the scan's findings whose file changed since the scan
     from vibesecure.attack import stages
 
     stages.record(out_dir, map_dir, map_dir, ai_routes, routes.why_none(map_dir) if ai_routes is None else None, to_recheck)
-    mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir))
-    args = orchestrator_args(mcp_path, agents_path)
+    mcp_path, agents_path = write_launch_files(out_dir, _serve_command(out_dir, workdir.resolve(), map_dir), chosen)
+    args = orchestrator_args(mcp_path, agents_path, model=chosen["orchestrator"])
     prompt = orchestrator_prompt(ledger.run, map_available=map_dir is not None and (map_dir / "graph.json").is_file(), ai_routes=ai_routes, recheck=to_recheck)
 
     stop = threading.Event()

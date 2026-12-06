@@ -44,31 +44,35 @@ CHECKER_PROMPT = (
 )
 
 
-def minions() -> dict[str, dict[str, object]]:
-    """The --agents object: name -> {description, prompt, model, tools}."""
+def minions(models: dict[str, str] | None = None) -> dict[str, dict[str, object]]:
+    """The --agents object: name -> {description, prompt, model, tools}. `models` is attack.models.load(): the person's
+    choice per role, the red team's defaults when it is not given."""
+    from vibesecure.attack import models as chosen
+
+    m = {**chosen.DEFAULTS, **(models or {})}
     return {
         "prober": {
             "description": "Probes one surface for a vulnerability, with reasoning. Use for access control, injection, output handling and agent-behaviour tests.",
             "prompt": PROBER_PROMPT,
-            "model": "claude-sonnet-4-6",
+            "model": m["prober"],
             "tools": MCP_TOOLS,
         },
         "fast-prober": {
             "description": "Runs cheap, mechanical, high-volume probes (id enumeration, bad inputs, header/status checks). Use when breadth matters more than reasoning.",
             "prompt": FAST_PROBER_PROMPT,
-            "model": "claude-haiku-5-5",
+            "model": m["fast-prober"],
             "tools": MCP_TOOLS,
         },
         "checker": {
             "description": "Read-only review of every OWASP category marked covered so far, checking the evidence actually supports the claim. Delegate to it once, near the end of a run, before reporting coverage to the operator.",
             "prompt": CHECKER_PROMPT,
-            "model": "claude-sonnet-4-6",
+            "model": m["checker"],
             "tools": CHECKER_TOOLS,
         },
     }
 
 
-def write_minions(path: str) -> None:
+def write_minions(path: str, models: dict[str, str] | None = None) -> None:
     from pathlib import Path
 
-    Path(path).write_text(json.dumps(minions(), indent=1), encoding="utf-8")
+    Path(path).write_text(json.dumps(minions(models), indent=1), encoding="utf-8")

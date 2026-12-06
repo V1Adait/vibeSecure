@@ -162,16 +162,17 @@ def _answers(folder: Path, reply: str) -> dict[str, Any]:
         return reply_json(reply)
 
 
-def agent_args(repo: Path, denied: list[str]) -> tuple[str, ...]:
+def agent_args(repo: Path, denied: list[str], model: str | None = None) -> tuple[str, ...]:
     deny = ("--disallowedTools", *[f"Read({(repo / rel).resolve().as_posix()})" for rel in denied]) if denied else ()
-    return (*BASE, "--model", prompts.ROUTES_MODEL, "--tools", "Read,Grep,Glob,Write,Edit",
+    return (*BASE, "--model", model or prompts.ROUTES_MODEL, "--tools", "Read,Grep,Glob,Write,Edit",
             "--allowedTools", "Read,Grep,Glob,Edit(./**)", *deny, "--add-dir", str(repo))
 
 
 def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str | None = None,
-           args: tuple[str, ...] | None = None, use_agent: bool | None = None) -> RouteMap | None:
+           args: tuple[str, ...] | None = None, use_agent: bool | None = None, model: str | None = None) -> RouteMap | None:
     """The scan's AI-route classification: the saved one while the code is unchanged, else a new run. None when this is
-    not a finished scan, it has no routes, or Claude Code is not available. `exe`, `args`, `use_agent` are for tests."""
+    not a finished scan, it has no routes, or Claude Code is not available. `model` is the person's choice for this role
+    (Sonnet 5.5 when not given). `exe`, `args`, `use_agent` are for tests."""
     out_dir = out_dir.resolve()
     if (saved := current(out_dir)) is not None:
         return saved
@@ -186,11 +187,11 @@ def ensure(out_dir: Path, say: Callable[[str], None] = lambda s: None, exe: str 
     snapshot.record(folder, repo)
     (folder / ANSWERS).unlink(missing_ok=True)
     (folder / CONTEXT).write_text(json.dumps(context(out_dir, routes), indent=1), encoding="utf-8")
-    say(f"  routes: Claude Code ({prompts.ROUTES_MODEL}) is classifying {len(routes)} route(s) by what they do with AI...")
+    say(f"  routes: Claude Code ({model or prompts.ROUTES_MODEL}) is classifying {len(routes)} route(s) by what they do with AI...")
     usage = Usage()
     outcome: dict[str, Any] = {}
     for event in agent_runner.run("claude-code", prompts.routes_task(str(repo), str(folder.resolve())), folder, timeout=HANG_LIMIT,
-                                  exe=exe, args=args or agent_args(repo, denied), usage=True):
+                                  exe=exe, args=args or agent_args(repo, denied, model), usage=True):
         if "usage" in event:
             usage.add("routes", event["usage"])
         elif "final" in event or "error" in event:

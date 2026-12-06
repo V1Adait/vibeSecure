@@ -7,8 +7,8 @@ from vibesecure.attack.coverage import counts, coverage_table
 from vibesecure.l2 import owasp
 from vibesecure.schema.attack import AttackRun
 
-# The red team's models are Opus 4.6 / Sonnet 4.6 / Haiku 5.5; a question goes to Sonnet 4.6.
-MODEL = "claude-sonnet-4-6"
+# The red team's models are Opus 4.6 / Sonnet 5.5 / Haiku 5.5; a question goes to Sonnet 5.5.
+MODEL = "claude-sonnet-5-5"
 MAX_STEPS = 60  # the newest steps sent with a question; the agent can read attack.json for the rest
 FIELD_CAP = 300  # characters of any one action or detail
 HISTORY = 6  # earlier messages sent with a question

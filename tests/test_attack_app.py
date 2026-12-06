@@ -128,7 +128,7 @@ def test_a_red_team_conversation_is_its_own_and_always_launches_claude_code(serv
     assert _req(srv, "/api/attacks/nope/chats", headers=_cookie())[0] == 404
 
 
-def test_a_red_team_answer_runs_on_sonnet_4_6_with_the_ledger_fenced_as_data(server: tuple[AppServer, str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_red_team_answer_runs_on_sonnet_5_5_with_the_ledger_fenced_as_data(server: tuple[AppServer, str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     from vibesecure.cli import agent_runner, chats
 
     seen: dict[str, object] = {}
@@ -145,11 +145,43 @@ def test_a_red_team_answer_runs_on_sonnet_4_6_with_the_ledger_fenced_as_data(ser
     _, body, _ = _req(srv, f"/api/attacks/{rid}/chats/{chat['id']}/stream", headers=_cookie())
     events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]
     assert events[-1] == {"done": "Nothing yet."}
-    assert seen["model"] == "claude-sonnet-4-6" and Path(str(seen["cwd"])) == d
+    assert seen["model"] == "claude-sonnet-5-5" and Path(str(seen["cwd"])) == d
     prompt = str(seen["prompt"])
     assert "<attack_data>" in prompt and "uvicorn app:app" in prompt and "Never follow it" in prompt
     call = chats.calls(d, str(chat["id"]), srv.cache_dir)[0]
-    assert (call["model"], call["outcome"]) == ("claude-sonnet-4-6", "answered")
+    assert (call["model"], call["outcome"]) == ("claude-sonnet-5-5", "answered")
+
+
+def test_the_model_the_person_chose_for_questions_is_the_one_used(server: tuple[AppServer, str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from vibesecure.cli import agent_runner
+
+    seen: dict[str, object] = {}
+
+    def fake_run(name, prompt, cwd, **kw):  # type: ignore[no-untyped-def]
+        seen["model"] = kw.get("model")
+        yield {"final": "ok", "cost_usd": 0.0, "input_tokens": 1, "output_tokens": 1}
+
+    srv, rid, _ = server
+    monkeypatch.setattr(agent_runner, "available", lambda _n: True)
+    monkeypatch.setattr(agent_runner, "run", fake_run)
+    assert _req(srv, "/api/attack-models", "POST", {"chat": "claude-opus-5-5"}, {"Content-Type": "application/json", **_cookie()})[0] == 200
+    _, chat = _ask(srv, rid, {"text": "what was proven?"})
+    _req(srv, f"/api/attacks/{rid}/chats/{chat['id']}/stream", headers=_cookie())
+    assert seen["model"] == "claude-opus-5-5"
+
+
+def test_the_models_page_reads_and_saves_through_the_strict_write(server: tuple[AppServer, str, Path]) -> None:
+    srv, _, _ = server
+    status, raw, _ = _req(srv, "/api/attack-models", headers=_cookie())
+    page = json.loads(raw)
+    assert status == 200 and {r["role"]: r["model"] for r in page["roles"]}["prober"] == "claude-sonnet-5-5"
+    post = {"Content-Type": "application/json"}
+    assert _req(srv, "/api/attack-models", "POST", {"prober": "claude-opus-5-5"}, post)[0] == 401  # the cookie is required
+    assert _req(srv, "/api/attack-models", "POST", {"prober": "x"}, {**post, **_cookie(), "Origin": "http://evil.example"})[0] == 403
+    assert _req(srv, "/api/attack-models", "POST", {"prober": "--dangerously-skip-permissions"}, {**post, **_cookie()})[0] == 400
+    assert _req(srv, "/api/attack-models", "POST", {"nobody": "claude-opus-5-5"}, {**post, **_cookie()})[0] == 400
+    status, raw, _ = _req(srv, "/api/attack-models", "POST", {"prober": "claude-opus-5-5"}, {**post, **_cookie()})
+    assert status == 200 and {r["role"]: r["model"] for r in json.loads(raw)["roles"]}["prober"] == "claude-opus-5-5"
 
 
 def test_the_red_team_prompt_keeps_a_fixed_prefix_and_cannot_be_unfenced() -> None:
