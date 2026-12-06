@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/mark-on-dark.svg">
-  <img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/mark-on-light.svg" alt="VibeSecure" width="120" height="120">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/mark-on-dark.svg">
+  <img src="assets/readme/mark-on-light.svg" alt="VibeSecure" width="120" height="120">
 </picture>
 
 # VibeSecure
@@ -17,9 +17,9 @@ Find the holes in your AI-built app. Prove they're real. Know if it's safe to sh
 ![Telemetry](https://img.shields.io/badge/telemetry-none-lightgrey)
 ![Licence](https://img.shields.io/badge/licence-proprietary-lightgrey)
 
-[Quick start](#quick-start) · [Runs on your subscription](#runs-on-your-subscription) · [The four phases](#the-four-phases) · [Safety](#safety-by-design) · [Licence](#licence)
+[Quick start](#quick-start) · [The app](#the-vibesecure-app) · [Runs on your subscription](#runs-on-your-subscription) · [The four phases](#the-four-phases) · [Safety](#safety-by-design) · [Licence](#licence)
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-run.gif" alt="VibeSecure's red team proving a finding against a running app" width="860">
+<img src="assets/readme/redteam-run.gif" alt="VibeSecure's red team proving a finding against a running app" width="860">
 
 </div>
 
@@ -63,6 +63,17 @@ vibesecure posture ./vibesecure-out
 
 The red team drives a real browser. Install it once with `playwright install chromium`.
 
+## The VibeSecure app
+
+Everything lives in one local app. Run `vibesecure` with no command and it opens in your browser.
+
+- **One window, four phases.** Scan, Red team, Evaluate and Improve are tabs along the top, each with its own sidebar.
+- **Start work from it.** Scan a project, run a red team, write and run Evaluate test cases, run Ship and Posture. The app starts the same command line underneath, so nothing works only in the app.
+- **Your history in one place.** Past scans, reports, maps, red team runs and the score over time sit in the sidebar.
+- **Ask and chat.** Ask your project questions on its map, or ask about a finished red team run. Your own Claude Code answers.
+- **Settings that matter.** Memory holds the notes every conversation shares. The red team's Models page changes the model of each role.
+- **Private by construction.** It listens on `127.0.0.1` only, behind an access token in the address it prints. Nothing leaves your machine.
+
 ## Runs on your subscription
 
 VibeSecure makes no model call of its own. Everything that needs a model runs on **your own Claude Code**, started by VibeSecure, locked down, and billed to the plan you already pay for. There is no API key to paste, no account to create and no service to trust.
@@ -91,41 +102,41 @@ Deterministic scanners, an architecture map of your project, and an agent-led se
 
 **Ask your project anything.** Switch the map's search bar to **Ask** and question your codebase in plain English: how a request flows, where a route reads user input, what a part does. Your own Claude Code answers, read-only, from the code, on your plan.
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-ask.png" alt="Asking a question about the project in the map's Ask bar" width="860">
+<img src="assets/readme/scan-ask.png" alt="Asking a question about the project in the map's Ask bar" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-report.png" alt="The scan report" width="860">
+<img src="assets/readme/scan-report.png" alt="The scan report" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-map.png" alt="The map of a project: subsystems, files and routes" width="860">
+<img src="assets/readme/scan-map.png" alt="The map of a project: subsystems, files and routes" width="860">
 
 ### Red team: prove they're real
 
 Attacks your *running* app: IDOR, XSS, RCE, and prompt injection against its agents. **Manual mode by default:** you approve every command before it runs. A success counts only once code confirms it against a control request.
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-console.png" alt="The red team console, where you approve each action" width="860">
+<img src="assets/readme/redteam-console.png" alt="The red team console, where you approve each action" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-results.png" alt="The red team results: proven findings first" width="860">
+<img src="assets/readme/redteam-results.png" alt="The red team results: proven findings first" width="860">
 
 ### Evaluate: does the AI do what it promises?
 
 Generates test cases for each AI feature, confirms its endpoint with you, runs them against your app and scores them.
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/evaluate-run.png" alt="An Evaluate run" width="860">
+<img src="assets/readme/evaluate-run.png" alt="An Evaluate run" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/evaluate-cases.png" alt="Generated test cases" width="860">
+<img src="assets/readme/evaluate-cases.png" alt="Generated test cases" width="860">
 
 ### Improve: is it safe to ship?
 
 **Ship** is a 31-item readiness checklist, read-only checks of your deployed URL, and one go / no-go verdict. **Posture** is 40 controls (protected, unprotected, not applicable, unknown), one score, a prioritised roadmap, an AI bill of materials (CycloneDX), an incident runbook and a threat model.
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/ship-verdict.png" alt="Ship's verdict" width="860">
+<img src="assets/readme/ship-verdict.png" alt="Ship's verdict" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/ship-checklist.png" alt="Ship's checklist" width="860">
+<img src="assets/readme/ship-checklist.png" alt="Ship's checklist" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-score.png" alt="The Posture score" width="860">
+<img src="assets/readme/posture-score.png" alt="The Posture score" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-scorecard.png" alt="The Posture scorecard" width="860">
+<img src="assets/readme/posture-scorecard.png" alt="The Posture scorecard" width="860">
 
-<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-roadmap.png" alt="The Posture roadmap" width="860">
+<img src="assets/readme/posture-roadmap.png" alt="The Posture roadmap" width="860">
 
 ## Why you can trust a finding
 
