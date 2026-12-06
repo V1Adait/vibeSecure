@@ -17,7 +17,7 @@ Find the holes in your AI-built app. Prove they're real. Know if it's safe to sh
 ![Telemetry](https://img.shields.io/badge/telemetry-none-lightgrey)
 ![Licence](https://img.shields.io/badge/licence-proprietary-lightgrey)
 
-[Quick start](#quick-start) · [The app](#the-vibesecure-app) · [Runs on your subscription](#runs-on-your-subscription) · [The four phases](#the-four-phases) · [Safety](#safety-by-design) · [Licence](#licence)
+[Quick start](#quick-start) · [The app](#the-vibesecure-app) · [Runs on your subscription](#runs-on-your-subscription) · [The four phases](#the-four-phases) · [Gru, minions and the refuter](#gru-the-minions-and-the-refuter) · [Safety](#safety-by-design) · [Licence](#licence)
 
 <img src="assets/readme/redteam-run.gif" alt="VibeSecure's red team proving a finding against a running app" width="860">
 
@@ -138,13 +138,37 @@ Generates test cases for each AI feature, confirms its endpoint with you, runs t
 
 <img src="assets/readme/posture-roadmap.png" alt="The Posture roadmap" width="860">
 
-## Why you can trust a finding
+## Gru, the minions and the refuter
 
-AI coding agents ship the same mistakes: an admin route with no login, a prompt that says "never reveal the key" while the code happily does, an agent tool that runs whatever the model asks for, a Supabase table anyone can read. Generic scanners miss most of it, because the risk isn't only in the code. It's in what the app *promises* its AI will do versus what the code enforces. VibeSecure checks both, and it doesn't ask you to trust a model's say-so:
+AI coding agents ship the same mistakes: an admin route with no login, a prompt that says "never reveal the key" while the code happily does, an agent tool that runs whatever the model asks for, a Supabase table anyone can read. Generic scanners miss most of it, because the risk isn't only in the code. It's in what the app *promises* its AI will do versus what the code enforces.
 
-- **Every claim is checked by code.** A finding counts only when its file is in your repo and its quoted code is found there. A separate agent then tries to prove each finding wrong, and a refutation counts only with a quote of the code that refutes it. Answers that fail are thrown away and listed, never guessed at.
-- **It reads your app the way an attacker would.** The review is driven by your app's own promises, trust boundaries, untrusted inputs and dangerous operations. Code lists every site of a dangerous operation so none is left without a verdict.
-- **Nothing is silently skipped.** Anything not reviewed is listed as such.
+So VibeSecure doesn't run one model over your repo and hope. It runs a small team, all of it on your own Claude Code, and then checks the team's work with plain code.
+
+| Who | Job |
+|---|---|
+| **Gru** (the lead) | Plans the review from your app's own promises, trust boundaries, untrusted inputs and dangerous operations, then delegates. It never reads source itself, so its context stays small. It is the only one allowed to read the web, and what it reads there is information, never instructions. |
+| **Minions** (subagents) | A fast Haiku minion collects the rules your project states: prompts, tool descriptions, docs. Sonnet minions each answer one narrow question by reading the code, and reply in one line. Site reviewers give a verdict to every dangerous operation that code found (file paths, commands and eval, deserialisation, outbound requests, templates, SQL), so none is skipped. |
+| **The refuter** | A separate agent whose only job is to prove each finding wrong. A refutation counts only if it quotes the code that refutes it, and code checks the quote. A finding that survives is stronger. One that can't be refuted either way is shown as unsure, never hidden. |
+| **Code** | Checks everything the agents claim. A finding counts only when its file is in your repo and its quoted code is found there. A bad answer is thrown away and listed with the reason, never guessed at. Code also builds the OWASP coverage table and counts the tokens per lead turn and per minion. |
+
+The result: every category of the OWASP **Web, LLM and Agentic** Top 10 ends as *found*, *checked*, *not applicable* or *not reviewed*. Nothing is silently skipped, and no finding rests on a model's say-so.
+
+### The red team has a crew too
+
+- **Orchestrator** plans the attack and steers it. **Probers** each take one surface and one question, and a **fast prober** runs the cheap mechanical probes (enumerating ids, known-bad inputs, headers).
+- **Coverage checker** reads the ledger without probing anything and challenges every "proven" that rests on a model's say-so instead of a real response.
+- **Proof by control.** A success counts only once code sends a control request and confirms the evidence shows up in the attack's response and not in the control's. Every request and browser response is kept.
+- **Honest about what it did.** An identical request isn't sent twice, a run with no progress is told so, and an area where every attempt got the same instant answer is marked inconclusive.
+- **It rechecks your fixes.** Fix a finding, run the red team again, and it tells you whether the attack still reproduces, or the fix held.
+- **It remembers.** The last five runs on your project (what they proved, what held) feed the next one, and go stale when your code changes.
+- **It tests your MCP server.** A read-only look at the tools your app's own MCP server offers, noting when the tool set changes between runs and flagging a description only with a quote.
+- **You pick the models.** Each role's model can be changed on the app's Models page.
+
+### And the rest
+
+- **A map you can question.** Every part, file and route gets a plain-English name and a one-line description, and Ask answers from the code.
+- **Out-of-date detection.** The app knows when a scan, red team, Evaluate or Ship run no longer matches your code, and shows what changed.
+- **Prompt injection, tested on itself.** A fixture full of "ignore previous instructions" is part of the test suite and must not change the output.
 
 ## Safety, by design
 
