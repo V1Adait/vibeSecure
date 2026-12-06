@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -207,18 +208,25 @@ _PRIORITY = (
     "    v = k.GetPriorityClass(k.GetCurrentProcess())\n"
     "    print('low' if v == 0x4000 else 'normal', hex(v))\n"
     "else:\n"
+    "    import time\n"
+    "    end = time.monotonic() + (2 if sys.argv[1:] == ['wait'] else 0)\n"  # macOS lowers it just after it starts
+    "    while os.getpriority(os.PRIO_PROCESS, 0) < 10 and time.monotonic() < end:\n"
+    "        time.sleep(0.02)\n"
     "    v = os.getpriority(os.PRIO_PROCESS, 0)\n"
     "    ps = subprocess.run(['ps', '-o', 'nice=', '-p', str(os.getpid())], capture_output=True, text=True).stdout.strip()\n"
     "    print('low' if v >= 10 else 'normal', v, 'ps-nice=' + ps)\n"
 )
 
 
-def _priority(tmp_path: Path) -> tuple[str, str]:
+def _priority(tmp_path: Path, wait: bool = False) -> tuple[str, str]:
     """('low' or 'normal', everything we know about how the child was started: for the failure message)."""
     from vibesecure.l0.runner import _lowered
 
-    res = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30)
+    res = run([sys.executable, "-c", _PRIORITY, *(["wait"] if wait else [])], tmp_path, timeout=30)
     detail = f"stdout={res.stdout.strip()!r} stderr={res.stderr.strip()[:300]!r} rc={res.returncode} argv_if_lowered={_lowered([sys.executable])[0][:4]} nice={shutil.which('nice')!r} platform={sys.platform}"
+    if sys.platform != "win32" and shutil.which("nice"):  # does `nice` itself work here, for a program that is not Python?
+        sh = subprocess.run([shutil.which("nice") or "nice", "-n", "10", "/bin/sh", "-c", "ps -o nice= -p $$"], capture_output=True, text=True, check=False)
+        detail += f" nice-sh={sh.stdout.strip()!r}/{sh.stderr.strip()[:200]!r}"
     return (res.stdout.split() or [""])[0], detail
 
 
@@ -230,7 +238,7 @@ def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_pat
     # is that the block lowers it and that leaving the block puts back whatever it was before.
     before, _ = _priority(tmp_path)
     with low_priority():
-        inside, detail = _priority(tmp_path)
+        inside, detail = _priority(tmp_path, wait=True)
     after, _ = _priority(tmp_path)
     assert inside == "low", detail
     assert after == before
