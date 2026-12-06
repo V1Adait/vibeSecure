@@ -1,9 +1,20 @@
 [project]
 name = "vibesecure"
 version = "0.1.0"
-description = "Zero-config security scanner for AI-coded applications"
+description = "Your security companion that runs entirely on your Claude Code subscription"
 readme = "README.md"
 requires-python = ">=3.14"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+authors = [{ name = "V1Adait" }]
+keywords = ["security", "scanner", "ai", "llm", "agents", "mcp", "red-team", "owasp", "claude-code"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+]
 dependencies = [
     "bandit==1.9.4",
     "mcp==2.3.0",
@@ -11,6 +22,10 @@ dependencies = [
     "pydantic>=2.14.1",
     "sarif-pydantic>=0.6.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/V1Adait/vibeSecure"
+Issues = "https://github.com/V1Adait/vibeSecure/issues"
 
 [dependency-groups]
 dev = [
