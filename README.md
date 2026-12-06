@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/mark-on-dark.svg">
-  <img src="assets/readme/mark-on-light.svg" alt="VibeSecure" width="120" height="120">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/mark-on-dark.svg">
+  <img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/mark-on-light.svg" alt="VibeSecure" width="120" height="120">
 </picture>
 
 # VibeSecure
@@ -11,6 +11,7 @@
 
 Find the holes in your AI-built app. Prove they're real. Know if it's safe to ship. No API key, no extra bill, no telemetry, and it never touches your repository.
 
+[![PyPI](https://img.shields.io/pypi/v/vibesecure?color=3775A9)](https://pypi.org/project/vibesecure/)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-your%20plan-D97757)
 ![API key](https://img.shields.io/badge/API%20key-none-green)
 ![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)
@@ -19,7 +20,7 @@ Find the holes in your AI-built app. Prove they're real. Know if it's safe to sh
 
 [Quick start](#quick-start) · [The app](#the-vibesecure-app) · [Runs on your subscription](#runs-on-your-subscription) · [The four phases](#the-four-phases) · [Gru, minions and the refuter](#gru-the-minions-and-the-refuter) · [Safety](#safety-by-design) · [Licence](#licence)
 
-<img src="assets/readme/redteam-run.gif" alt="VibeSecure's red team proving a finding against a running app" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-run.gif" alt="VibeSecure's red team proving a finding against a running app" width="860">
 
 </div>
 
@@ -102,41 +103,41 @@ Deterministic scanners, an architecture map of your project, and an agent-led se
 
 **Ask your project anything.** Switch the map's search bar to **Ask** and question your codebase in plain English: how a request flows, where a route reads user input, what a part does. Your own Claude Code answers, read-only, from the code, on your plan.
 
-<img src="assets/readme/scan-ask.png" alt="Asking a question about the project in the map's Ask bar" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-ask.png" alt="Asking a question about the project in the map's Ask bar" width="860">
 
-<img src="assets/readme/scan-report.png" alt="The scan report" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-report.png" alt="The scan report" width="860">
 
-<img src="assets/readme/scan-map.png" alt="The map of a project: subsystems, files and routes" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/scan-map.png" alt="The map of a project: subsystems, files and routes" width="860">
 
 ### Red team: prove they're real
 
 Attacks your *running* app: IDOR, XSS, RCE, and prompt injection against its agents. **Manual mode by default:** you approve every command before it runs. A success counts only once code confirms it against a control request.
 
-<img src="assets/readme/redteam-console.png" alt="The red team console, where you approve each action" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-console.png" alt="The red team console, where you approve each action" width="860">
 
-<img src="assets/readme/redteam-results.png" alt="The red team results: proven findings first" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/redteam-results.png" alt="The red team results: proven findings first" width="860">
 
 ### Evaluate: does the AI do what it promises?
 
 Generates test cases for each AI feature, confirms its endpoint with you, runs them against your app and scores them.
 
-<img src="assets/readme/evaluate-run.png" alt="An Evaluate run" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/evaluate-run.png" alt="An Evaluate run" width="860">
 
-<img src="assets/readme/evaluate-cases.png" alt="Generated test cases" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/evaluate-cases.png" alt="Generated test cases" width="860">
 
 ### Improve: is it safe to ship?
 
 **Ship** is a 31-item readiness checklist, read-only checks of your deployed URL, and one go / no-go verdict. **Posture** is 40 controls (protected, unprotected, not applicable, unknown), one score, a prioritised roadmap, an AI bill of materials (CycloneDX), an incident runbook and a threat model.
 
-<img src="assets/readme/ship-verdict.png" alt="Ship's verdict" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/ship-verdict.png" alt="Ship's verdict" width="860">
 
-<img src="assets/readme/ship-checklist.png" alt="Ship's checklist" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/ship-checklist.png" alt="Ship's checklist" width="860">
 
-<img src="assets/readme/posture-score.png" alt="The Posture score" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-score.png" alt="The Posture score" width="860">
 
-<img src="assets/readme/posture-scorecard.png" alt="The Posture scorecard" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-scorecard.png" alt="The Posture scorecard" width="860">
 
-<img src="assets/readme/posture-roadmap.png" alt="The Posture roadmap" width="860">
+<img src="https://raw.githubusercontent.com/V1Adait/vibeSecure/main/assets/readme/posture-roadmap.png" alt="The Posture roadmap" width="860">
 
 ## Gru, the minions and the refuter
 
