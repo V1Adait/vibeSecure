@@ -1,3 +1,4 @@
+import shutil
 import sys
 from pathlib import Path
 
@@ -197,16 +198,28 @@ def test_coverage_ci_gap_when_no_actions_scanner_ran() -> None:
 
 
 _PRIORITY = (
-    "import os, sys\n"
+    "import os, subprocess, sys\n"
     "if sys.platform == 'win32':\n"
     "    import ctypes\n"
     "    k = ctypes.windll.kernel32\n"
     "    k.GetCurrentProcess.restype = ctypes.c_void_p\n"
     "    k.GetPriorityClass.argtypes = [ctypes.c_void_p]\n"
-    "    print('low' if k.GetPriorityClass(k.GetCurrentProcess()) == 0x4000 else 'normal')\n"
+    "    v = k.GetPriorityClass(k.GetCurrentProcess())\n"
+    "    print('low' if v == 0x4000 else 'normal', hex(v))\n"
     "else:\n"
-    "    print('low' if os.getpriority(os.PRIO_PROCESS, 0) >= 10 else 'normal')\n"  # os.nice(0) reads 0 on macOS
+    "    v = os.getpriority(os.PRIO_PROCESS, 0)\n"
+    "    ps = subprocess.run(['ps', '-o', 'nice=', '-p', str(os.getpid())], capture_output=True, text=True).stdout.strip()\n"
+    "    print('low' if v >= 10 else 'normal', v, 'ps-nice=' + ps)\n"
 )
+
+
+def _priority(tmp_path: Path) -> tuple[str, str]:
+    """('low' or 'normal', everything we know about how the child was started: for the failure message)."""
+    from vibesecure.l0.runner import _lowered
+
+    res = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30)
+    detail = f"stdout={res.stdout.strip()!r} stderr={res.stderr.strip()[:300]!r} rc={res.returncode} argv_if_lowered={_lowered([sys.executable])[0][:4]} nice={shutil.which('nice')!r} platform={sys.platform}"
+    return (res.stdout.split() or [""])[0], detail
 
 
 def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_path: Path) -> None:
@@ -215,10 +228,12 @@ def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_pat
 
     # A child inherits its parent's priority, and a CI runner may start the tests at a lowered one already: what must hold
     # is that the block lowers it and that leaving the block puts back whatever it was before.
-    before = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip()
+    before, _ = _priority(tmp_path)
     with low_priority():
-        assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "low"
-    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == before
+        inside, detail = _priority(tmp_path)
+    after, _ = _priority(tmp_path)
+    assert inside == "low", detail
+    assert after == before
 
 
 def test_grype_is_gone_and_osv_scanner_reads_the_dependencies() -> None:
