@@ -21,7 +21,8 @@ def parse_actionlint(items: list[dict[str, Any]], root: str, cwd: str) -> Parsed
     try:
         seen: dict[tuple[str, str], int] = defaultdict(int)
         for item in sorted(items, key=lambda i: (i["filepath"], i["line"], i["column"])):
-            raw_path = item["filepath"]
+            # backslashes become slashes first, so a path actionlint printed on Windows resolves the same on any system
+            raw_path = str(item["filepath"]).replace("\\", "/")
             # actionlint prints paths relative to its working directory.
             full = raw_path if os.path.isabs(raw_path) else os.path.join(cwd, raw_path)
             file = rel_path(os.path.normpath(full), os.path.normpath(root))
