@@ -213,10 +213,12 @@ def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_pat
     """Scanners that run beside the map must not take the processor from it; anything else runs as before."""
     from vibesecure.l0.runner import low_priority
 
-    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "normal"
+    # A child inherits its parent's priority, and a CI runner may start the tests at a lowered one already: what must hold
+    # is that the block lowers it and that leaving the block puts back whatever it was before.
+    before = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip()
     with low_priority():
         assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "low"
-    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == "normal"
+    assert run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30).stdout.strip() == before
 
 
 def test_grype_is_gone_and_osv_scanner_reads_the_dependencies() -> None:
