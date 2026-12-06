@@ -1,0 +1,80 @@
+VibeSecure Proprietary Licence
+
+Copyright (c) 2026 V1Adait. All rights reserved.
+
+VibeSecure (the "Software") is the property of its copyright holder (the "Owner").
+It is licensed, not sold. The Owner keeps every right that this licence does not
+expressly give you. The source is visible so that you can read and audit what runs on
+your machine; seeing it does not give you the right to copy it.
+
+1. What you may do
+
+   You may install the Software from an official source (the Python Package Index or
+   the Owner's repository) and run an unmodified copy of it, for yourself or inside
+   your organisation, to scan, test and assess software that you own or are
+   authorised to test. You may make the copies that installing and running it
+   technically requires, and ordinary backups. You may read the source code to
+   evaluate or audit the Software.
+
+2. What you may not do
+
+   Without the Owner's prior written permission, you may not:
+
+   a. copy, reproduce or republish the Software or any part of it, except as section 1
+      allows;
+   b. modify, adapt, translate or create derivative works of the Software, or use any
+      part of its code, prompts, rules, schemas, designs or text in another product;
+   c. redistribute, sublicense, sell, rent, lease, lend or otherwise make the Software
+      available to anyone else, including by mirroring or forking it for others;
+   d. offer the Software, or the results of running it, to third parties as a hosted or
+      managed service, or build a product or service that competes with it;
+   e. remove or change any copyright, licence or attribution notice;
+   f. use the Software to test systems that you do not own and are not authorised to
+      test, or for any unlawful purpose.
+
+   Where applicable law gives you a right that this licence cannot take away (for
+   example to decompile for interoperability), that right is not limited.
+
+3. Your output
+
+   The reports, findings, fix prompts and other files that the Software produces about
+   your own project belong to you. This licence does not restrict what you do with them.
+
+4. Third-party components
+
+   The Software includes or runs components written by others, each under its own
+   licence, which is not changed by this one: for example floorplan (MIT), elkjs
+   (EPL-2.0), the Inter and JetBrains Mono fonts (SIL OFL 1.1) and liquid-glass (MIT).
+   Their notices are in the files that contain them. The scanners the Software
+   downloads and runs (Opengrep, Gitleaks, OSV-Scanner, Trivy, zizmor, actionlint) and
+   the Python packages it depends on are separate programs under their own licences;
+   they are not part of the Software and are not licensed to you by the Owner.
+
+5. Contributions
+
+   If you send the Owner a contribution (code, text, test cases or ideas), you give the
+   Owner a perpetual, worldwide, royalty-free right to use, modify and relicense it as
+   part of the Software or any other work, and you confirm that you have the right to
+   give it.
+
+6. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. A scan does not prove that software is secure, and a missing
+   finding is not a guarantee. You are responsible for how you use the results.
+
+7. Limit of liability
+
+   TO THE FULLEST EXTENT THE LAW ALLOWS, THE OWNER IS NOT LIABLE FOR ANY CLAIM, LOSS OR
+   DAMAGE (DIRECT, INDIRECT, INCIDENTAL OR CONSEQUENTIAL) ARISING FROM THE SOFTWARE OR
+   ITS USE, INCLUDING LOSS OF DATA, DOWNTIME, DAMAGE TO SYSTEMS YOU TEST, AND CHARGES TO
+   ANY THIRD-PARTY ACCOUNT OR PLAN YOU RUN IT ON.
+
+8. Ending this licence
+
+   This licence ends automatically if you break it. When it ends you must stop using
+   the Software and delete your copies. Sections 2, 4, 6, 7 and 8 survive.
+
+To ask for permission to do something this licence does not allow, open an issue at
+https://github.com/V1Adait/vibeSecure.
