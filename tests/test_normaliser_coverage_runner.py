@@ -208,40 +208,70 @@ _PRIORITY = (
     "    v = k.GetPriorityClass(k.GetCurrentProcess())\n"
     "    print('low' if v == 0x4000 else 'normal', hex(v))\n"
     "else:\n"
-    "    import time\n"
-    "    end = time.monotonic() + (2 if sys.argv[1:] == ['wait'] else 0)\n"  # macOS lowers it just after it starts
-    "    while os.getpriority(os.PRIO_PROCESS, 0) < 10 and time.monotonic() < end:\n"
-    "        time.sleep(0.02)\n"
     "    v = os.getpriority(os.PRIO_PROCESS, 0)\n"
     "    ps = subprocess.run(['ps', '-o', 'nice=', '-p', str(os.getpid())], capture_output=True, text=True).stdout.strip()\n"
     "    print('low' if v >= 10 else 'normal', v, 'ps-nice=' + ps)\n"
 )
 
 
-def _priority(tmp_path: Path, wait: bool = False) -> tuple[str, str]:
+def _priority(tmp_path: Path) -> tuple[str, str]:
     """('low' or 'normal', everything we know about how the child was started: for the failure message)."""
-    from vibesecure.l0.runner import _lowered
-
-    res = run([sys.executable, "-c", _PRIORITY, *(["wait"] if wait else [])], tmp_path, timeout=30)
-    detail = f"stdout={res.stdout.strip()!r} stderr={res.stderr.strip()[:300]!r} rc={res.returncode} argv_if_lowered={_lowered([sys.executable])[0][:4]} nice={shutil.which('nice')!r} platform={sys.platform}"
-    if sys.platform != "win32" and shutil.which("nice"):  # does `nice` itself work here, for a program that is not Python?
-        sh = subprocess.run([shutil.which("nice") or "nice", "-n", "10", "/bin/sh", "-c", "ps -o nice= -p $$"], capture_output=True, text=True, check=False)
-        detail += f" nice-sh={sh.stdout.strip()!r}/{sh.stderr.strip()[:200]!r}"
+    res = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30)
+    detail = f"stdout={res.stdout.strip()!r} stderr={res.stderr.strip()[:300]!r} rc={res.returncode} platform={sys.platform}"
     return (res.stdout.split() or [""])[0], detail
 
 
-def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_path: Path) -> None:
+def _niceness_applies() -> tuple[bool, str]:
+    """Whether this machine applies `nice` at all. Some do not: on the macOS CI runner `nice -n 10 /bin/sh` runs at
+    niceness 0 with no error, so no program could start anything lower there."""
+    if sys.platform == "win32":
+        return True, "windows priority classes"
+    nice = shutil.which("nice")
+    if nice is None:
+        return False, "no nice on PATH"
+    probe = ["/bin/sh", "-c", "ps -o nice= -p $$"]
+    plain = subprocess.run(probe, capture_output=True, text=True, check=False).stdout.strip()
+    lowered = subprocess.run([nice, "-n", "10", *probe], capture_output=True, text=True, check=False).stdout.strip()
+    try:
+        return int(lowered) > int(plain), f"sh reads {plain!r}, under nice -n 10 {lowered!r}"
+    except ValueError:
+        return False, f"could not read niceness: {plain!r} / {lowered!r}"
+
+
+def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """Scanners that run beside the map must not take the processor from it; anything else runs as before."""
+    from vibesecure.l0 import runner as l0_runner
     from vibesecure.l0.runner import low_priority
 
-    # A child inherits its parent's priority, and a CI runner may start the tests at a lowered one already: what must hold
-    # is that the block lowers it and that leaving the block puts back whatever it was before.
-    before, _ = _priority(tmp_path)
+    applies, why = _niceness_applies()
+    if applies:
+        # The real effect. A child inherits its parent's priority, and a CI runner may start the tests at a lowered one
+        # already: what must hold is that the block lowers it and that leaving the block puts back whatever it was before.
+        before, _ = _priority(tmp_path)
+        with low_priority():
+            inside, detail = _priority(tmp_path)
+        after, _ = _priority(tmp_path)
+        assert inside == "low", f"{detail} ({why})"
+        assert after == before
+        return
+    # This machine accepts niceness and ignores it, so the effect cannot be seen here: check that the scanner is started
+    # through `nice -n 10` inside the block and directly outside it.
+    started: list[list[str]] = []
+    real = subprocess.run
+
+    def spy(argv, *a, **kw):  # type: ignore[no-untyped-def]
+        started.append(list(argv))
+        return real(argv, *a, **kw)
+
+    monkeypatch.setattr(l0_runner.subprocess, "run", spy)
+    run([sys.executable, "-c", "pass"], tmp_path, timeout=30)
     with low_priority():
-        inside, detail = _priority(tmp_path, wait=True)
-    after, _ = _priority(tmp_path)
-    assert inside == "low", detail
-    assert after == before
+        run([sys.executable, "-c", "pass"], tmp_path, timeout=30)
+    run([sys.executable, "-c", "pass"], tmp_path, timeout=30)
+    nice = shutil.which("nice")
+    assert nice is not None, f"no way to lower priority on this machine ({why})"
+    assert started == [[sys.executable, "-c", "pass"], [nice, "-n", "10", sys.executable, "-c", "pass"],
+                       [sys.executable, "-c", "pass"]], f"niceness is not applied here ({why}), so the command was checked"  # fmt: skip
 
 
 def test_grype_is_gone_and_osv_scanner_reads_the_dependencies() -> None:

@@ -45,30 +45,12 @@ def low_priority() -> Iterator[None]:
         _LOW_PRIORITY.reset(token)
 
 
-_NICE = 10
-
-
 def _lowered(cmd: list[str]) -> tuple[list[str], int]:
     """The command and creation flags that start it at a lower priority, where the system has a way."""
     if sys.platform == "win32":
         return cmd, subprocess.BELOW_NORMAL_PRIORITY_CLASS
-    if sys.platform == "darwin":  # lowered after it starts instead (_renice): what `nice` sets did not reach the program on macOS
-        return cmd, 0
     nice = shutil.which("nice")
-    return ([nice, "-n", str(_NICE), *cmd] if nice else cmd), 0
-
-
-def _renice(pid: int) -> None:
-    """Lower a started process on macOS. Niceness there is per process, so threads and processes it starts later share it.
-    (On Linux it is per thread, which is why Linux keeps `nice`: a scanner's early threads would otherwise stay normal.)"""
-    if sys.platform == "win32":  # never called there; tells the type checker these calls exist
-        return
-    try:
-        target = min(19, os.getpriority(os.PRIO_PROCESS, 0) + _NICE)
-        if os.getpriority(os.PRIO_PROCESS, pid) < target:
-            os.setpriority(os.PRIO_PROCESS, pid, target)
-    except OSError:  # it already exited, or the system refused: it runs at normal priority, as it would elsewhere
-        pass
+    return ([nice, "-n", "10", *cmd] if nice else cmd), 0
 
 
 class RunResult(Frozen):
@@ -93,35 +75,30 @@ def run(
     env_extra: Mapping[str, str] | None = None,
 ) -> RunResult:
     started = time.monotonic()
-    lower = _LOW_PRIORITY.get()
-    argv, flags = _lowered(list(cmd)) if lower else (list(cmd), 0)
-    with subprocess.Popen(  # noqa: S603 - argument list, no shell
-        argv,
-        creationflags=flags,
-        cwd=cwd,
-        env=clean_env(env_extra),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    ) as proc:
-        if lower and sys.platform == "darwin":
-            _renice(proc.pid)
-        try:
-            out, err = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            out, err = proc.communicate()
-            return RunResult(
-                returncode=None,
-                stdout=_text(out),
-                stderr=_text(err),
-                timed_out=True,
-                duration_s=time.monotonic() - started,
-            )
+    argv, flags = _lowered(list(cmd)) if _LOW_PRIORITY.get() else (list(cmd), 0)
+    try:
+        proc = subprocess.run(  # noqa: S603 - argument list, no shell
+            argv,
+            creationflags=flags,
+            cwd=cwd,
+            env=clean_env(env_extra),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return RunResult(
+            returncode=None,
+            stdout=_text(exc.stdout),
+            stderr=_text(exc.stderr),
+            timed_out=True,
+            duration_s=time.monotonic() - started,
+        )
     return RunResult(
         returncode=proc.returncode,
-        stdout=_text(out),
-        stderr=_text(err),
+        stdout=_text(proc.stdout),
+        stderr=_text(proc.stderr),
         timed_out=False,
         duration_s=time.monotonic() - started,
     )
