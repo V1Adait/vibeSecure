@@ -208,22 +208,20 @@ _PRIORITY = (
     "    v = k.GetPriorityClass(k.GetCurrentProcess())\n"
     "    print('low' if v == 0x4000 else 'normal', hex(v))\n"
     "else:\n"
-    "    v = os.getpriority(os.PRIO_PROCESS, 0)\n"
-    "    ps = subprocess.run(['ps', '-o', 'nice=', '-p', str(os.getpid())], capture_output=True, text=True).stdout.strip()\n"
-    "    print('low' if v >= 10 else 'normal', v, 'ps-nice=' + ps)\n"
+    "    print(os.getpriority(os.PRIO_PROCESS, 0))\n"  # the niceness itself: the tests may start at any, not only 0
 )
 
 
 def _priority(tmp_path: Path) -> tuple[str, str]:
-    """('low' or 'normal', everything we know about how the child was started: for the failure message)."""
+    """The child's priority ('low'/'normal' on Windows, its niceness elsewhere) and the details, for the failure message."""
     res = run([sys.executable, "-c", _PRIORITY], tmp_path, timeout=30)
     detail = f"stdout={res.stdout.strip()!r} stderr={res.stderr.strip()[:300]!r} rc={res.returncode} platform={sys.platform}"
     return (res.stdout.split() or [""])[0], detail
 
 
 def _niceness_applies() -> tuple[bool, str]:
-    """Whether this machine applies `nice` at all. Some do not: on the macOS CI runner `nice -n 10 /bin/sh` runs at
-    niceness 0 with no error, so no program could start anything lower there."""
+    """Whether `nice` changes anything on this machine; if not, the effect cannot be seen and the command is checked.
+    (The macOS CI runner starts the tests at niceness -10, so `nice -n 10` gives 0 there: that still counts.)"""
     if sys.platform == "win32":
         return True, "windows priority classes"
     nice = shutil.which("nice")
@@ -245,16 +243,20 @@ def test_background_scanners_start_at_a_lower_priority_and_others_do_not(tmp_pat
 
     applies, why = _niceness_applies()
     if applies:
-        # The real effect. A child inherits its parent's priority, and a CI runner may start the tests at a lowered one
-        # already: what must hold is that the block lowers it and that leaving the block puts back whatever it was before.
+        # The real effect. A child inherits its parent's priority, and a CI runner may start the tests at any one (the
+        # macOS runner at niceness -10, a Windows one below normal): what must hold is that the block lowers it by our
+        # step and that leaving the block puts back whatever it was before.
         before, _ = _priority(tmp_path)
         with low_priority():
             inside, detail = _priority(tmp_path)
         after, _ = _priority(tmp_path)
-        assert inside == "low", f"{detail} ({why})"
+        if sys.platform == "win32":
+            assert inside == "low", f"{detail} ({why})"
+        else:
+            assert int(inside) == min(19, int(before) + 10), f"started at niceness {before}; {detail} ({why})"
         assert after == before
         return
-    # This machine accepts niceness and ignores it, so the effect cannot be seen here: check that the scanner is started
+    # `nice` changes nothing on this machine, so the effect cannot be seen here: check that the scanner is started
     # through `nice -n 10` inside the block and directly outside it.
     started: list[list[str]] = []
     real = subprocess.run
